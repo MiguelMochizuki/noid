@@ -25,6 +25,7 @@ from sqlalchemy.engine import Connection, Engine
 from sqlalchemy.exc import IntegrityError
 
 from . import actions as act
+from .dossier import render_dossier
 from .access import Access
 from .connector import ConnectorError, SimConnector, connector_factory, get_knobs
 from .correlate import attach_observation, correlate_pending
@@ -309,6 +310,23 @@ def create_app(engine: Engine) -> FastAPI:
         with ingress_lock, engine.connect() as conn:
             return detail_payload(conn, incident_id)
 
+    @app.get("/incidents/{incident_id}/dossier", response_class=HTMLResponse)
+    def incident_dossier(incident_id: int, download: bool = False):
+        if not simulated:
+            raise HTTPException(404, "Dossiê disponível no simulador")
+        with ingress_lock, engine.connect() as conn:
+            payload = detail_payload(conn, incident_id)
+            if "error" in payload:
+                raise HTTPException(404, "Incidente inexistente")
+            if not dossier_ready(payload["actions"]):
+                raise HTTPException(409, "Aguardando confirmação da reversão")
+            report = render_dossier(conn, payload)
+        disposition = "attachment" if download else "inline"
+        return HTMLResponse(report, headers={
+            "Content-Disposition": f'{disposition}; filename="noid-incidente-{incident_id}.html"',
+            "Cache-Control": "no-store",
+        })
+
     @app.post("/incidents/{incident_id}/approve")
     def approve_form(incident_id: int, request: Request, operator: str = Form(...),
                      ttl_seconds: int = Form(1800)):
@@ -398,6 +416,13 @@ def create_app(engine: Engine) -> FastAPI:
     return app
 
 
+def dossier_ready(incident_actions) -> bool:
+    if not incident_actions:
+        return False
+    latest = incident_actions[-1]
+    return latest["kind"] == "revert" and latest["status"] == "reverted"
+
+
 def detail_payload(conn: Connection, incident_id: int) -> dict:
     inc = conn.execute(
         select(incidents).where(incidents.c.id == incident_id)).first()
@@ -455,6 +480,9 @@ main { display: grid; grid-template-columns: 2fr 1fr; gap: 16px;
 .tag.low { color: #7ee787; border-color: #238636; }
 .tag.review { color: #d2a8ff; border-color: #8957e5; }
 table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.dossier-link { display: inline-block; margin: 4px 8px 4px 0; padding: 5px 9px;
+  border: 1px solid #58a6ff; border-radius: 4px; color: #a5d6ff; }
+.dossier-link:hover { background: #1b3655; }
 th, td { text-align: left; padding: 4px 6px; border-bottom: 1px solid
   #21262d; vertical-align: top; }
 th { color: #8b949e; font-weight: normal; }
@@ -511,7 +539,7 @@ def render_panel(conn: Connection, request: Request, connector=None, notice=SIM_
                      "<p class='muted'>Rode <code>noid replay</code>.</p></div>")
 
     for inc in incs:
-        parts.append(render_incident_card(conn, inc))
+        parts.append(render_incident_card(conn, inc, simulated))
 
     parts.append("</section><aside>")
     label = "simulado" if simulated else "nftables"
@@ -543,7 +571,7 @@ def render_panel(conn: Connection, request: Request, connector=None, notice=SIM_
     return "".join(parts)
 
 
-def render_incident_card(conn: Connection, inc) -> str:
+def render_incident_card(conn: Connection, inc, simulated: bool) -> str:
     asset = None
     if inc.asset_id is not None:
         row = conn.execute(
@@ -622,6 +650,14 @@ def render_incident_card(conn: Connection, inc) -> str:
                      + (f" — {esc(ev.detail)}" if ev.detail else "")
                      + "</li>")
         p.append("</ul>")
+
+    if simulated and dossier_ready([row._mapping for row in acts]):
+        url = f"/incidents/{inc.id}/dossier"
+        p.append(
+            f"<p><a class='dossier-link' href='{url}' target='_blank' "
+            "rel='noopener'>Abrir dossiê</a>"
+            f"<a class='dossier-link' href='{url}?download=1'>Baixar HTML</a></p>"
+        )
 
     triage = json.loads(inc.triage_json) if inc.triage_json else None
     if triage:

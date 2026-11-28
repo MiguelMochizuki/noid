@@ -65,6 +65,19 @@ Cada aprovação registra operador, alvo, escopo e validade; a identidade
 IP→ativo é **revalidada** antes de executar. Toda transição entra na trilha
 de auditoria (`/api/audit`).
 
+### Dossiê HTML para a demo
+
+Após reverter a contenção no simulador, use **Abrir dossiê** ou **Baixar HTML**
+no cartão do incidente. Para exportar também pela CLI:
+
+```bash
+.venv/bin/noid dossier 1 --out docs/dossie-demo.html
+```
+
+Abra o HTML no navegador. A tabela do Anexo A liga cada controle aos registros
+do incidente. O estado observado e a trilha mostram a presença e, após a
+reversão, a ausência da regra no simulador.
+
 ### Atraso/timeout do conector
 
 ```bash
