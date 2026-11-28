@@ -33,7 +33,7 @@ A API **não habilita CORS**. Um front em outra porta (Vite em `:5173`, por exem
 
 ### Autenticação
 
-Sem `NOID_ACCESS_JSON`, a API é aberta (modo laboratório) e o operador é só um nome. Com `NOID_ACCESS_JSON`, toda chamada de operador exige `Authorization: Bearer <token>`, e o autor das ações vem do token, não do corpo. Para a demo, use o modo aberto. Não coloque tokens no código do front.
+Sem `NOID_ACCESS_JSON`, a API é aberta (modo laboratório) e o operador é só um nome. Com `NOID_ACCESS_JSON`, abra `/app` e informe o token de operador quando solicitado. O front guarda o token em `sessionStorage`, só na aba atual, e envia `Authorization: Bearer <token>` nas chamadas protegidas. O autor das ações vem do token, não do nome enviado no corpo. Nunca coloque tokens no código do front.
 
 ## 2. Endpoints que o front usa
 
@@ -118,7 +118,7 @@ O que ainda falta: cadastrar os 55 dispositivos de `devices.csv` no inventário 
 
 ## 5. Checklist antes da demo
 
-- [ ] Proxy do Vite configurado e as chamadas `/api` funcionando.
+- [x] App servido pelo FastAPI na mesma origem e chamadas `/api` com autenticação de operador quando habilitada.
 - [ ] Aviso de simulação visível sempre que `simulated: true`.
 - [ ] Incidentes com `needs_review` sem botão de aprovar.
 - [ ] Depois de aprovar ou reverter, o front recarrega o detalhe e a auditoria.

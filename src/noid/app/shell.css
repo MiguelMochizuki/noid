@@ -1,50 +1,43 @@
-/* Shell: drawer, top bar, side panel, dialogs and shared controls.
-   The floating rail that widens on hover is adapted from daiku ui/v2/shell.css. */
+/* Shell: fixed navigation, top bar, side panel, dialogs and shared controls. */
 .skip-link { position: fixed; left: 12px; top: -60px; z-index: 50; padding: 8px 14px; border-radius: var(--radius-full); background: var(--ink); color: var(--bg); font-weight: 600; }
 .skip-link:focus { top: 12px; }
 
 /* Drawer */
 .drawer {
   position: fixed;
-  inset: var(--float-gap) auto var(--float-gap) var(--float-gap);
+  inset: 0 auto 0 0;
   z-index: 20;
   display: flex;
   flex-direction: column;
-  width: var(--drawer-rail);
-  padding: 14px 0;
-  overflow: hidden;
-  background: rgb(10 10 10 / .94);
-  backdrop-filter: blur(10px);
-  border: 1px solid var(--line);
-  border-radius: 18px;
-  transition: width .32s var(--ease), box-shadow .32s var(--ease);
+  width: var(--drawer-width);
+  padding: 22px 12px 14px;
+  background: var(--bg);
+  border-right: 1px solid var(--line);
 }
-.drawer:hover, .drawer:focus-within { width: var(--drawer-open); box-shadow: 0 24px 48px -12px rgb(0 0 0 / .8); }
-.drawer-nav { display: flex; flex-direction: column; gap: 4px; padding: 0 11px; }
+.drawer-nav { display: flex; flex-direction: column; gap: 4px; }
 .nav-item {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
   height: 44px;
-  padding: 0 11px;
-  border-radius: 10px;
+  padding: 0 12px;
+  border-radius: var(--radius-sm);
   color: var(--muted);
   white-space: nowrap;
   transition: background-color .16s ease, color .16s ease;
 }
-.nav-item:hover { background: rgb(255 255 255 / .06); color: var(--ink); }
-.nav-item[aria-current="page"] { background: rgb(255 255 255 / .1); color: var(--ink); }
+.nav-item:hover { background: var(--surface-2); color: var(--ink); }
+.nav-item[aria-current="page"] { background: var(--surface-3); color: var(--ink); }
 .nav-icon, [data-icon] { display: inline-grid; place-items: center; flex: none; }
 .nav-icon svg, [data-icon] svg { width: 20px; height: 20px; }
-.nav-label { font-size: 14px; font-weight: 500; opacity: 0; transition: opacity .2s ease; }
-.drawer:hover .nav-label, .drawer:focus-within .nav-label { opacity: 1; }
+.nav-label { font-size: 14px; font-weight: 500; }
 
 .account {
   display: flex;
   align-items: center;
   gap: 10px;
   margin-top: auto;
-  padding: 14px 11px 0 15px;
+  padding: 14px 4px 0;
   border-top: 1px solid var(--line);
   white-space: nowrap;
 }
@@ -60,18 +53,13 @@
   font: 600 12px/1 var(--font-mono);
   letter-spacing: .02em;
 }
-.account-text { display: grid; min-width: 0; opacity: 0; transition: opacity .2s ease; }
+.account-text { display: grid; min-width: 0; }
 .account-text strong { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
 .account-text small { color: var(--muted); font-size: 11px; }
-.drawer:hover .account-text, .drawer:focus-within .account-text { opacity: 1; }
 .settings-button { margin-left: auto; }
-/* Rail closed: keep the settings icon visible next to the avatar. */
-.drawer:not(:hover):not(:focus-within) .account { flex-direction: column; gap: 6px; padding-left: 11px; }
-.drawer:not(:hover):not(:focus-within) .account-text { display: none; }
-.drawer:not(:hover):not(:focus-within) .settings-button { margin-left: 0; }
 
 /* Workspace */
-.workspace { min-height: 100dvh; margin-left: calc(var(--drawer-rail) + var(--float-gap) * 2); display: flex; flex-direction: column; min-width: 0; }
+.workspace { min-height: 100dvh; margin-left: var(--drawer-width); display: flex; flex-direction: column; min-width: 0; }
 .topbar {
   position: sticky;
   top: 0;
@@ -85,9 +73,6 @@
   backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--line);
 }
-.topbar-home { justify-self: start; display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px 0 10px; border-radius: var(--radius-full); color: var(--muted); font-size: 14px; font-weight: 500; transition: background-color .16s, color .16s; }
-.topbar-home svg { width: 18px; height: 18px; }
-.topbar-home:hover, .topbar-home[aria-current="page"] { background: var(--surface-3); color: var(--ink); }
 /* Official wordmark: lowercase "noid", the "o" in green. Centered in the top bar. */
 .wordmark { grid-column: 2; font-size: 24px; font-weight: 700; line-height: 1; letter-spacing: -.055em; }
 .wordmark-o { color: var(--green); }
@@ -182,23 +167,24 @@
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 .toast.error { border-color: rgb(255 142 55 / .5); color: var(--orange); }
 
-/* Phone: the drawer becomes a bottom bar; account and settings stay reachable. */
+/* Phone: keep the same navigation in a full-width, docked bottom bar. */
 @media (max-width: 760px) {
-  .drawer, .drawer:hover, .drawer:focus-within {
-    inset: auto 8px 8px 8px;
+  .drawer {
+    inset: auto 0 0;
     width: auto;
-    height: 60px;
+    height: calc(68px + env(safe-area-inset-bottom));
     flex-direction: row;
     align-items: center;
-    padding: 0 8px;
+    padding: 4px 8px env(safe-area-inset-bottom);
+    border-top: 1px solid var(--line);
+    border-right: 0;
   }
-  .drawer-nav { flex-direction: row; flex: 1; padding: 0; justify-content: space-around; }
-  .nav-item { flex-direction: column; gap: 2px; height: 52px; padding: 6px 10px; justify-content: center; }
-  .nav-label, .drawer:hover .nav-label { opacity: 1; font-size: 11px; }
-  .account, .drawer:not(:hover):not(:focus-within) .account { flex-direction: row; margin: 0; padding: 0 0 0 8px; border-top: 0; border-left: 1px solid var(--line); gap: 4px; }
-  .account-text, .drawer:hover .account-text { display: none; }
+  .drawer-nav { flex-direction: row; flex: 1; min-width: 0; justify-content: space-around; }
+  .nav-item { flex: 1; flex-direction: column; gap: 2px; height: 56px; padding: 4px 2px; justify-content: center; }
+  .nav-label { font-size: 10px; }
+  .account { flex-direction: row; margin: 0; padding: 0 0 0 6px; border-top: 0; border-left: 1px solid var(--line); gap: 4px; }
+  .account-text { display: none; }
   .avatar { width: 30px; height: 30px; font-size: 10px; }
-  .workspace { margin-left: 0; padding-bottom: 76px; }
-  .topbar-home span:last-child { display: none; }
-  .topbar-home { padding: 0 10px; }
+  .settings-button { width: 32px; height: 32px; margin-left: 0; }
+  .workspace { margin-left: 0; padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
 }

@@ -9,7 +9,7 @@
 .kb-board {
   display: grid;
   grid-template-columns: repeat(5, minmax(216px, 1fr));
-  gap: 14px;
+  gap: 0;
   min-width: min-content;
 }
 .kb-column {
@@ -18,12 +18,11 @@
   flex-direction: column;
   min-width: 0;
   height: max(420px, calc(100dvh - 300px));
-  padding: 4px 8px 8px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  transition: opacity .2s ease, background-color .2s ease, border-color .2s ease;
+  padding: 4px 14px 8px;
+  border-left: 1px solid var(--line);
+  transition: opacity .2s ease;
 }
+.kb-column:first-child { border-left: 0; }
 .kb-head { display: flex; align-items: center; gap: 10px; height: 44px; padding-inline: 8px; flex: none; }
 .kb-label { font-size: 14px; font-weight: 600; letter-spacing: -.01em; }
 .kb-count { color: var(--muted); font: 12px var(--font-mono); font-variant-numeric: tabular-nums; }
@@ -37,8 +36,8 @@
 .kb-empty:only-child { display: grid; }
 .kb-board.is-dragging .kb-empty { display: none; }
 .kb-board.is-dragging [data-drop="blocked"] .kb-cards { opacity: .4; }
-.kb-board.is-dragging [data-drop="allowed"] { border-color: var(--line-strong); }
-.kb-board.is-dragging .kb-column.is-target { background: var(--surface-2); border-color: var(--muted); }
+.kb-board.is-dragging [data-drop="allowed"] { border-left-color: var(--line-strong); }
+.kb-board.is-dragging .kb-column.is-target > .kb-head { box-shadow: inset 0 -1px var(--muted); }
 .kb-hint {
   position: absolute;
   z-index: 2;

@@ -273,8 +273,12 @@ def create_app(engine: Engine) -> FastAPI:
     @app.middleware("http")
     async def authorize(request: Request, call_next):
         if access is not None:
-            if (request.method, request.url.path) in (("GET", "/api/health"), ("GET", "/operacao")):
-                # /operacao é só o HTML: os dados vêm da API com o token do operador.
+            path = request.url.path
+            if (request.method, path) in (("GET", "/api/health"), ("GET", "/operacao"),
+                                          ("GET", "/app")) or (
+                request.method == "GET" and path.startswith("/app/assets/")
+            ):
+                # A interface é pública; os dados continuam exigindo token de operador.
                 return await call_next(request)
             if request.url.path.startswith(("/mcp/", "/agent-tools")):
                 # Ferramentas do agente: o token da execução é a credencial.

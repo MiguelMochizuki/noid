@@ -40,8 +40,7 @@
   --space-lg: 24px;
   --space-xl: 32px;
 
-  --drawer-rail: 68px;
-  --drawer-open: 220px;
+  --drawer-width: 232px;
   --float-gap: 12px;
   --topbar: 60px;
   --gutter: clamp(16px, 3vw, 40px);

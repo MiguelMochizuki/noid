@@ -8,7 +8,7 @@
 /* Logs */
 .logs-search { width: min(320px, 100%); }
 .logs-search .input { min-height: 38px; border-radius: var(--radius-full); padding-inline: 16px; }
-.table-wrap { min-width: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.table-wrap { min-width: 0; }
 .data-table { width: 100%; border-spacing: 0; text-align: left; font-size: 14px; }
 .data-table :is(th, td) { padding: 12px 14px; border-bottom: 1px solid var(--line); vertical-align: middle; }
 .data-table tbody tr:last-child > * { border-bottom: 0; }
@@ -17,7 +17,7 @@
   top: var(--topbar);
   z-index: 2;
   padding-block: 0;
-  background: var(--surface);
+  background: var(--bg);
   color: var(--muted);
   font: 500 11px/1 var(--font-mono);
   letter-spacing: .06em;
@@ -86,14 +86,14 @@
 .agent-note { color: var(--ink-2); font-size: 13px; }
 .agents-foot { margin-top: 14px; font: 12px var(--font-mono); }
 
-/* Phone: each table row becomes a card. */
+/* Phone: table rows become labelled entries separated by rules. */
 @media (max-width: 760px) {
-  .table-wrap { border: 0; background: none; }
   .data-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .data-table, .data-table tbody, .data-table tr, .data-table th, .data-table td { display: block; }
-  .data-table tbody { display: grid; gap: 10px; }
-  .data-table tbody tr { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
-  .data-table tbody tr.is-alert { border-color: rgb(255 142 55 / .35); }
+  .data-table tbody { display: grid; }
+  .data-table tbody tr { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+  .data-table tbody tr:last-child { border-bottom: 0; }
+  .data-table tbody tr.is-alert { border-bottom-color: rgb(255 142 55 / .35); }
   .data-table tbody :is(th, td) { padding: 0; border: 0; }
   .data-table tbody th { grid-column: 1 / -1; }
   .data-table tbody td::before { content: attr(data-label); display: block; color: var(--muted); font: 500 10px/1.6 var(--font-mono); letter-spacing: .06em; text-transform: uppercase; }

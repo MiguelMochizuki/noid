@@ -58,8 +58,10 @@ alimentada pela API JSON:
 - **Logs:** estatísticas por dispositivo e ações por dispositivo.
 
 O nome do operador fica nas configurações (rodapé do menu lateral) e é o
-autor das ações no modo laboratório. Com `NOID_ACCESS_JSON` o app não
-funciona no navegador, porque as rotas exigem `Authorization: Bearer`.
+autor das ações no modo laboratório. Com `NOID_ACCESS_JSON`, abra `/app` e
+informe o token de operador quando solicitado. O token fica apenas na aba
+atual (`sessionStorage`) e é enviado como `Authorization: Bearer` nas chamadas
+à API. As credenciais não são gravadas no código nem em `localStorage`.
 
 ### O que o replay mostra
 
