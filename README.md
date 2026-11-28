@@ -1,6 +1,6 @@
 # Noid
 
-Xeque-mate na intrusão: contenção aprovada, evidência na mesa e reversão em um clique.
+A intrusão para aqui: contenção aprovada, evidência na mesa e reversão em um clique.
 
 [Leia a RFC do Noid](docs/rfc-noid.md)
 
