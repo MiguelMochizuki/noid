@@ -139,6 +139,27 @@ def cmd_reconcile(_args) -> int:
     return 0
 
 
+def cmd_investigate(args) -> int:
+    from .investigate import investigate, render_markdown
+
+    engine = _engine()
+    try:
+        with session(engine) as conn:
+            inv = investigate(conn, args.incident)
+        if args.json:
+            print(json.dumps({"recommendation": inv.recommendation,
+                              "justification": inv.justification,
+                              "findings": inv.findings,
+                              "facts": inv.facts,
+                              "evidence_refs": inv.evidence_refs},
+                             default=str))
+        else:
+            print(render_markdown(inv))
+        return 0
+    finally:
+        engine.dispose()
+
+
 def cmd_flows_ingest(args) -> int:
     engine = _engine()
     try:
@@ -264,6 +285,12 @@ def main(argv: list[str] | None = None) -> int:
 
     sub.add_parser("incidents", help="lista incidentes (JSON)") \
         .set_defaults(fn=cmd_incidents)
+
+    p = sub.add_parser("investigate",
+                       help="dossie de investigacao do incidente")
+    p.add_argument("incident", type=int)
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(fn=cmd_investigate)
 
     p = sub.add_parser("approve", help="aprova e executa contencao")
     p.add_argument("incident", type=int)

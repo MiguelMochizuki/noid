@@ -121,6 +121,22 @@ O modelo responde em esquema validado (resumo, motivo, evidências,
 recomendação). Indisponível ou resposta inválida: o incidente permanece
 aberto para triagem humana.
 
+Antes de chamar o modelo, o Noid investiga: `investigate()` roda um loop
+de ferramentas read-only (perfil do incidente, histórico de identidade
+IP→ativo, histórico do ativo, contexto de pares, incidentes do segmento,
+ações anteriores) e consolida um dossie com achados e recomendação
+justificada — `contain` / `investigate` / `dismiss`. O dossie entra no
+prompt do modelo e fica disponível para o operador:
+
+```bash
+.venv/bin/noid investigate 1          # dossie em markdown
+.venv/bin/noid investigate 1 --json
+curl localhost:8080/api/incidents/1/investigation
+```
+
+A investigação nunca age: recomenda, não executa. Ativo protegido,
+identidade ambígua e contenção já ativa sempre caem em `investigate`.
+
 ### Ablacao da IA
 
 Mede a contribuicao do modelo sobre os mesmos incidentes — criterio de
