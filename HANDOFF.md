@@ -13,6 +13,7 @@
 
 ## What was done
 
+- **Official brand (decided 2026-11-28):** the wordmark is lowercase `noid` in Manrope 700 with the `o` in green (`#52c47a`) and no trailing dot. The symbol is that green ring alone; it is the app icon, the agent avatar in the operator app chat, and the favicon (inline SVG data URI here, since only `index.html` ships).
 - `index.html` is a self-contained Portuguese page with inline CSS/JS, no external assets, a black background, grayscale ASCII shading and green accents.
   - **Typography:** Manrope is embedded directly in `index.html` as a 24.5 KB Latin variable WOFF2, with the full SIL OFL notice in an HTML comment. No external font requests or deploy-allowlist changes are needed. Source: https://github.com/google/fonts/tree/main/ofl/manrope.
     - Manrope covers the wordmark, navigation, headings and body. System monospace remains in ASCII rendering and supporting technical labels/indices. The animation has no visible status caption or node labels.
