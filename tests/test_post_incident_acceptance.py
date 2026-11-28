@@ -102,6 +102,7 @@ def test_rejection_is_immediate_then_exposes_jev_for_review(client, monkeypatch)
         assert rejected["after"] == REJECTED["after"]
         assert rejected["triage_pending"] is True
         assert "triage" not in rejected
+        assert client.post(f"{BASE}/retry", headers=HEADERS).status_code == 409
     finally:
         allow_jev.set()
     reviewed = wait_for_state(client, lambda state: state.get("triage") == LIVE)
@@ -196,3 +197,54 @@ def test_prepare_correction_rejects_unverified_patch(tmp_path, monkeypatch, viol
     assert not artifact.exists()
     if violation == "changed-profile":
         assert "OK" in result["after"]
+
+
+def test_retry_uses_jev_and_repeats_mandatory_acceptance(client, monkeypatch):
+    real_capture = post_incident_demo.capture
+    prompts = []
+    classifications = []
+
+    def classify():
+        classifications.append(True)
+        return LIVE
+
+    def capture(command, folder, timeout=10):
+        if command[0] != "retry-test-devin":
+            return real_capture(command, folder, timeout)
+        prompts.append(command[-1])
+        config = folder / "gateway.json"
+        original = config.read_text()
+        assert '"diagnostics_enabled": true' in original
+        revised = original.replace("true", "false")
+        if len(prompts) < 3:
+            revised = revised.replace("factory-default", "wrong-profile")
+        config.write_text(revised)
+        return CompletedProcess(command, 0, "", "")
+
+    monkeypatch.setenv("NOID_DEVIN_BIN", "retry-test-devin")
+    monkeypatch.setattr(post_incident_demo, "classify_gateway", classify)
+    monkeypatch.setattr(post_incident_demo, "capture", capture)
+
+    assert client.post(f"{BASE}/retry", headers=HEADERS).status_code == 409
+    advance(client, "replay")
+    advance(client, "devin")
+    first = wait_for_state(client, lambda state: state.get("triage") == LIVE)
+    assert first["phase"] == "rejected"
+    assert "OK" in first["after"]
+    assert prompts[0] == post_incident_demo.PROMPT
+
+    retrying = advance(client, "retry")
+    assert retrying["phase"] == "running" and retrying["is_retry"]
+    second = wait_for_state(client, lambda state: state["phase"] == "rejected")
+    assert second["triage"] == LIVE
+    assert first["message"] in prompts[1]
+    assert "wrong-profile" in prompts[1]
+    assert '"category": "unexpected_diagnostics"' in prompts[1]
+
+    advance(client, "retry")
+    accepted = wait_for_state(client, lambda state: state["phase"] == "ready")
+    assert "triage" not in accepted
+    assert "FAILED (failures=1)" in accepted["before"]
+    assert "OK" in accepted["after"]
+    assert "wrong-profile" not in accepted["diff"]
+    assert len(classifications) == 1
