@@ -50,8 +50,9 @@ def render_pilot_report(
         ("segment", "Segmento"), ("src_ip", "Origem"), ("signature", "Assinatura"),
     ))
     assessment_table = _table([assessment], (
-        ("opened_at", "Abertura"), ("asset_id", "ID do ativo"), ("asset_name", "Ativo"),
-        ("identity_status", "Identidade"), ("triage_status", "Triagem"),
+        ("opened_at", "Abertura"), ("asset_id", "ID do ativo registrado"),
+        ("asset_name", "Ativo registrado"), ("identity_status", "Estado da identidade"),
+        ("triage_status", "Triagem"),
         ("review_reason", "Motivo da revisão"), ("reason", "Motivo registrado"),
         ("rule_version", "Versão da regra"),
     ))

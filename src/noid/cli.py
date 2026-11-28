@@ -275,15 +275,32 @@ def cmd_dossier(args) -> int:
 
 
 def cmd_pilot_evidence(args) -> int:
+    from sqlalchemy.engine import make_url
+    from sqlalchemy.exc import SQLAlchemyError
+
     from .api import detail_payload
+    from .db import connector_deployment, database_url
     from .dossier import dossier_audit
     from .pilot_collection import collection_evidence
     from .pilot_report import render_pilot_report
     from .pilot_response import response_evidence
 
-    engine = _engine()
+    url = make_url(database_url())
+    if url.get_backend_name() == "sqlite":
+        filename = url.database
+        if not filename or filename in {":memory:", "file::memory:"} or url.query.get("mode") == "memory":
+            print("Use um arquivo SQLite existente para exportar evidências", file=sys.stderr)
+            return 2
+        if url.query.get("uri") != "true" or not filename.startswith("file:"):
+            filename = Path(filename).absolute().as_uri()
+        url = url.set(database=filename).update_query_dict({"mode": "ro", "uri": "true"})
+
+    engine = make_engine(url)
     try:
         with engine.connect() as conn:
+            if conn.scalar(select(connector_deployment.c.mode)) is not None:
+                print("Use um banco do simulador para exportar evidências sintéticas", file=sys.stderr)
+                return 2
             payload = detail_payload(conn, args.incident)
             if "error" in payload:
                 print(f"Incidente #{args.incident} inexistente", file=sys.stderr)
@@ -300,6 +317,9 @@ def cmd_pilot_evidence(args) -> int:
             )
         with args.out.open("x", encoding="utf-8") as output:
             output.write(report)
+    except SQLAlchemyError:
+        print("Não foi possível ler um banco Noid existente", file=sys.stderr)
+        return 2
     except OSError as exc:
         print(f"Falha ao gravar evidências: {exc}", file=sys.stderr)
         return 1
@@ -405,7 +425,7 @@ def main(argv: list[str] | None = None) -> int:
     p.set_defaults(fn=cmd_serve)
 
     args = parser.parse_args(argv)
-    if args.cmd in {"approve", "revert", "reconcile", "simctl", "dossier", "pilot-evidence"}:
+    if args.cmd in {"approve", "revert", "reconcile", "simctl", "dossier"}:
         from .db import connector_deployment
 
         engine = _engine()

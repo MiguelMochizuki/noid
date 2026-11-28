@@ -21,6 +21,9 @@ def collection_evidence(payload: dict) -> dict:
         identity = "ambiguous"
     else:
         identity = "unknown"
+    historical_match = identity == "resolved"
+    if historical_match and incident.get("needs_review"):
+        identity = "pending_review"
 
     fields = ("id", "source", "source_event_id", "site", "segment", "src_ip", "signature")
     observations = [
@@ -60,7 +63,7 @@ def collection_evidence(payload: dict) -> dict:
         "assessment": {
             "incident_id": incident.get("id"),
             "asset_id": incident.get("asset_id"),
-            "asset_name": asset.get("name") if identity == "resolved" else None,
+            "asset_name": asset.get("name") if historical_match else None,
             "identity_status": identity,
             "needs_review": incident.get("needs_review"),
             "review_reason": incident.get("review_reason"),
