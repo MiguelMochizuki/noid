@@ -1,0 +1,14 @@
+incident_id,sector,device_id,device_name,device_type,is_iot,anomaly_type,severity,mitre_attack,janela_inicio,janela_fim,n_fluxos,evidencia
+INC-001,banco,BAN-009,Camera CCTV 02,Camera CCTV,1,botnet_c2_mirai,critica,T1071.001 / T1584.005,2026-11-27T02:00:00-03:00,2026-11-27T06:00:00-03:00,323,Telnet/C2 para host bulletproof; padrao Mirai em IoT
+INC-002,banco,BAN-009,Camera CCTV 02,Camera CCTV,1,ddos_participacao,critica,T1498.001,2026-11-27T03:00:00-03:00,2026-11-27T04:00:00-03:00,364,Rajada SYN de alto pps para alvo externo unico
+INC-003,banco,BAN-014,Estacao de trabalho 04,Estacao de trabalho,0,exfiltracao_dados,critica,T1041,2026-11-27T23:00:00-03:00,2026-11-28T00:00:00-03:00,28,Upload volumoso fora do horario para destino nunca visto
+INC-004,banco,BAN-011,Estacao de trabalho 01,Estacao de trabalho,0,movimento_lateral_smb,alta,T1021.002,2026-11-27T14:00:00-03:00,2026-11-27T16:00:00-03:00,178,Conexoes SMB para muitos hosts internos em curto intervalo
+INC-005,banco,BAN-007,Terminal POS 03,Terminal POS,1,dns_tunneling,alta,T1071.004,2026-11-27T10:00:00-03:00,2026-11-27T12:00:00-03:00,470,Consultas DNS longas e frequentes para resolver externo nao corporativo
+INC-006,saude,SAU-024,Bomba de infusao 04,Bomba de infusao,1,port_scan_interno,alta,T1046,2026-11-27T01:00:00-03:00,2026-11-27T02:00:00-03:00,450,Dispositivo medico varrendo portas na LAN (SYN sem resposta)
+INC-007,saude,SAU-034,Estacao de trabalho 02,Estacao de trabalho,0,ransomware_smb,critica,T1486 / T1021.002,2026-11-27T03:00:00-03:00,2026-11-27T05:00:00-03:00,335,Escrita SMB massiva em compartilhamentos de varios hosts
+INC-008,saude,SAU-027,Monitor sinais vitais 03,Monitor sinais vitais,1,comunicacao_pais_incomum,media,T1071,2026-11-27T08:00:00-03:00,2026-11-27T18:00:00-03:00,47,IoT medico comunicando com ASN/pais fora da baseline
+INC-009,saude,SAU-029,Servidor PACS 01,Servidor PACS,0,exfiltracao_dados,critica,T1041,2026-11-27T02:00:00-03:00,2026-11-27T04:00:00-03:00,26,Upload volumoso fora do horario para destino nunca visto
+INC-010,educacao,EDU-042,Notebook laboratorio 04,Notebook laboratorio,0,cryptomining,alta,T1496,2026-11-27T00:00:00-03:00,2026-11-28T00:00:00-03:00,288,Conexao persistente para pool Stratum (3333)
+INC-011,educacao,EDU-044,Lousa digital 01,Lousa digital,1,brute_force_ssh,alta,T1110.001,2026-11-27T20:00:00-03:00,2026-11-27T23:00:00-03:00,637,Tentativas SSH repetidas de origem externa com sessoes curtas
+INC-012,educacao,EDU-046,Camera CCTV 01,Camera CCTV,1,botnet_c2_mirai,critica,T1071.001 / T1584.005,2026-11-27T00:00:00-03:00,2026-11-28T00:00:00-03:00,277,Telnet/C2 para host bulletproof; padrao Mirai em IoT
+INC-013,educacao,EDU-053,Catraca controle acesso 02,Catraca controle acesso,1,beaconing_c2,media,T1071.001 / T1029,2026-11-27T00:00:00-03:00,2026-11-28T00:00:00-03:00,144,Beacon HTTPS periodico (jitter baixo) para VPS anonima
