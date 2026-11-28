@@ -352,8 +352,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
   // One-shot narrative, slowed down. Afterwards the network stays protected and keeps orbiting.
   const TAU = Math.PI * 2, SLOW = 1.35, ORBIT_MS = 32000, FRAME_MS = 1000 / 30;
-  const WORD_START = 3.6, WORD_END = 10.5, FINAL_MS = 16000;
-  const GLOW_AT = WORD_START + 6.25; // "agente" resolves into type and starts to glow
+  // The swap choreography is authored over 6.9 units and played WORD_SPEED times faster.
+  const WORD_START = 3.6, WORD_SPEED = 1.9, FINAL_MS = 16000;
+  const WORD_END = WORD_START + 6.9 / WORD_SPEED;
+  const GLOW_AT = WORD_START + 6.25 / WORD_SPEED; // "agente" resolves into type and starts to glow
   const RAMP = " .:-=+*#%@";
   const RESPONSE_START = 3, EDGE_SECONDS = 1.1, ATTACK_START = 1.8;
   // The orange packet and green response meet before the packet reaches Noid.
@@ -945,8 +947,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   // gives back "agente", which then stays.
   function renderType(time) {
     if (typeCtx) typeCtx.clearRect(0, 0, width, height);
-    const u = time / 1000 - WORD_START;
-    if (motion.matches || u >= WORD_END - WORD_START) { setWord("a", 0); setWord("b", 1); return; }
+    const u = (time / 1000 - WORD_START) * WORD_SPEED;
+    if (motion.matches || u >= 6.9) { setWord("a", 0); setWord("b", 1); return; }
     if (u < 0) { setWord("a", 1); setWord("b", 0); return; }
     if (!typeCtx || !layerCtx || !sources.a || !sources.b) {
       setWord("a", 1 - smooth(u / 1.2)); setWord("b", smooth((u - 3.5) / 1.2)); return;

@@ -118,3 +118,8 @@ python3 -m http.server 8000
 - **Glow:** the sustained level went from 32% to 58% of peak, with a wider four-layer text-shadow (white core, pale green, two green halos). The mesh aura around the line went from 0.3 to 0.45.
 - **Centering:** measured in headless Chrome, the visual center of the rings (mean ring bounding-box center over a full orbit) sat 37–45px above the ellipse center because the perspective makes the upper rings larger. The copy box was also centered on its line box, not on its lowercase letters. `placeCopy()` now computes the orbit's visual center at each layout and sets the copy's `top` so the x-height band sits on it. CSS `top: 53%` remains as the no-JS fallback. Measured at 1440×813: ring visual center ≈ 394px, previous copy center ≈ 431px.
 - **Checks:** headless Chrome at 1440×900 for t = 0.3, 0.7, 1.1, 1.6, 2.5, 4.3, 10.6, 16s and the 375/320px iframes at 16s. JS syntax checked.
+
+## Faster word swap
+
+- User request (2026-11-28): faster transition from `a gente` to `agente`.
+- The swap choreography is unchanged but plays `WORD_SPEED = 1.9`× faster. It now runs 3.6s → ~7.2s (was 3.6s → 10.5s), and the glow fires at ~6.9s (was ~9.85s). Scramble flicker still ticks on real time. Checked in headless Chrome at t = 3.9, 4.4, 5.0, 5.7, 6.3, 7.0s.
