@@ -19,6 +19,7 @@ Abra <http://127.0.0.1:8078/demo/post-incident>. A demo usa o servidor local do 
 2. Expanda **Ver contexto enviado ao Devin** e clique em **Preparar correção com Devin**. O Devin e o Jev iniciam em paralelo. O Devin recebe só o contexto fixo do gateway.
 3. Abra o **PR de correção no GitHub** e os resultados do ensaio anterior enquanto o Devin trabalha. O [PR #13](https://github.com/MiguelMochizuki/noid/pull/13) já foi integrado e registra a reprodução da falha e a correção.
 4. O aceite roda o teste confiável em um diretório separado e exige que apenas o padrão de diagnóstico mude. Se passar, o painel mostra **Patch aceito**, o diff e a saída real do teste antes e depois. Se falhar, mostra **Patch rejeitado**, o motivo, o diff e o parecer do Jev ou o replay identificado. O parecer pode chegar depois da rejeição.
+5. Quando o parecer estiver disponível, clique em **Tentar novamente com Devin**. O Devin recebe o diff rejeitado, o motivo e o parecer, e refaz o patch a partir da configuração original. O Noid repete o mesmo aceite antes de marcar o patch como aceito.
 
 Use **Reiniciar demo** para ensaiar novamente. Cada acionamento usa uma cópia nova do perfil de fábrica original. O PR #13 representa o ensaio anterior. As execuções seguintes produzem evidência local para revisão.
 
