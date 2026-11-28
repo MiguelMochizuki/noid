@@ -6,7 +6,7 @@ from time import monotonic
 
 from sqlalchemy import exists, select
 
-from .actions import reconcile_engine
+from .actions import containment_paused, reconcile_engine
 from .connector import SimConnector
 from .correlate import attach_observation
 from .db import actions, audit, event_jobs, observations, session, utcnow
@@ -25,9 +25,12 @@ def run_worker(engine, ingress_lock, policy, stop: Event,
             if monotonic() >= next_reconcile:
                 next_reconcile = monotonic() + 1
                 with ingress_lock:
+                    pending = actions.c.status == "pending"
+                    if containment_paused() and connector_factory is SimConnector:
+                        pending = pending & (actions.c.kind != "contain")
                     with engine.connect() as conn:
                         needs_reconcile = conn.scalar(select(exists().where(
-                            actions.c.status.in_(("pending", "applied", "reverting")) |
+                            pending | actions.c.status.in_(("applied", "reverting")) |
                             ((actions.c.status == "verified") & (actions.c.expires_at < utcnow()))
                         )))
                     if needs_reconcile:

@@ -65,6 +65,28 @@ Cada aprovação registra operador, alvo, escopo e validade; a identidade
 IP→ativo é **revalidada** antes de executar. Toda transição entra na trilha
 de auditoria (`/api/audit`).
 
+### Dossiê HTML para a demo
+
+Após reverter a contenção no simulador, use **Abrir dossiê** ou **Baixar HTML**
+no cartão do incidente. A CLI também exporta antes da reversão confirmada.
+Nesse caso, o dossiê é parcial e inclui apenas as evidências já registradas:
+
+```bash
+.venv/bin/noid dossier 1 --out docs/dossie-demo.html
+```
+
+Abra o HTML no navegador. A tabela do Anexo A liga cada controle aos registros
+do incidente. O estado observado e a trilha mostram a presença e, após a
+reversão, a ausência da regra no simulador.
+
+No painel do simulador, **Gerar relatório de prontidão** abre o formulário
+para cada participante. Informe o nome do projeto e, se houver, o escopo.
+Quando há incidentes com reversão confirmada, o formulário pré-seleciona o
+primeiro da lista e inclui seu dossiê como exemplo de laboratório. Escolha
+**Sem exemplo de laboratório** para baixar apenas o diagnóstico de lacunas.
+Essa opção já vem selecionada quando a lista está vazia.
+**Gerar e baixar HTML** salva um arquivo que pode ser aberto offline.
+
 ### Atraso/timeout do conector
 
 ```bash
@@ -317,3 +339,17 @@ alvo e o vizinho enquanto o processo está fora do ar.
 A variante `NOID_TEST_POSTGRES_CRASH_BEFORE_DELETE=1 sh scripts/test-nft-lab.sh`
 interrompe o Noid antes da remoção. Após reiniciar, a mesma intenção
 pendente remove o elemento e confirma a recuperação do acesso.
+
+### Pausa das contenções no piloto
+
+Reinicie a instância com `NOID_PAUSE_CONTAINMENT=1` e confirme
+`containment_paused: true` em `GET /api/connector/state` com a credencial
+de operador. A ingestão continua. Durante a pausa, o Noid recusa novas
+aprovações de contenção e mantém as já pendentes sem tentar instalá-las,
+inclusive quando alguém chama `POST /api/reconcile`.
+
+A pausa preserva as regras já aplicadas. O operador ainda pode pedir
+reversão autenticada, e o worker continua recuperando reversões pendentes
+e tratando expirações. O TTL original continua correndo. Ao reiniciar com
+`NOID_PAUSE_CONTAINMENT=0`, o Noid volta a avaliar as pendências usando a
+validade da autorização e a identidade atual do alvo.

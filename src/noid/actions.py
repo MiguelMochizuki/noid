@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 from datetime import timedelta
+from os import getenv
 
 from sqlalchemy import select
 from sqlalchemy.engine import Connection, Engine
@@ -53,6 +54,13 @@ def _set(conn: Connection, action_id: int, **values) -> None:
                  .where(actions.c.id == action_id).values(**values))
 
 
+def containment_paused() -> bool:
+    value = getenv("NOID_PAUSE_CONTAINMENT", "0")
+    if value not in ("0", "1"):
+        raise ValueError("NOID_PAUSE_CONTAINMENT must be 0 or 1")
+    return value == "1"
+
+
 def approve(conn: Connection, incident_id: int, operator: str,
             ttl_seconds: int, idempotency_key: str) -> int:
     """Registra aprovacao explicita (alvo, escopo, validade) + acao pendente.
@@ -69,6 +77,9 @@ def approve(conn: Connection, incident_id: int, operator: str,
         audit(conn, operator, "approval_deduplicated", "approval",
               existing.id, idempotency_key)
         return existing.id
+
+    if containment_paused():
+        raise PolicyError("containment is paused")
 
     inc = conn.execute(
         select(incidents).where(incidents.c.id == incident_id)).first()
@@ -158,6 +169,9 @@ def execute_contain(conn: Connection, action_id: int,
         raise KeyError(f"acao {action_id} inexistente")
     if action.status in ("applied", "verified", "reverted"):
         return Outcome(ok=True, action_id=action_id, status=action.status)
+    if containment_paused():
+        return Outcome(ok=False, action_id=action_id, status=action.status,
+                       detail="containment is paused")
     approval = conn.execute(
         select(approvals).where(approvals.c.id == action.approval_id)
     ).first()
@@ -499,6 +513,9 @@ def reconcile_engine(engine: Engine, connector_factory, *, automatic=False) -> d
             report["still_pending"].remove(reversal.id)
             if reversal.id in expired_reversals:
                 report["expired_reverted"] += 1
+    if automatic and containment_paused() and not (pending or report["verified"]):
+        # Polling unwritten actions during a pause should not flood the audit log.
+        return report
     with session(engine) as conn:
         audit(conn, "noid", "reconcile", "system", "-", json.dumps(report))
     return report
@@ -512,10 +529,25 @@ def reconcile(conn: Connection, connector: SimConnector | NftConnector) -> dict:
     report = {"retried": 0, "verified": 0, "expired_reverted": 0,
               "still_pending": []}
     now = utcnow()
+    paused = containment_paused()
 
     for act in conn.execute(
             select(actions).where(actions.c.status == "pending")).all():
         if act.kind == "contain":
+            if paused:
+                if isinstance(connector, NftConnector):
+                    approval = conn.execute(select(approvals).where(
+                        approvals.c.id == act.approval_id,
+                    )).one()
+                    # A native write may have survived a rollback. Observe it
+                    # even after expiry so the reversal below can remove it.
+                    try:
+                        if _query_settles(conn, connector, act, approval):
+                            continue
+                    except ConnectorError:
+                        pass
+                report["still_pending"].append(act.id)
+                continue
             out = execute_contain(conn, act.id, connector)
             report["retried"] += 1
             if out.status not in ("verified", "applied"):
