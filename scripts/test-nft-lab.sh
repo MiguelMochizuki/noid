@@ -23,6 +23,14 @@ if [ "$safe_pause" = 1 ]; then
     fi
     crash_before_create=1
 fi
+restart_after_create_timeout="${NOID_TEST_POSTGRES_RESTART_AFTER_CREATE_TIMEOUT:-0}"
+restart_after_completed_create_timeout="${NOID_TEST_POSTGRES_RESTART_AFTER_COMPLETED_CREATE_TIMEOUT:-0}"
+restart_after_exhausted_creates="${NOID_TEST_POSTGRES_RESTART_AFTER_EXHAUSTED_CREATES:-0}"
+case "$recovery$crash_before_create$safe_pause$pause_after_create$restart_after_create_timeout$restart_after_completed_create_timeout$restart_after_exhausted_creates" in
+    *000) ;;
+    0000100|0000010|0000001) recovery=1 ;;
+    *) echo 'Select only one containment restart scenario.' >&2; exit 2 ;;
+esac
 if [ "$crash_before_create" = 1 ]; then
     recovery=1
 fi
@@ -40,6 +48,14 @@ esac
 if [ "$expire_after_exhausted_deletes" = 1 ]; then
     reversal_recovery=1
 fi
+restart_after_delete_timeout="${NOID_TEST_POSTGRES_RESTART_AFTER_DELETE_TIMEOUT:-0}"
+restart_after_completed_delete_timeout="${NOID_TEST_POSTGRES_RESTART_AFTER_COMPLETED_DELETE_TIMEOUT:-0}"
+restart_after_exhausted_deletes="${NOID_TEST_POSTGRES_RESTART_AFTER_EXHAUSTED_DELETES:-0}"
+case "$reversal_recovery$crash_before_delete$expire_after_exhausted_deletes$restart_after_delete_timeout$restart_after_completed_delete_timeout$restart_after_exhausted_deletes" in
+    *000) ;;
+    000100|000010|000001) reversal_recovery=1 ;;
+    *) echo 'Select only one reversal restart scenario.' >&2; exit 2 ;;
+esac
 timeout_remove="${NOID_TEST_TIMEOUT_FIRST_REMOVE:-0}"
 case "$recovery$reversal_recovery$timeout_remove" in
     000|100|010|001) ;;
@@ -150,6 +166,12 @@ docker run -d --name "$server" --network "$network" --cap-drop ALL --cap-add NET
     -e "NOID_TEST_POSTGRES_CRASH_BEFORE_CREATE=$crash_before_create" \
     -e "NOID_TEST_POSTGRES_CRASH_BEFORE_DELETE=$crash_before_delete" \
     -e "NOID_TEST_POSTGRES_EXPIRE_AFTER_EXHAUSTED_DELETES=$expire_after_exhausted_deletes" \
+    -e "NOID_TEST_POSTGRES_RESTART_AFTER_CREATE_TIMEOUT=$restart_after_create_timeout" \
+    -e "NOID_TEST_POSTGRES_RESTART_AFTER_COMPLETED_CREATE_TIMEOUT=$restart_after_completed_create_timeout" \
+    -e "NOID_TEST_POSTGRES_RESTART_AFTER_EXHAUSTED_CREATES=$restart_after_exhausted_creates" \
+    -e "NOID_TEST_POSTGRES_RESTART_AFTER_DELETE_TIMEOUT=$restart_after_delete_timeout" \
+    -e "NOID_TEST_POSTGRES_RESTART_AFTER_COMPLETED_DELETE_TIMEOUT=$restart_after_completed_delete_timeout" \
+    -e "NOID_TEST_POSTGRES_RESTART_AFTER_EXHAUSTED_DELETES=$restart_after_exhausted_deletes" \
     -e "NOID_TEST_POSTGRES_REVERSAL_RECOVERY=$reversal_recovery" -e "NOID_TEST_TIMEOUT_FIRST_REMOVE=$timeout_remove" \
     -e NOID_CONNECTOR=nftables -e NOID_NFT_SEGMENT=iot-cam -e NOID_NFT_PORT=8080 \
     -e "NOID_ACCESS_JSON=$access" -e NOID_AUTO_REMEDIATE=1 \
@@ -197,10 +219,35 @@ if [ "$NOID_TEST_POSTGRES_EXPIRE_AFTER_EXHAUSTED_DELETES" = 1 ] &&
     shift 9
     exec /usr/sbin/nft create element inet noid_lab blocked_v4 '{' "$ip" timeout 35s "$@"
 fi
+# The next state read is reached only after the delayed create times out.
+if { [ "$NOID_TEST_POSTGRES_RESTART_AFTER_CREATE_TIMEOUT" = 1 ] ||
+     [ "$NOID_TEST_POSTGRES_RESTART_AFTER_COMPLETED_CREATE_TIMEOUT" = 1 ]; } &&
+   [ "$1" = -j ] && [ "$2" = list ] && [ "$3" = table ] &&
+   [ "$4" = inet ] && [ "$5" = noid_lab ] &&
+   [ -e /tmp/noid-create-return-delayed ] && [ ! -e /tmp/noid-containment-crash ]; then
+    touch /tmp/noid-containment-crash
+    kill -KILL "$(cat /tmp/noid-worker.pid)"
+    exit 0
+fi
 if [ "$NOID_TEST_POSTGRES_RECOVERY" = 1 ] &&
    [ "$1" = create ] && [ "$2" = element ] && [ "$3" = inet ] &&
    [ "$4" = noid_lab ] && [ "$5" = blocked_v4 ]; then
+    printf '%s\n' create >> /tmp/noid-kernel-create-calls
+    if [ "$NOID_TEST_POSTGRES_RESTART_AFTER_EXHAUSTED_CREATES" = 1 ]; then
+        exec sleep 10
+    fi
     if [ ! -e /tmp/noid-containment-crash ]; then
+        if [ "$NOID_TEST_POSTGRES_RESTART_AFTER_COMPLETED_CREATE_TIMEOUT" = 1 ]; then
+            printf '%s\n' create >> /tmp/noid-kernel-create-attempts
+            /usr/sbin/nft "$@" || exit "$?"
+            printf '%s\n' create >> /tmp/noid-kernel-creates
+            touch /tmp/noid-create-return-delayed
+            exec sleep 10
+        fi
+        if [ "$NOID_TEST_POSTGRES_RESTART_AFTER_CREATE_TIMEOUT" = 1 ]; then
+            touch /tmp/noid-create-return-delayed
+            exec sleep 10
+        fi
         if [ "$NOID_TEST_POSTGRES_CRASH_BEFORE_CREATE" = 0 ]; then
             printf '%s\n' create >> /tmp/noid-kernel-create-attempts
             /usr/sbin/nft "$@" || exit "$?"
@@ -215,14 +262,35 @@ if [ "$NOID_TEST_POSTGRES_RECOVERY" = 1 ] &&
     printf '%s\n' create >> /tmp/noid-kernel-creates
     exit 0
 fi
+# Stop on the first verification read after the timed-out delete.
+if [ "$NOID_TEST_POSTGRES_RESTART_AFTER_COMPLETED_DELETE_TIMEOUT" = 1 ] &&
+   [ "$1" = -j ] && [ "$2" = list ] && [ "$3" = table ] &&
+   [ "$4" = inet ] && [ "$5" = noid_lab ] &&
+   [ -e /tmp/noid-delete-return-delayed ] && [ ! -e /tmp/noid-reversal-crash ]; then
+    touch /tmp/noid-reversal-crash
+    kill -KILL "$(cat /tmp/noid-worker.pid)"
+    exit 0
+fi
 if [ "$NOID_TEST_POSTGRES_REVERSAL_RECOVERY" = 1 ] &&
    [ "$1" = delete ] && [ "$2" = element ] && [ "$3" = inet ] &&
    [ "$4" = noid_lab ] && [ "$5" = blocked_v4 ]; then
-    if [ "$NOID_TEST_POSTGRES_EXPIRE_AFTER_EXHAUSTED_DELETES" = 1 ]; then
-        printf '%s\n' delete >> /tmp/noid-kernel-delete-calls
+    printf '%s\n' delete >> /tmp/noid-kernel-delete-calls
+    if [ "$NOID_TEST_POSTGRES_RESTART_AFTER_EXHAUSTED_DELETES" = 1 ] ||
+       [ "$NOID_TEST_POSTGRES_EXPIRE_AFTER_EXHAUSTED_DELETES" = 1 ]; then
+        exec sleep 10
+    fi
+    if [ "$NOID_TEST_POSTGRES_RESTART_AFTER_COMPLETED_DELETE_TIMEOUT" = 1 ] &&
+       [ ! -e /tmp/noid-delete-return-delayed ]; then
+        /usr/sbin/nft "$@" || exit "$?"
+        printf '%s\n' delete >> /tmp/noid-kernel-deletes
+        touch /tmp/noid-delete-return-delayed
         exec sleep 10
     fi
     if [ ! -e /tmp/noid-reversal-crash ]; then
+        if [ "$NOID_TEST_POSTGRES_RESTART_AFTER_DELETE_TIMEOUT" = 1 ]; then
+            touch /tmp/noid-reversal-crash
+            exec sleep 10
+        fi
         if [ "$NOID_TEST_POSTGRES_CRASH_BEFORE_DELETE" = 0 ]; then
             /usr/sbin/nft "$@" || exit "$?"
             printf '%s\n' delete >> /tmp/noid-kernel-deletes
@@ -466,6 +534,80 @@ assert status == 200 and duplicate["event_id"] == event_id, duplicate
 print(event["incident_id"])
 PY
 )
+if [ "$restart_after_exhausted_creates" = 1 ]; then
+    max_attempts=$(docker exec "$server" python -c 'from noid.actions import MAX_ATTEMPTS; print(MAX_ATTEMPTS)')
+    read_containment() {
+        docker exec "$postgres" psql -U noid -d noid -Atc \
+          "select id || ':' || status || ':' || attempts || ':' || coalesce(connector_rule_id, 'none') from actions where kind = 'contain'"
+    }
+    tries=0
+    while :; do
+        terminal=$(read_containment)
+        case "$terminal" in *:indeterminate:"$max_attempts":none) break ;; esac
+        tries=$((tries + 1))
+        [ "$tries" -lt 80 ] || { echo "Expected exhausted containment, got $terminal" >&2; exit 1; }
+        sleep 0.25
+    done
+    action_id=${terminal%%:*}
+    docker exec "$server" sh -c 'kill -KILL "$(cat /tmp/noid-worker.pid)"'
+    tries=0
+    while docker exec "$server" sh -c 'kill -0 "$(cat /tmp/noid-worker.pid)" 2>/dev/null'; do
+        tries=$((tries + 1))
+        [ "$tries" -lt 40 ] || exit 1
+        sleep 0.25
+    done
+    test "$(read_containment)" = "$terminal"
+    probe "$target"
+    probe "$neighbor"
+    printf '%s\n' "Before restart: PostgreSQL containment $terminal, both clients reachable."
+    docker exec -d "$server" /tmp/noid-launch
+    docker exec -i "$server" python - "$incident" "$action_id" "$max_attempts" <<'PY'
+import json
+import sys
+from time import monotonic, sleep
+from urllib.error import URLError
+from urllib.request import Request, urlopen
+
+event_id, action_id, max_attempts = map(int, sys.argv[1:])
+headers = {"Authorization": "Bearer test-operator-token-for-qa"}
+
+def get(path):
+    with urlopen(Request("http://127.0.0.1:8081" + path, headers=headers), timeout=3) as response:
+        return json.load(response)
+
+deadline = monotonic() + 15
+while True:
+    try:
+        event = get(f"/api/events/{event_id}")
+        break
+    except URLError:
+        assert monotonic() < deadline, "Noid did not restart"
+        sleep(0.1)
+
+for _ in range(4):
+    detail = get(f"/api/incidents/{event['incident_id']}")
+    action, = detail["actions"]
+    assert detail["incident"]["status"] == "open", detail
+    assert (action["id"], action["status"], action["attempts"]) == (
+        action_id, "indeterminate", max_attempts,
+    ), detail
+    assert sum(
+        entry["event"] == "timeout" and entry["action_id"] == action_id
+        for entry in detail["action_events"]
+    ) == max_attempts, detail
+    state = get("/api/connector/state")
+    assert not state["simulated"] and state["state"] == [], state
+    sleep(1)
+PY
+    calls=$(docker exec "$server" sh -c 'wc -l < /tmp/noid-kernel-create-calls')
+    test "$calls" -eq "$max_attempts"
+    docker exec "$server" test ! -e /tmp/noid-kernel-creates
+    probe "$target"
+    probe "$neighbor"
+    printf '%s\n' 'PASS: after restart, action still indeterminate, no new create, both clients reachable.'
+    exit 0
+fi
+
 if [ "$recovery" = 1 ]; then
 event_id="$incident"
 tries=0
@@ -474,7 +616,7 @@ until docker exec "$server" sh -c 'test -f /tmp/noid-containment-crash && ! kill
     [ "$tries" -lt 40 ] || exit 1
     sleep 0.25
 done
-if [ "$crash_before_create" = 1 ]; then
+if [ "$crash_before_create" = 1 ] || [ "$restart_after_create_timeout" = 1 ]; then
     docker exec -i "$server" python - <<'PY'
 import json
 import subprocess
@@ -590,6 +732,11 @@ create_attempts=$(docker exec "$server" sh -c 'wc -l < /tmp/noid-kernel-create-a
 creates=$(docker exec "$server" sh -c 'wc -l < /tmp/noid-kernel-creates')
 test "$create_attempts" -eq 1
 test "$creates" -eq 1
+if [ "$restart_after_completed_create_timeout" = 1 ]; then
+    calls=$(docker exec "$server" sh -c 'wc -l < /tmp/noid-kernel-create-calls')
+    test "$calls" -eq 1
+    printf '%s\n' 'Recovery after completed create timed out: no second create call.'
+fi
 printf '%s\n' 'Recovery: the same PostgreSQL action became verified with exactly one kernel element and one native create.'
 fi
 
@@ -635,7 +782,7 @@ PY
     printf '%s\n' 'Paused: existing rule remained active before manual reversal.'
 fi
 
-if [ "$expire_after_exhausted_deletes" = 1 ]; then
+if [ "$expire_after_exhausted_deletes" = 1 ] || [ "$restart_after_exhausted_deletes" = 1 ]; then
     reversal_id=$(docker exec -i "$server" python - "$incident" <<'PY'
 import json
 import sys
@@ -666,6 +813,67 @@ PY
         [ "$tries" -lt 100 ] || { echo 'Expected the reversal to exhaust removal attempts' >&2; exit 1; }
         sleep 0.25
     done
+    if [ "$restart_after_exhausted_deletes" = 1 ]; then
+        docker exec "$server" sh -c 'kill -KILL "$(cat /tmp/noid-worker.pid)"'
+        tries=0
+        while docker exec "$server" sh -c 'kill -0 "$(cat /tmp/noid-worker.pid)" 2>/dev/null'; do
+            tries=$((tries + 1))
+            [ "$tries" -lt 40 ] || exit 1
+            sleep 0.25
+        done
+        docker exec "$server" nft "get element inet noid_lab blocked_v4 { $target_ip }" >/dev/null
+        expect_target_blocked
+        probe "$neighbor"
+        printf '%s\n' "Before restart: PostgreSQL reversal $expected, target blocked and neighbor reachable."
+        docker exec -d "$server" /tmp/noid-launch
+        docker exec -i "$server" python - "$incident" "$reversal_id" "$max_attempts" "$target_ip" <<'PY'
+import json
+import sys
+from time import monotonic, sleep
+from urllib.error import URLError
+from urllib.request import Request, urlopen
+
+from noid.actions import REVERT_RETRY_DELAY
+
+incident_id, reversal_id, max_attempts = map(int, sys.argv[1:4])
+target_ip = sys.argv[4]
+headers = {"Authorization": "Bearer test-operator-token-for-qa"}
+
+def get(path):
+    with urlopen(Request("http://127.0.0.1:8081" + path, headers=headers), timeout=3) as response:
+        return json.load(response)
+
+deadline = monotonic() + 15
+while True:
+    try:
+        get("/api/connector/state")
+        break
+    except URLError:
+        assert monotonic() < deadline, "Noid did not restart"
+        sleep(0.1)
+
+deadline = monotonic() + REVERT_RETRY_DELAY.total_seconds() + 2
+while monotonic() < deadline:
+    detail = get(f"/api/incidents/{incident_id}")
+    contain, reversal = detail["actions"]
+    assert detail["incident"]["status"] == "contained", detail
+    assert (reversal["id"], reversal["status"], reversal["attempts"]) == (
+        reversal_id, "indeterminate", max_attempts,
+    ), detail
+    assert reversal["reverts_action_id"] == contain["id"], detail
+    state = get("/api/connector/state")
+    assert not state["simulated"] and [row["ip"] for row in state["state"]] == [target_ip], state
+    sleep(0.5)
+PY
+        test "$(read_reversal)" = "$expected"
+        calls=$(docker exec "$server" sh -c 'wc -l < /tmp/noid-kernel-delete-calls')
+        test "$calls" -eq "$max_attempts"
+        docker exec "$server" test ! -e /tmp/noid-kernel-deletes
+        expect_target_blocked
+        probe "$neighbor"
+        printf '%s\n' 'PASS: reversal still indeterminate after restart, no new delete, target blocked and neighbor reachable.'
+        exit 0
+    fi
     docker exec "$server" nft "get element inet noid_lab blocked_v4 { $target_ip }" >/dev/null
     expect_target_blocked
     probe "$neighbor"
@@ -746,14 +954,26 @@ PY
 fi
 
 if [ "$reversal_recovery" = 1 ]; then
-docker exec -i "$server" python - "$incident" <<'PY'
+timeout_reversal_id=$(docker exec -i "$server" python - "$incident" "$restart_after_timeout" <<'PY'
 import http.client
+import json
+import os
+import signal
+from pathlib import Path
 import sys
 from urllib.error import URLError
 from urllib.request import Request, urlopen
 
 headers = {"Authorization": "Bearer test-operator-token-for-qa"}
 url = f"http://127.0.0.1:8081/api/incidents/{int(sys.argv[1])}/revert"
+if sys.argv[2] == "1":
+    with urlopen(Request(url, headers=headers, method="POST"), timeout=8) as response:
+        first = json.load(response)
+    assert first["status"] == "indeterminate" and not first["ok"], first
+    assert "timed out" in first["detail"], first
+    os.kill(int(Path("/tmp/noid-worker.pid").read_text()), signal.SIGKILL)
+    print(first["action_id"])
+    sys.exit(0)
 try:
     with urlopen(Request(url, headers=headers, method="POST"), timeout=5) as response:
         raise AssertionError(f"Noid returned HTTP {response.status} before the crash")
@@ -763,13 +983,14 @@ except URLError as exc:
     if not isinstance(exc.reason, (http.client.RemoteDisconnected, ConnectionResetError)):
         raise
 PY
+)
 tries=0
 until docker exec "$server" sh -c 'test -f /tmp/noid-reversal-crash && ! kill -0 "$(cat /tmp/noid-worker.pid)" 2>/dev/null'; do
     tries=$((tries + 1))
     [ "$tries" -lt 40 ] || exit 1
     sleep 0.25
 done
-if [ "$crash_before_delete" = 1 ]; then
+if [ "$crash_before_delete" = 1 ] || [ "$restart_after_timeout" = 1 ]; then
     docker exec "$server" nft "get element inet noid_lab blocked_v4 { $target_ip }" >/dev/null
     docker exec "$server" test ! -e /tmp/noid-kernel-deletes
     expect_target_blocked
@@ -790,6 +1011,14 @@ case "$pending" in
     *) echo "Expected one durable pending reversal, got $pending" >&2; exit 1;;
 esac
 reversal_id=${pending%%:*}
+if [ "$restart_after_timeout" = 1 ]; then
+    test "$reversal_id" = "$timeout_reversal_id"
+fi
+if [ "$restart_after_timeout" = 1 ] || [ "$restart_after_completed_delete_timeout" = 1 ]; then
+    attempt=$(docker exec "$postgres" psql -U noid -d noid -Atc \
+      "select attempts from actions where kind = 'revert'")
+    test "$attempt" = 1
+fi
 case "$reversal_id" in *[!0-9]*|'') exit 1;; esac
 printf '%s\n' "Crash observed: $crash_state, PostgreSQL reversal was $pending."
 docker exec -d "$server" /tmp/noid-launch
@@ -829,6 +1058,11 @@ else:
 PY
 deletes=$(docker exec "$server" sh -c 'wc -l < /tmp/noid-kernel-deletes')
 test "$deletes" -eq 1
+if [ "$restart_after_completed_delete_timeout" = 1 ]; then
+    calls=$(docker exec "$server" sh -c 'wc -l < /tmp/noid-kernel-delete-calls')
+    test "$calls" -eq 1
+    printf '%s\n' 'Recovery after completed delete timed out: no second delete call.'
+fi
 printf '%s\n' 'Recovery: the same PostgreSQL reversal completed with one native delete.'
 else
 docker exec -i "$server" python - "$incident" "$first_reversal_id" "$pause_after_create" <<'PY'
