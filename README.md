@@ -1,6 +1,6 @@
-# Xeque
+# Noid
 
-Xeque no golpe antes do mate na sua conta.
+Investiga sozinho, prova com evidência, executa só com o seu aval — e desfaz quando você pedir.
 
 [Leia a RFC do Noid](docs/rfc-noid.md)
 
