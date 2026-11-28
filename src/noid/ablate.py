@@ -86,6 +86,19 @@ class IncidentComparison:
 
 def compare_incident(conn: Connection, incident_id: int,
                      model_url: str | None = None) -> IncidentComparison:
+    """Compara a triagem do modelo com a política de regras para um incidente.
+
+    Sem modelo configurado, a triagem responde por regras; isso não é contado
+    como resposta do modelo (fica `model_unavailable`).
+
+    Args:
+        conn: Conexão dentro de uma transação.
+        incident_id: Incidente a comparar.
+        model_url: Base do modelo; None usa `NOID_MODEL_URL`.
+
+    Returns:
+        A comparação: recomendação de cada lado, concordância e evidências citadas.
+    """
     inc = conn.execute(
         select(incidents).where(incidents.c.id == incident_id)).one()
     total = evidence_ids(conn, incident_id)
@@ -101,7 +114,11 @@ def compare_incident(conn: Connection, incident_id: int,
     result = triage_incident(conn, incident_id, model_url=model_url)
     cmp_.model_latency_ms = (time.monotonic() - start) * 1000
     cmp_.model_status = result.status
-    if result.output is not None:
+    if result.status == "rules_only":
+        # Sem modelo a triagem responde por regras: nao ha modelo a comparar.
+        cmp_.model_status = "model_unavailable"
+        cmp_.notes.append("NOID_MODEL_URL nao configurado")
+    elif result.output is not None:
         cmp_.model_recommendation = result.output.recommendation
         valid = set(result.output.evidence_refs) & total
         cmp_.evidence_cited = len(valid)

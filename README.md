@@ -100,7 +100,8 @@ memória até recarregar a página e o envia como `Authorization: Bearer` nas ch
 | Ativo protegido | plc-01 (`protected`) | incidente abre; aprovação é recusada |
 | Identidade ambígua | `10.20.30.55` (inventário vs DHCP) | vai para revisão, sem ativo |
 | IP desconhecido | `10.20.30.77` | vai para revisão, sem ativo |
-| Modelo indisponível | sem `NOID_MODEL_URL` | `model_unavailable`; incidente segue triável |
+| Sem modelo | sem `NOID_MODEL_URL` | triagem por regras (`rules_only`); incidente segue triável |
+| Modelo fora do ar | `NOID_MODEL_URL` sem resposta | `model_unavailable`; incidente segue triável |
 
 ### Ciclo da ação (CLI — o painel faz o mesmo)
 
@@ -167,8 +168,10 @@ export NOID_MODEL_URL=http://localhost:11434
 ```
 
 O modelo responde em esquema validado (resumo, motivo, evidências,
-recomendação). Indisponível ou resposta inválida: o incidente permanece
-aberto para triagem humana.
+recomendação). Sem `NOID_MODEL_URL`, o botão "Rodar triagem" responde por
+regras, a partir da investigação, com o status "Somente regras". Modelo
+indisponível ou resposta inválida: o incidente permanece aberto para triagem
+humana.
 
 Antes de chamar o modelo, o Noid investiga: `investigate()` roda um loop
 de ferramentas read-only (perfil do incidente, histórico de identidade

@@ -20,15 +20,31 @@ def _incident_id(conn, src_ip, segment="iot-cam"):
             incidents.c.segment == segment)).scalar_one()
 
 
-def test_model_unavailable_keeps_incident_usable(replayed):
+def test_without_model_triage_answers_by_rules(replayed):
     with session(replayed) as conn:
         iid = _incident_id(conn, "10.20.30.41")
         r = triage_incident(conn, iid, model_url="")
+        assert r.status == "rules_only"
+        assert r.output.recommendation in ("contain", "investigate", "dismiss")
+        assert r.output.evidence_refs and r.output.suspicion_reason
+        inc = conn.execute(
+            select(incidents).where(incidents.c.id == iid)).first()
+        assert inc.triage_status == "rules_only" and json.loads(inc.triage_json)["summary"]
+        assert inc.status == "open"          # segue triavel pelo operador
+
+
+def test_model_unavailable_keeps_incident_usable(replayed, monkeypatch):
+    def down(*a, **k):
+        raise httpx.ConnectError("sem modelo")
+    monkeypatch.setattr(httpx, "post", down)
+    with session(replayed) as conn:
+        iid = _incident_id(conn, "10.20.30.41")
+        r = triage_incident(conn, iid, model_url="http://modelo-fora")
         assert r.status == "model_unavailable"
         inc = conn.execute(
             select(incidents).where(incidents.c.id == iid)).first()
         assert inc.triage_status == "model_unavailable"
-        assert inc.status == "open"          # segue triavel pelo operador
+        assert inc.status == "open"
 
 
 def test_model_response_is_validated(replayed, monkeypatch):
