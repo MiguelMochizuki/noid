@@ -320,8 +320,10 @@ let busy = false;
 let timer;
 function evidence(id, label, data) {
   const pane = byId(id);
-  if (pane.dataset.rendered) return;
-  pane.dataset.rendered = "true";
+  const evidenceKey = JSON.stringify([data.phase, data.pr, data.diff, data.before, data.after]);
+  if (pane.dataset.evidenceKey === evidenceKey) return;
+  pane.replaceChildren();
+  pane.dataset.evidenceKey = evidenceKey;
   const heading = document.createElement("h3");
   heading.textContent = label;
   pane.append(heading);
@@ -384,7 +386,7 @@ function render(data) {
   const live = byId("live");
   live.hidden = phase !== "ready" && !rejected;
   if (!live.hidden) evidence("live", "Resultado desta execução", data);
-  else { live.replaceChildren(); delete live.dataset.rendered; }
+  else { live.replaceChildren(); delete live.dataset.evidenceKey; }
   byId("rehearsal").hidden = !contained || !rehearsal;
   if (contained && rehearsal) evidence("rehearsal", "PR e testes do ensaio anterior", rehearsal);
   if (phase === "running" || containing || data.triage_pending) timer = setTimeout(() => refresh(), 1800);

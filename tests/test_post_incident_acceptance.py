@@ -1,6 +1,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from subprocess import CompletedProcess
+from shutil import which
+from subprocess import CompletedProcess, run
 from threading import Event
 from time import monotonic, sleep
 
@@ -248,3 +249,48 @@ def test_retry_uses_jev_and_repeats_mandatory_acceptance(client, monkeypatch):
     assert "OK" in accepted["after"]
     assert "wrong-profile" not in accepted["diff"]
     assert len(classifications) == 1
+
+
+def test_panel_refreshes_evidence_when_retry_finishes_before_poll():
+    node = which("node")
+    if node is None:
+        pytest.skip("Node.js required to exercise the panel JavaScript")
+    script = post_incident_demo.PAGE.split("<script>", 1)[1].split("</script>", 1)[0]
+    script, startup, _ = script.rpartition("\nrefresh();")
+    assert startup
+    harness = """
+const assert = require("node:assert/strict");
+function element() {
+  return {
+    dataset: {}, children: [],
+    append(...children) { this.children.push(...children); },
+    replaceChildren() { this.children = []; }
+  };
+}
+const elements = new Map();
+const document = {
+  getElementById(id) {
+    if (!elements.has(id)) elements.set(id, element());
+    return elements.get(id);
+  },
+  createElement: element
+};
+"""
+    scenario = """
+const rejected = {phase: "rejected", diff: "old diff", before: "old before", after: "old after"};
+const accepted = {phase: "ready", diff: "new diff", before: "new before", after: "new after"};
+render(rejected);
+render(accepted);
+assert.match(byId("status").textContent, /^Patch aceito/);
+const output = () => byId("live").children.slice(1).map(detail => detail.children[1].textContent);
+assert.deepEqual(output(), ["new diff", "new before", "new after"]);
+const diff = byId("live").children[1];
+diff.open = false;
+render(accepted);
+assert.equal(byId("live").children[1], diff);
+assert.equal(diff.open, false);
+render({...rejected, diff: "second rejected diff"});
+assert.deepEqual(output(), ["second rejected diff", "old before", "old after"]);
+"""
+    result = run([node], input=harness + script + scenario, text=True, capture_output=True, timeout=10)
+    assert result.returncode == 0, result.stderr
