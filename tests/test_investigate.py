@@ -2,10 +2,11 @@
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from noid.api import create_app
-from noid.db import assets, incidents, session
+from noid.cli import main
+from noid.db import assets, audit_log, incident_evidence, incidents, session
 from noid.investigate import investigate, render_markdown, to_prompt_context
 
 
@@ -68,3 +69,45 @@ def test_investigation_endpoint(replayed):
     assert body["incident_id"] == iid
     assert body["recommendation"]
     assert client.get("/api/incidents/99999/investigation").status_code == 404
+
+
+@pytest.mark.parametrize("ip", ["10.0.50.7", "10.20.30.42"])
+def test_investigation_evidence_excludes_other_assets_with_same_ip(replayed, ip):
+    with replayed.connect() as conn:
+        matching = conn.execute(
+            select(incidents.c.id, incidents.c.asset_id).where(incidents.c.src_ip == ip)
+        ).all()
+        assert len({row.asset_id for row in matching}) == 2
+        expected_refs = {
+            row.id: set(conn.scalars(select(incident_evidence.c.observation_id).where(
+                incident_evidence.c.incident_id == row.id
+            )))
+            for row in matching
+        }
+
+    with TestClient(create_app(replayed)) as client:
+        for incident_id, expected in expected_refs.items():
+            response = client.get(f"/api/incidents/{incident_id}/investigation")
+            assert response.status_code == 200
+            body = response.json()
+            assert expected and set(body["evidence_refs"]) == expected
+            assert body["facts"]["peers"]["same_actor_observations"] == len(expected)
+
+
+def test_investigation_get_does_not_write_audit(replayed):
+    count = select(func.count()).select_from(audit_log)
+    with TestClient(create_app(replayed)) as client:
+        with replayed.connect() as conn:
+            before = conn.scalar(count)
+        for _ in range(2):
+            assert client.get("/api/incidents/1/investigation").status_code == 200
+        with replayed.connect() as conn:
+            assert conn.scalar(count) == before
+
+
+def test_investigate_cli_reports_missing_incident(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("NOID_DATABASE_URL", f"sqlite:///{tmp_path / 'noid.db'}")
+    assert main(["investigate", "99999"]) == 2
+    result = capsys.readouterr()
+    assert result.out == ""
+    assert result.err.strip() == "Incidente #99999 inexistente"
