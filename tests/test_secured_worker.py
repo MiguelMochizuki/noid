@@ -150,3 +150,12 @@ def test_database_cannot_be_reopened_by_a_different_site(secured_app, monkeypatc
     monkeypatch.setenv("NOID_ACCESS_JSON", json.dumps({**ACCESS, "site": "another"}))
     with pytest.raises(ValueError, match="bound"):
         secured_app()
+
+
+def test_operations_page_loads_and_data_requires_operator(secured_app):
+    with TestClient(secured_app()) as client:
+        page = client.get("/operacao")
+        assert page.status_code == 200 and "token-dialog" in page.text
+        assert client.get("/api/operations").status_code == 401
+        assert client.get("/api/operations", headers=auth("suricata")).status_code in (401, 403)
+        assert client.get("/api/operations", headers=auth("operator")).status_code == 200

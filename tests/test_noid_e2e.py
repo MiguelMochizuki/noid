@@ -323,6 +323,8 @@ def test_operator_reviews_latest_verified_action_once(make_client, lease, alert)
         incident_id = result["incident_id"]
         row, = client.get("/api/operations").json()["incidents"]
         assert row["action_status"] == "verified" and row["operator"] is None
+        responsible = row["action_actor"]
+        assert responsible
         path = f"/api/incidents/{incident_id}/review"
         payload = {"action_id": row["action_id"], "operator": "ana"}
         assert client.post(path, json=payload).json()["operator"] == "ana"
@@ -332,3 +334,19 @@ def test_operator_reviews_latest_verified_action_once(make_client, lease, alert)
         assert client.post(path, json=payload).status_code == 409
         row, = client.get("/api/operations").json()["incidents"]
         assert row["action_status"] == "reverted" and row["operator"] is None
+        # A reversão não tem aprovação própria; o responsável continua visível.
+        assert row["action_actor"] == responsible
+
+
+def test_operations_inbox_is_limited(make_client, lease, alert):
+    with make_client(lease["asset"], alert["alert"]["signature"]) as client:
+        post_lease(client, lease)
+        for n in range(3):
+            client.post("/api/events/suricata",
+                        json={**alert, "flow_id": 9000 + n,
+                              "alert": {**alert["alert"], "signature_id": 4200 + n}}).raise_for_status()
+        rows = client.get("/api/operations").json()["incidents"]
+        limited = client.get("/api/operations?limit=2").json()["incidents"]
+        assert len(rows) == 3
+        assert [r["id"] for r in limited] == [r["id"] for r in rows[:2]]
+        assert client.get("/api/operations?limit=0").status_code == 422
