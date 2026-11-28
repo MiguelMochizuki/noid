@@ -266,6 +266,25 @@ dhcp_receipts = Table(
 )
 
 
+# Entregas de notificacao: uma linha por (incidente, canal), criada na mesma
+# transacao que abre o incidente. O remetente roda fora de qualquer transacao
+# ou lock de ingresso.
+notification_deliveries = Table(
+    "notification_deliveries", metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("incident_id", Integer, ForeignKey("incidents.id"), nullable=False),
+    Column("channel", String(80), nullable=False),
+    Column("status", String(20), nullable=False, default="pending"),
+    Column("slack_ts", String(40)),
+    Column("attempts", Integer, nullable=False, default=0),
+    Column("claimed_at", DateTime),
+    Column("next_attempt_at", DateTime),
+    Column("last_error", String(120)),
+    Column("created_at", DateTime, nullable=False),
+    UniqueConstraint("incident_id", "channel",
+                     name="uq_notification_incident_channel"),
+)
+
 connector_deployment = Table(
     "connector_deployment", metadata,
     Column("id", Integer, primary_key=True),

@@ -10,12 +10,14 @@ from .actions import reconcile
 from .connector import SimConnector
 from .correlate import attach_observation
 from .db import actions, audit, event_jobs, observations, session, utcnow
+from .slack import SlackNotifier
 
 logger = logging.getLogger(__name__)
 MAX_JOB_ATTEMPTS = 3
 
 
-def run_worker(engine, ingress_lock, policy, stop: Event, connector_factory=SimConnector) -> None:
+def run_worker(engine, ingress_lock, policy, stop: Event,
+               connector_factory=SimConnector, notifier: SlackNotifier | None = None) -> None:
     next_reconcile = 0.0
     while not stop.is_set():
         job = None
@@ -39,7 +41,7 @@ def run_worker(engine, ingress_lock, policy, stop: Event, connector_factory=SimC
                     observation = conn.execute(select(observations).where(
                         observations.c.id == job.observation_id,
                     )).one()
-                    incident_id = attach_observation(conn, observation)
+                    incident_id = attach_observation(conn, observation, notifier)
                     if policy is not None:
                         policy.evaluate(conn, incident_id, observation,
                                         defer_execution=connector_factory is not SimConnector)
