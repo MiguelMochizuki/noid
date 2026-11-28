@@ -82,7 +82,7 @@ def build_request(model, card, categories, flow, examples):
 
 def post(url, body, key, retries=5):
     data = json.dumps(body).encode()
-    headers = {"Content-Type": "application/json"}
+    headers = {"Content-Type": "application/json", "User-Agent": "noid-jev/0.1"}
     if key:
         headers["Authorization"] = f"Bearer {key}"
     for attempt in range(retries):
