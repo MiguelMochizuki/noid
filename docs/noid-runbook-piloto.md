@@ -79,8 +79,9 @@ ordem:
 
 1. `GET /api/connector/state` → `simulated: true`,
    `containment_paused: true`, `state: []` (estado vazio).
-2. Autenticação por papel: sem token → `401`; token de papel errado →
-   `403` em ambas as direções (dhcp↔suricata, dhcp→operador).
+2. Autenticação por papel: sem token → `401`; token de papel errado com
+   **payload válido** → exatamente `403` (nunca `422` de validação) em
+   ambas as direções (dhcp↔suricata, dhcp→operador).
 3. Ingestão DHCP autenticada → `201`; reenvio idêntico → `200 duplicate`.
 4. Alerta sintético autenticado (`POST /api/events/suricata`) → `201`
    com `event_id`; `GET /api/events/{id}` → `processed` com `incident_id`.
@@ -90,8 +91,10 @@ ordem:
 6. Trilha: `GET /api/audit` contém `containment_paused`,
    `dhcp_binding_ingested`, `incident_opened` e **nenhum** evento de
    aprovação/contenção/reversão.
-7. Ausência de contenção: `state` segue vazio após o incidente e após
-   `POST /api/reconcile`.
+7. Ausência de contenção: `state` vazio antes e depois de
+   `POST /api/reconcile` (que deve retornar `200`), com o incidente
+   revalidado sem `actions`/`action_events` e a trilha sem eventos de
+   aprovação/contenção/reversão.
 8. Conectividade estável: sockets TCP persistentes de **ambos** os
    clientes trocam dados antes, durante e depois no mesmo socket; 10
    sondas numeradas sem perda.
@@ -105,13 +108,13 @@ E01 postgres=up dedicated=1
 E02 baseline target=… neighbor=… service=…:8080 both_reachable=1
 E03 sockets target+neighbor established first_exchange=ok
 E10 connector/state simulated=true containment_paused=true state=[]
-E11 auth no_token=401 cross_role=403
+E11 auth no_token=401 cross_role=403 valid_payloads
 E12 dhcp authenticated=201 duplicate=200
 E13 alert ingested event_id=1
 E14 event processed incident_id=1
 E15 correlation asset=cam-obs-01 incident=1 actions=0 evidence=1
 E16 audit containment_paused+dhcp_binding_ingested+incident_opened present=3rows
-E17 connector state still empty after incident and reconcile; no containment
+E17 reconcile=200 state=[] actions=0 action_events=0 no containment audit events
 E20 during-observation both clients reused original sockets
 E21 stability probes=10 lost=0 sockets_unchanged=1
 E22 PASS observation trial: ingestion+correlation proven, zero containment, connectivity stable
@@ -294,8 +297,13 @@ antes de retomar.
    `GET /api/connector/state` com credencial `operator`.
 2. Execute `POST /api/incidents/{id}/revert` com o token do operador.
 3. **Verifique pelo estado do firewall**: resposta `status: reverted`,
-   `GET /api/connector/state` sem o elemento do alvo e `nft get element`
-   confirmando a ausência no kernel.
+   `GET /api/connector/state` sem o elemento do alvo e
+   `nft list set inet noid_lab blocked_v4` **executado com sucesso** sem
+   o IPv4 do alvo entre os elementos. Não use `nft get element` para
+   provar ausência — ele falha tanto quando o elemento não existe
+   quanto em erro de execução ou acesso; trate saída com erro como
+   **inconclusivo** e repita a consulta ou escale ao dono do ponto de
+   controle, nunca como confirmação.
 4. **Verifique por uma nova conexão do alvo**: o cliente de prova abre
    conexão nova no serviço e recebe resposta. Não valide pelo socket que
    recebeu reset — ele permanece inutilizável; o socket ocioso, se houver,

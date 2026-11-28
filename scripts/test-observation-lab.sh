@@ -254,30 +254,12 @@ assert state["connector"] == "sim" and state["containment_paused"] is True, stat
 assert state["state"] == [], state
 ev(10, "connector/state simulated=true containment_paused=true state=[]")
 
-status, _ = request("/api/connector/state")
-assert status == 401, status
-status, _ = request("/api/connector/state", "dhcp")
-assert status == 403, status
-status, _ = request("/api/device-observations/dhcp", "suricata", {})
-assert status in (403, 422), status
-status, _ = request("/api/events/suricata", "dhcp", {})
-assert status in (403, 422), status
-ev(11, "auth no_token=401 cross_role=403")
-
 now = datetime.now(timezone.utc)
 ip = sys.argv[1]
-status, lease = request("/api/device-observations/dhcp", "dhcp", {
+lease_payload = {
     "asset": "cam-obs-01", "mac": "02:00:5e:10:00:51", "segment": "iot-cam",
     "ip": ip, "valid_from": (now - timedelta(seconds=5)).isoformat(),
-})
-assert status == 201 and lease["status"] == "ingested", (status, lease)
-status, dup = request("/api/device-observations/dhcp", "dhcp", {
-    "asset": "cam-obs-01", "mac": "02:00:5e:10:00:51", "segment": "iot-cam",
-    "ip": ip, "valid_from": (now - timedelta(seconds=5)).isoformat(),
-})
-assert status == 200 and dup["status"] == "duplicate", (status, dup)
-ev(12, "dhcp authenticated=201 duplicate=200")
-
+}
 alert = {
     "event_type": "alert", "segment": "iot-cam", "src_ip": ip,
     "dest_ip": "198.51.100.7", "dest_port": 4444, "proto": "TCP",
@@ -285,6 +267,25 @@ alert = {
     "alert": {"signature": "Observation lab synthetic alert",
               "signature_id": 991051, "severity": 2},
 }
+
+status, _ = request("/api/connector/state")
+assert status == 401, status
+status, _ = request("/api/connector/state", "dhcp")
+assert status == 403, status
+# Valid payloads with swapped roles must be refused by role, not by
+# validation — exactly 403, never a parse-level 422.
+status, _ = request("/api/device-observations/dhcp", "suricata", lease_payload)
+assert status == 403, status
+status, _ = request("/api/events/suricata", "dhcp", alert)
+assert status == 403, status
+ev(11, "auth no_token=401 cross_role=403 valid_payloads")
+
+status, lease = request("/api/device-observations/dhcp", "dhcp", lease_payload)
+assert status == 201 and lease["status"] == "ingested", (status, lease)
+status, dup = request("/api/device-observations/dhcp", "dhcp", lease_payload)
+assert status == 200 and dup["status"] == "duplicate", (status, dup)
+ev(12, "dhcp authenticated=201 duplicate=200")
+
 status, opened = request("/api/events/suricata", "suricata", alert)
 assert status == 201 and opened["status"] == "ingested", (status, opened)
 event_id = opened["event_id"]
@@ -325,10 +326,19 @@ ev(16, f"audit containment_paused+dhcp_binding_ingested+incident_opened present=
 _, state = request("/api/connector/state", "operator")
 assert state["simulated"] is True and state["containment_paused"] is True, state
 assert state["state"] == [], state
-_, reconcile = request("/api/reconcile", "operator", method="POST")
+status, _ = request("/api/reconcile", "operator", method="POST")
+assert status == 200, status
 _, state = request("/api/connector/state", "operator")
 assert state["state"] == [], state
-ev(17, "connector state still empty after incident and reconcile; no containment")
+_, detail = request(f"/api/incidents/{incident_id}", "operator")
+assert detail["actions"] == [] and detail["action_events"] == [], detail
+_, audit_rows = request("/api/audit", "operator")
+kinds = {row["event"] for row in audit_rows}
+assert not kinds & {
+    "approved", "approval_deduplicated", "incident_contained",
+    "auto_remediation_evaluated", "revert_requested",
+}, kinds
+ev(17, "reconcile=200 state=[] actions=0 action_events=0 no containment audit events")
 PY
 
 probe "$target"
