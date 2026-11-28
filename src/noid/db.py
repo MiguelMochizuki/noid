@@ -12,9 +12,11 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     Column,
     DateTime,
+    Float,
     ForeignKey,
     Integer,
     MetaData,
@@ -91,6 +93,36 @@ observations = Table(
     Column("severity", Integer),
     Column("raw", Text),
     UniqueConstraint("source", "source_event_id", name="uq_obs_dedup"),
+)
+
+# Registros de fluxo (NetFlow/IPFIX/conn) recebidos do sensor de trafego.
+# Dedup por (source, flow_key); os detectores leem esta tabela em janelas.
+flows = Table(
+    "flows",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("source", String(40), nullable=False),
+    Column("flow_key", String(64), nullable=False),
+    Column("observed_at", DateTime, nullable=False),
+    Column("received_at", DateTime, nullable=False),
+    Column("site", String(60), nullable=False, default="lab"),
+    Column("segment", String(60), nullable=False, default="unknown"),
+    Column("src_ip", String(45), nullable=False),
+    Column("src_port", Integer),
+    Column("dst_ip", String(45), nullable=False),
+    Column("dst_port", Integer),
+    Column("proto", String(10)),
+    Column("packets", Integer),
+    Column("bytes", BigInteger),
+    Column("duration_s", Float),
+    Column("direction", String(10)),
+    Column("dst_scope", String(10)),
+    Column("dst_country", String(8)),
+    Column("dst_asn_org", String(120)),
+    Column("is_iot", Boolean),
+    Column("device_id", String(40)),
+    Column("raw", Text),
+    UniqueConstraint("source", "flow_key", name="uq_flow_dedup"),
 )
 
 incidents = Table(
