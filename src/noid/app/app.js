@@ -70,7 +70,8 @@ async function route() {
 
 function renderOperator(name) {
   document.querySelector('#account-name').textContent = name;
-  const initials = name.split(/[\s._-]+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
+  const parts = name.split(/[\s._-]+/).filter(Boolean);
+  const initials = (parts.length > 1 ? parts[0][0] + parts[1][0] : name.slice(0, 2)).toUpperCase();
   document.querySelector('#account-initials').textContent = initials || 'OP';
 }
 
