@@ -202,6 +202,13 @@ actions = Table(
     Column("updated_at", DateTime, nullable=False),
 )
 
+action_reviews = Table(
+    "action_reviews", metadata,
+    Column("action_id", Integer, ForeignKey("actions.id"), primary_key=True),
+    Column("operator", String(80), nullable=False),
+    Column("at", DateTime, nullable=False, default=utcnow),
+)
+
 action_events = Table(
     "action_events",
     metadata,

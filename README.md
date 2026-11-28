@@ -379,6 +379,14 @@ e tratando expirações. O TTL original continua correndo. Ao reiniciar com
 `NOID_PAUSE_CONTAINMENT=0`, o Noid volta a avaliar as pendências usando a
 validade da autorização e a identidade atual do alvo.
 
+### Fila de operação
+
+Com a API local em execução, abra `/operacao`. A fila lê os incidentes e as máquinas a cada dois segundos. O detalhe mostra os registros do sensor, as transições da ação e o resultado observado pelo conector. O operador pode registrar a revisão de uma contenção verificada ou de uma reversão confirmada. A revisão fica associada ao ID da ação no banco e na auditoria. Revisar preserva o estado do incidente.
+
+No laboratório local com conector simulado, inventário e lease válidos para cam-01, o botão **Enviar alerta de laboratório** aparece quando a política automática está habilitada para esse dispositivo e a assinatura `Noid lab: destino sinalizado`. O botão envia um alerta sintético pelo endpoint de ingestão. Alertas próximos podem ser correlacionados no mesmo incidente. Em instalações autenticadas, as rotas da fila usam a credencial de operador, e o alerta chega pelo sensor.
+
+[Repasse da UI, quatro casos de laboratório e próxima entrega](docs/ui-operacional/README.md).
+
 ### Dossiê de evidências do piloto
 
 Use um banco de laboratório com fixtures sintéticas. Depois do replay e da
