@@ -1,23 +1,33 @@
 # Noid · Roteiro para os jurados
 
-**Duração sugerida: 60 segundos.** Abra o [painel da demo](http://127.0.0.1:8773/) na seção **Cenários da demo**.
+**Duração sugerida: até 60 segundos, com os cliques.**
 
-### Abertura · 10 s
+### Preparação
 
-“Rodamos dois cenários fictícios no Noid. Vou mostrar o que o replay registrou e o que ainda precisaríamos validar em campo.”
+Na raiz do repositório, com o ambiente local ativo, suba o simulador:
 
-### Banco · 20 s
+```sh
+NOID_CONNECTOR=sim noid serve --port 8773
+```
 
-Clique em **Abrir dossiê**, mostre os alertas vinculados e volte ao cartão para clicar em **Baixar ficha em PDF**. Mostre o parecer e as lacunas.
+Abra o [painel da demo](http://127.0.0.1:8773/) na seção **Cenários da demo**. Deixe a lista de downloads do navegador à mão.
 
-“Três alertas de débitos contestados foram agrupados em um incidente, e o Noid descartou uma duplicata. As contas e os valores são fictícios. A ficha mostra que a apuração por conta e o bloqueio financeiro ficaram em aberto.”
+### Abertura · 5 s
 
-### Hospital · 20 s
+“Rodamos dois cenários fictícios no Noid.”
 
-Abra o dossiê do hospital e mostre **Resultados do replay e limites do cenário**. Volte ao cartão e baixe a ficha.
+### Banco · 23 s
 
-“O Noid recusou a aprovação de contenção do ativo crítico protegido. Um segundo alerta, com identidade ambígua, ficou para revisão. A disponibilidade do equipamento é um dado do mock. O efeito no tráfego e o impacto clínico ficaram sem medição.”
+Abra o dossiê e mostre os alertas vinculados. Volte ao painel, clique em **Baixar ficha em PDF** e abra o arquivo baixado para mostrar as lacunas.
 
-### Fechamento · 10 s
+“O Noid agrupou três alertas e descartou uma duplicata. Contas e valores são fictícios. A apuração financeira ficou em aberto.”
 
-“Os dossiês reúnem registros do replay para cinco controles da ISO 27001. As fichas mostram quais lacunas ainda precisam de validação. Isso ajuda a preparar uma auditoria.”
+### Hospital · 24 s
+
+Abra o dossiê e mostre **Resultados do replay e limites do cenário**. Volte ao painel, clique em **Baixar ficha em PDF** e abra o arquivo baixado para mostrar as lacunas.
+
+“O Noid recusou a aprovação de contenção do ativo protegido e encaminhou a identidade ambígua para revisão. A disponibilidade é fictícia. O impacto clínico ficou sem medição.”
+
+### Fechamento · 8 s
+
+“Os dossiês ligam registros a controles da ISO 27001. As fichas mostram o que falta validar.”
