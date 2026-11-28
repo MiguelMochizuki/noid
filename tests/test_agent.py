@@ -229,6 +229,38 @@ def test_human_decision_message_written_by_the_model_goes_to_slack(replayed, mon
     assert "agent_slack_sent" in actions_logged
 
 
+def test_slack_request_lost_in_a_crash_is_resent_once(replayed, monkeypatch):
+    monkeypatch.setenv("NOID_AGENT_BRAIN", "llm")
+    monkeypatch.setenv("NOID_AGENT_LLM_URL", "http://llm.test/v1")
+    monkeypatch.setenv("NOID_SLACK_ENABLED", "1")
+    monkeypatch.setenv("NOID_SLACK_CHANNEL", "C0TEST")
+    monkeypatch.setenv("NOID_SLACK_BOT_TOKEN", "xoxb-test-token")
+    seen, posted = {}, []
+    script = [
+        lambda m: [("consultar_incidente", {})],
+        lambda m: seen.update(ids=[e["id"] for e in last_tool(m)["untrusted_evidence"]]) or [
+            ("registrar_bo", {"decisao": "revisao_humana", "natureza": "C2", "resumo": "dúvida",
+                              "evidencias": seen["ids"], "recomendacoes": ["Conferir"],
+                              "proximos_passos": ["Decidir"],
+                              "mensagem_slack": "Pedido <!channel> de decisão para cam-01."})],
+    ]
+    monkeypatch.setattr(agent.httpx, "post", scripted_llm(script))
+    real_notify = agent.notify_human
+    monkeypatch.setattr(agent, "notify_human", lambda *a: None)   # queda antes do envio
+    agent.process_one(replayed, Lock())
+    monkeypatch.setattr(agent, "notify_human", real_notify)
+
+    def slack(request):
+        posted.append(json.loads(request.content)["text"])
+        return httpx.Response(200, json={"ok": True, "channel": "C0TEST", "ts": "1700000000.000200"})
+    monkeypatch.setattr(agent, "_slack_client",
+                        lambda: httpx.Client(transport=httpx.MockTransport(slack)))
+    assert agent.resend_pending_slack(replayed, Lock()) == 1
+    assert agent.resend_pending_slack(replayed, Lock()) == 0
+    text, = posted
+    assert "&lt;!channel&gt;" in text and "<!channel>" not in text
+
+
 def test_llm_failure_falls_back_to_rules(replayed, monkeypatch):
     monkeypatch.setenv("NOID_AGENT_BRAIN", "llm")
     monkeypatch.setenv("NOID_AGENT_LLM_URL", "http://llm.test/v1")

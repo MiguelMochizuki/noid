@@ -17,6 +17,7 @@ Sem LLM configurado (ou se ele falhar), o mesmo roteiro roda por regras.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import time
@@ -584,8 +585,8 @@ class Run:
         mitre = [m for m in (mitre or []) if isinstance(m, str) and MITRE_RE.match(m.strip())]
         slack = str(mensagem_slack or "").strip()
         if decisao in HUMAN_DECISIONS and len(slack) < 20:
-            raise ToolError("mensagem_slack é obrigatória em sinalizado e revisao_humana: "
-                            "escreva o pedido de decisão para o SOC")
+            raise ToolError("mensagem_slack é obrigatória em sinalizado e revisao_humana "
+                            "(mínimo de 20 caracteres): escreva o pedido de decisão para o SOC")
         self.bo = {
             "decisao": decisao, "natureza": str(natureza)[:120], "resumo": str(resumo)[:2000],
             "mitre": mitre[:8], "evidencias": sorted(cited),
@@ -1069,8 +1070,34 @@ def process_one(engine: Engine, lock: Lock, connector=SimConnector) -> int | Non
         audit(conn, ACTOR, "agent_bo_registered", "incident", incident_id,
               f"{bo['numero']} decisao={bo['decisao']} modo={mode}")
     if bo.get("mensagem_slack"):
-        notify_human(engine, lock, bo)
+        try:  # o BO já está gravado: falha no aviso não pode derrubar o lote
+            notify_human(engine, lock, bo)
+        except Exception:
+            logging.getLogger(__name__).exception("Noid agent Slack notification failed")
     return incident_id
+
+
+def resend_pending_slack(engine: Engine, lock: Lock) -> int:
+    """Reenvia pedidos de decisão sem desfecho no Slack (queda entre o BO e o envio).
+
+    Um pedido perdido deixa ninguém decidindo; por isso reenviar é preferível,
+    mesmo que uma queda logo após o POST gere mensagem duplicada.
+
+    Args:
+        engine: Banco do Noid.
+        lock: Lock de ingresso.
+
+    Returns:
+        Quantos pedidos foram reenviados.
+    """
+    with lock, engine.connect() as conn:
+        rows = conn.execute(select(agent_runs.c.bo_json).where(
+            agent_runs.c.status == "done",
+            agent_runs.c.bo_json.like('%"mensagem_slack"%'))).scalars().all()
+    pending = [bo for bo in map(json.loads, rows) if bo.get("mensagem_slack") and "slack" not in bo]
+    for bo in pending:
+        notify_human(engine, lock, bo)
+    return len(pending)
 
 
 def _slack_client() -> httpx.Client:
@@ -1102,7 +1129,10 @@ def notify_human(engine: Engine, lock: Lock, bo: dict) -> str:
     else:
         outcome = {"status": "nao_configurado"}
     if notifier is not None:
-        text = f":large_orange_circle: *Noid · decisão humana · {bo['numero']}*\n{bo['mensagem_slack']}"
+        # Texto do modelo (influenciável pela evidência): escapa o mrkdwn para não virar
+        # menção (<!channel>) nem link disfarçado (<url|texto>).
+        msg = bo["mensagem_slack"].replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        text = f":large_orange_circle: *Noid · decisão humana · {bo['numero']}*\n{msg}"
         base = os.getenv("NOID_AGENT_URL", "").rstrip("/")
         if base:
             text += f"\nBO: {base}/incidents/{bo['incidente_id']}/bo"
@@ -1142,7 +1172,8 @@ def process_pending(engine: Engine, lock: Lock, connector=SimConnector) -> list[
 def run_agent(engine: Engine, lock: Lock, connector, stop: Event) -> None:
     """Loop da thread do agente no `noid serve` até `stop` ser sinalizado.
 
-    Na partida, apaga execuções `running` interrompidas para que recomecem.
+    Na partida, apaga execuções `running` interrompidas para que recomecem e
+    reenvia pedidos de decisão que ficaram sem desfecho no Slack.
 
     Args:
         engine: Banco do Noid.
@@ -1150,11 +1181,13 @@ def run_agent(engine: Engine, lock: Lock, connector, stop: Event) -> None:
         connector: Conector escolhido no startup.
         stop: Evento de parada do lifespan.
     """
-    import logging
-
     log = logging.getLogger(__name__)
     with lock, session(engine) as conn:  # execuções interrompidas recomeçam
         conn.execute(agent_runs.delete().where(agent_runs.c.status == "running"))
+    try:
+        resend_pending_slack(engine, lock)
+    except Exception:
+        log.exception("Noid agent Slack resend failed")
     while not stop.is_set():
         try:
             if process_one(engine, lock, connector) is not None:

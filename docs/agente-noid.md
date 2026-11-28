@@ -65,7 +65,7 @@ Com `NOID_SLACK_ENABLED=1`, `NOID_SLACK_CHANNEL` e `NOID_SLACK_BOT_TOKEN` (as me
 
 A mensagem vai **como o modelo escreveu, com IP e nome do dispositivo**. Isso é diferente do cartão de incidente novo, que é sanitizado. Use um canal privado do SOC.
 
-O desfecho fica em `bo.slack.status` (`sent`, `failed`, `indeterminate`, `retry` ou `nao_configurado`) e na auditoria (`agent_slack_*`). É uma tentativa só: não há reenvio automático.
+O desfecho fica em `bo.slack.status` (`sent`, `failed`, `indeterminate`, `retry`, `nao_configurado` ou `erro_config`) e na auditoria (`agent_slack_*`). Cada pedido tem uma tentativa. Se o processo cair entre gravar o BO e enviar, o agente reenvia o pedido na próxima partida; nesse caso pode sair uma mensagem duplicada.
 
 ## Jev
 
