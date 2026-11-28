@@ -74,6 +74,8 @@ def approve(conn: Connection, incident_id: int, operator: str,
             approvals.c.idempotency_key == idempotency_key)
     ).first()
     if existing:
+        if existing.incident_id != incident_id:
+            raise PolicyError("Idempotency key already used for another incident")
         audit(conn, operator, "approval_deduplicated", "approval",
               existing.id, idempotency_key)
         return existing.id

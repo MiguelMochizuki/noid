@@ -482,6 +482,7 @@ def create_app(engine: Engine) -> FastAPI:
         actor = getattr(request.state, "actor", None) or payload.operator
         if actor is None:
             raise HTTPException(422, "Operator required")
+        refusal = None
         with ingress_lock, session(engine) as conn:
             if conn.execute(
                     select(incidents.c.id).where(
@@ -493,14 +494,17 @@ def create_app(engine: Engine) -> FastAPI:
                     conn, incident_id, actor, payload.ttl_seconds,
                     idempotency_key=payload.idempotency_key
                     or f"api-{incident_id}-{actor}")
+            except act.PolicyError as exc:
+                refusal = str(exc)
+                audit(conn, actor, "approval_refused", "incident",
+                      incident_id, refusal)
+            else:
                 action_id = conn.execute(
                     select(actions.c.id).where(
                         actions.c.approval_id == approval_id)).scalar_one()
                 outcome = act.execute_contain(conn, action_id, connector(conn))
-            except act.PolicyError as exc:
-                audit(conn, actor, "approval_refused", "incident",
-                      incident_id, str(exc))
-                raise HTTPException(409, str(exc)) from exc
+        if refusal is not None:
+            raise HTTPException(409, refusal)
         return {"approval_id": approval_id, "ok": outcome.ok,
                 "action_id": outcome.action_id, "status": outcome.status,
                 "detail": outcome.detail}
