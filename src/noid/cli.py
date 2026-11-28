@@ -560,7 +560,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--host", default=os.environ.get("NOID_HOST") or "127.0.0.1",
                    help="interface (NOID_HOST; 0.0.0.0 em contêiner)")
     p.add_argument("--port", type=int,
-                   default=int(os.environ.get("NOID_PORT") or os.environ.get("PORT") or 8080),
+                   default=os.environ.get("NOID_PORT") or os.environ.get("PORT") or "8080",
                    help="porta (NOID_PORT ou PORT da plataforma)")
     p.set_defaults(fn=cmd_serve)
 

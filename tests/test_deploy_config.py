@@ -1,5 +1,6 @@
 """Configuração de deploy por variáveis de ambiente."""
 
+import pytest
 import uvicorn
 from fastapi.testclient import TestClient
 
@@ -18,10 +19,11 @@ def test_serve_reads_host_and_port_from_env(monkeypatch, tmp_path):
     assert (seen["host"], seen["port"]) == ("0.0.0.0", 9123)
 
 
-def test_empty_access_json_means_open_demo(engine, monkeypatch):
+def test_empty_access_json_refuses_to_start(engine, monkeypatch):
+    # Um segredo esquecido não pode abrir as rotas de contenção sem autenticação.
     monkeypatch.setenv("NOID_ACCESS_JSON", "")
-    with TestClient(create_app(engine)) as client:
-        assert client.get("/api/operations").status_code == 200
+    with pytest.raises(ValueError):
+        create_app(engine)
 
 
 def test_operations_limit_default_comes_from_env(replayed, monkeypatch):

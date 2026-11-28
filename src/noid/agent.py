@@ -46,8 +46,8 @@ ACTOR = "noid:agent"
 DECISIONS = ("contido", "sinalizado", "monitorar", "revisao_humana")
 # Decisões em que o agente não age e pede a decisão de uma pessoa pelo Slack.
 HUMAN_DECISIONS = ("sinalizado", "revisao_humana")
-MAX_TURNS = int(os.getenv("NOID_AGENT_MAX_TURNS") or 12)
-JEV_BUDGET = int(os.getenv("NOID_AGENT_JEV_BUDGET") or 3)
+MAX_TURNS = max(1, int(os.getenv("NOID_AGENT_MAX_TURNS") or 12))
+JEV_BUDGET = max(0, int(os.getenv("NOID_AGENT_JEV_BUDGET") or 3))
 FLOW_MARGIN = timedelta(minutes=30)
 MITRE_RE = re.compile(r"^T\d{4}(\.\d{3})?$")
 JEV_DEMO_URL = "https://simple-jev-demo-api.featherless.ai/v1/classifier"
@@ -735,7 +735,7 @@ def run_devin_cli(run: Run) -> None:
     import subprocess
     from tempfile import TemporaryDirectory
 
-    base = os.getenv("NOID_AGENT_URL", "http://127.0.0.1:8080").rstrip("/")
+    base = (os.getenv("NOID_AGENT_URL") or "http://127.0.0.1:8080").rstrip("/")
     token = _register(run)
     try:
         with TemporaryDirectory(prefix="noid-devin-agent-") as workspace:
