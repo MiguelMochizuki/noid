@@ -9,6 +9,8 @@ Investiga sozinho, prova com evidência, executa só com o seu aval — e desfaz
 [Roteiro do pitch do Noid](docs/noid-roteiro-pitch.md)
 
 [Avaliação adversarial](docs/avaliacao-adversarial-noid.md)
+
+[Agente de resposta: Jev + Devin sobre o tráfego ao vivo](docs/agente-noid.md)
 ## Demo de laboratório
 
 Primeira fatia local e reproduzível do fluxo da RFC: replay de alertas
@@ -215,9 +217,16 @@ src/noid/
   connector.py   conector simulado (estado consultável + knobs de caos)
   api.py         painel do operador + API JSON
   cli.py         noid replay/serve/approve/revert/simctl/reconcile
+  agent.py       agente de resposta (Devin/LLM/regras): ferramentas, contenção e BO
+  lab_dataset.py inventário do dataset NetFlow + replay ao vivo para a API
 fixtures/        inventário, leases DHCP e replay EVE sintéticos
 tests/           correlação + ciclo da ação
 ```
+
+## Documentation Conventions
+
+Docstrings no estilo Google, em português. A regra e um exemplo estão em
+[CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## API de remediação simulada
 
@@ -377,3 +386,30 @@ Com a API local em execução, abra `/operacao`. A fila lê os incidentes e as m
 No laboratório local com conector simulado, inventário e lease válidos para cam-01, o botão **Enviar alerta de laboratório** aparece quando a política automática está habilitada para esse dispositivo e a assinatura `Noid lab: destino sinalizado`. O botão envia um alerta sintético pelo endpoint de ingestão. Alertas próximos podem ser correlacionados no mesmo incidente. Em instalações autenticadas, as rotas da fila usam a credencial de operador, e o alerta chega pelo sensor.
 
 [Repasse da UI, quatro casos de laboratório e próxima entrega](docs/ui-operacional/README.md).
+
+### Dossiê de evidências do piloto
+
+Use um banco de laboratório com fixtures sintéticas. Depois do replay e da
+reversão simulada, exporte o incidente com:
+
+```sh
+noid pilot-evidence 1 --synthetic --out piloto.html
+```
+
+O HTML offline reúne alertas, avaliação, autorizações, ações e auditoria.
+Os registros apoiam os controles A.8.16, A.5.25, A.5.26, A.8.15 e A.5.28.
+O estado lido no conector e o efeito no tráfego aparecem em campos distintos.
+
+Para validar com evidências reais, o cliente precisa:
+
+- Aprovar um segmento e as fontes de alerta e de identidade. Confirmar a
+  cobertura do sensor e a qualidade do inventário ou DHCP.
+- Indicar quem faz a triagem e autorizar o ativo, o ponto de controle, a
+  janela e os operadores de contenção e reversão.
+- Medir o tráfego antes, durante e depois do exercício e confirmar a
+  reversão no segmento autorizado.
+- Aprovar acesso, retenção e compartilhamento dos registros e revisar com
+  compliance se as evidências são adequadas ao escopo do piloto.
+
+O exportador atual é voltado ao laboratório sintético. A integração das
+fontes reais e a coleta das medições de tráfego ficam para o piloto autorizado.

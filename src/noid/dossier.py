@@ -20,6 +20,18 @@ def render_dossier(conn: Connection, payload: dict) -> str:
     )
 
 
+def dossier_audit(conn: Connection, incident_id: int, grants, actions):
+    return conn.execute(
+        select(audit_log).where(or_(
+            and_(audit_log.c.entity == "incident", audit_log.c.entity_id == str(incident_id)),
+            and_(audit_log.c.entity == "approval",
+                 audit_log.c.entity_id.in_([str(row["id"]) for row in grants])),
+            and_(audit_log.c.entity == "action",
+                 audit_log.c.entity_id.in_([str(row["id"]) for row in actions])),
+        )).order_by(audit_log.c.at, audit_log.c.id)
+    ).mappings().all()
+
+
 def render_dossier_fragment(conn: Connection, payload: dict, *, embedded: bool = False) -> str:
     incident = payload["incident"]
     incident_id = incident["id"]
@@ -29,15 +41,7 @@ def render_dossier_fragment(conn: Connection, payload: dict, *, embedded: bool =
         select(approvals).where(approvals.c.incident_id == incident_id)
         .order_by(approvals.c.id)
     ).mappings().all()
-    audit = conn.execute(
-        select(audit_log).where(or_(
-            and_(audit_log.c.entity == "incident", audit_log.c.entity_id == str(incident_id)),
-            and_(audit_log.c.entity == "approval",
-                 audit_log.c.entity_id.in_([str(row.id) for row in grants])),
-            and_(audit_log.c.entity == "action",
-                 audit_log.c.entity_id.in_([str(row["id"]) for row in actions])),
-        )).order_by(audit_log.c.at, audit_log.c.id)
-    ).mappings().all()
+    audit = dossier_audit(conn, incident_id, grants, actions)
 
     def references(prefix, rows):
         return ", ".join(

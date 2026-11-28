@@ -274,6 +274,177 @@ def cmd_dossier(args) -> int:
     return 0
 
 
+def cmd_pilot_evidence(args) -> int:
+    from sqlalchemy.engine import make_url
+    from sqlalchemy.exc import SQLAlchemyError
+
+    from .api import detail_payload
+    from .db import connector_deployment, database_url
+    from .dossier import dossier_audit
+    from .pilot_collection import collection_evidence
+    from .pilot_report import render_pilot_report
+    from .pilot_response import response_evidence
+
+    url = make_url(database_url())
+    if url.get_backend_name() == "sqlite":
+        filename = url.database
+        if not filename or filename in {":memory:", "file::memory:"} or url.query.get("mode") == "memory":
+            print("Use um arquivo SQLite existente para exportar evidências", file=sys.stderr)
+            return 2
+        if url.query.get("uri") != "true" or not filename.startswith("file:"):
+            filename = Path(filename).absolute().as_uri()
+        url = url.set(database=filename).update_query_dict({"mode": "ro", "uri": "true"})
+
+    engine = make_engine(url)
+    try:
+        with engine.connect() as conn:
+            if conn.scalar(select(connector_deployment.c.mode)) is not None:
+                print("Use um banco do simulador para exportar evidências sintéticas", file=sys.stderr)
+                return 2
+            payload = detail_payload(conn, args.incident)
+            if "error" in payload:
+                print(f"Incidente #{args.incident} inexistente", file=sys.stderr)
+                return 2
+            payload["audit"] = [dict(row) for row in dossier_audit(
+                conn, args.incident, payload["approvals"], payload["actions"],
+            )]
+            incident = payload["incident"]
+            report = render_pilot_report(
+                collection_evidence(payload), response_evidence(payload),
+                incident_id=args.incident,
+                site=next((row["site"] for row in payload["evidence"]), "lab"),
+                segment=incident["segment"], environment="synthetic",
+            )
+        with args.out.open("x", encoding="utf-8") as output:
+            output.write(report)
+    except SQLAlchemyError:
+        print("Não foi possível ler um banco Noid existente", file=sys.stderr)
+        return 2
+    except OSError as exc:
+        print(f"Falha ao gravar evidências: {exc}", file=sys.stderr)
+        return 1
+    finally:
+        engine.dispose()
+    print(f"Evidências gravadas em {args.out}")
+    return 0
+
+
+def cmd_agent_seed(args) -> int:
+    """`noid agent seed`: cadastra os dispositivos do dataset.
+
+    Args:
+        args: Argumentos da CLI (`devices`).
+
+    Returns:
+        Código de saída.
+    """
+    from .lab_dataset import seed_devices
+
+    engine = _engine()
+    try:
+        with session(engine) as conn:
+            print(f"{seed_devices(conn, args.devices)} dispositivos cadastrados")
+        return 0
+    finally:
+        engine.dispose()
+
+
+def cmd_agent_replay(args) -> int:
+    """`noid agent replay`: envia o dataset ao vivo para `POST /api/flows`.
+
+    Usa `NOID_FEED_TOKEN` como Bearer quando a API exige credenciais.
+
+    Args:
+        args: Argumentos da CLI (`flows`, `url`, `speed`, `batch`).
+
+    Returns:
+        Código de saída.
+
+    Raises:
+        httpx.HTTPStatusError: Se a API recusar um lote.
+    """
+    import os
+
+    import httpx
+
+    from .lab_dataset import replay_flows
+
+    token = os.getenv("NOID_FEED_TOKEN")
+    headers = {"Authorization": f"Bearer {token}"} if token else {}
+    url = args.url.rstrip("/") + "/api/flows"
+    with httpx.Client(timeout=120, headers=headers) as client:
+        def post(chunk):
+            resp = client.post(url, json={"flows": chunk})
+            resp.raise_for_status()
+            body = resp.json()
+            print(f"{chunk[0]['ts_start'][:16]} · {len(chunk)} fluxos · "
+                  f"{body['alerts']['emitted']} alertas novos", flush=True)
+
+        sent = replay_flows(args.flows, post, speed=args.speed, batch=args.batch)
+    print(f"Replay concluído: {sent} fluxos")
+    return 0
+
+
+def cmd_agent_run(_args) -> int:
+    """`noid agent run`: processa uma vez os incidentes pendentes, sem servidor.
+
+    Args:
+        _args: Não usado.
+
+    Returns:
+        Código de saída.
+    """
+    from threading import Lock
+
+    from .agent import process_pending
+
+    engine = _engine()
+    try:
+        done = process_pending(engine, Lock())
+        with engine.connect() as conn:
+            from .db import agent_runs
+            rows = conn.execute(select(agent_runs.c.incident_id, agent_runs.c.mode,
+                                       agent_runs.c.decision)
+                                .where(agent_runs.c.incident_id.in_(done))).all()
+        for row in rows:
+            print(f"#{row.incident_id} {row.decision} ({row.mode})")
+        print(f"{len(done)} incidentes processados pelo agente")
+        return 0
+    finally:
+        engine.dispose()
+
+
+def cmd_agent_bo(args) -> int:
+    """`noid agent bo`: mostra o BO em JSON ou o exporta em HTML.
+
+    Args:
+        args: Argumentos da CLI (`incident`, `out` opcional).
+
+    Returns:
+        0, ou 2 se o incidente ainda não tem BO.
+    """
+    from .agent import render_bo
+    from .db import agent_runs
+
+    engine = _engine()
+    try:
+        with engine.connect() as conn:
+            raw = conn.scalar(select(agent_runs.c.bo_json).where(
+                agent_runs.c.incident_id == args.incident))
+        if not raw:
+            print(f"Incidente #{args.incident} sem BO do agente", file=sys.stderr)
+            return 2
+        bo = json.loads(raw)
+        if args.out:
+            args.out.write_text(render_bo(bo), encoding="utf-8")
+            print(f"BO gravado em {args.out}")
+        else:
+            print(json.dumps(bo, ensure_ascii=False, indent=2))
+        return 0
+    finally:
+        engine.dispose()
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="noid", description="Noid — demo de laboratorio")
@@ -312,6 +483,13 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("incident", type=int)
     p.add_argument("--out", type=Path, required=True)
     p.set_defaults(fn=cmd_dossier)
+
+    p = sub.add_parser("pilot-evidence", help="exporta HTML de um piloto sintético")
+    p.add_argument("incident", type=int)
+    p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--synthetic", action="store_true", required=True,
+                   help="confirma que o banco contém registros sintéticos de laboratório")
+    p.set_defaults(fn=cmd_pilot_evidence)
 
     p = sub.add_parser("simctl", help="conector simulado")
     p.add_argument("simctl_cmd",
@@ -357,6 +535,25 @@ def main(argv: list[str] | None = None) -> int:
                    help="banco da avaliacao (padrao: sqlite temporario)")
     p.add_argument("--json", action="store_true")
     p.set_defaults(fn=cmd_eval_flows)
+
+    p = sub.add_parser("agent", help="agente de resposta (LLM com ferramentas)")
+    asub = p.add_subparsers(dest="agent_cmd", required=True)
+    ap = asub.add_parser("seed", help="cadastra os dispositivos do dataset")
+    ap.add_argument("--devices", type=Path, default=Path("data/devices.csv"))
+    ap.set_defaults(fn=cmd_agent_seed)
+    ap = asub.add_parser("replay", help="envia os fluxos do dataset ao vivo para a API")
+    ap.add_argument("--flows", type=Path, default=Path("data/netflow_flows.csv"))
+    ap.add_argument("--url", default="http://127.0.0.1:8080")
+    ap.add_argument("--speed", type=float, default=720,
+                    help="aceleração do relógio (720 = 24h em 2 min; 0 = sem espera)")
+    ap.add_argument("--batch", type=int, default=500)
+    ap.set_defaults(fn=cmd_agent_replay)
+    asub.add_parser("run", help="processa incidentes pendentes uma vez") \
+        .set_defaults(fn=cmd_agent_run)
+    ap = asub.add_parser("bo", help="mostra ou exporta o BO de um incidente")
+    ap.add_argument("incident", type=int)
+    ap.add_argument("--out", type=Path)
+    ap.set_defaults(fn=cmd_agent_bo)
 
     p = sub.add_parser("serve", help="sobe o painel")
     p.add_argument("--port", type=int, default=8080)

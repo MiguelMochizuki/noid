@@ -26,8 +26,10 @@ from sqlalchemy.exc import IntegrityError
 
 from . import actions as act
 from .dossier import render_dossier, render_dossier_fragment
+from .demo_scenarios import register_demo_scenarios, render_demo_scenarios
 from .readiness import render_readiness
 from .access import Access
+from .agent import agent_enabled, register_agent_routes, run_agent
 from .connector import ConnectorError, SimConnector, connector_factory, get_knobs
 from .correlate import attach_observation, correlate_pending
 from .db import (
@@ -191,6 +193,11 @@ def create_app(engine: Engine) -> FastAPI:
                             args=(engine, ingress_lock, auto_remediation, stop, connector,
                                   slack_notifier))
             thread.start()
+        agent_thread = None
+        if agent_enabled():
+            agent_thread = Thread(target=run_agent, daemon=True,
+                                  args=(engine, ingress_lock, connector, stop))
+            agent_thread.start()
         slack_thread = None
         if slack_notifier is not None:
             slack_thread = Thread(target=run_slack_sender, daemon=True,
@@ -204,15 +211,23 @@ def create_app(engine: Engine) -> FastAPI:
                 await asyncio.to_thread(thread.join, 5)
             if slack_thread is not None:
                 await asyncio.to_thread(slack_thread.join, 5)
+            if agent_thread is not None:
+                await asyncio.to_thread(agent_thread.join, 5)
 
     app = FastAPI(title="Noid — painel de laboratorio", lifespan=lifespan)
     register_dhcp_routes(app, engine, ingress_lock)
+    register_agent_routes(app, engine, ingress_lock)
     demo_enabled = register_demo(app)
+    if simulated:
+        register_demo_scenarios(app)
 
     @app.middleware("http")
     async def authorize(request: Request, call_next):
         if access is not None:
             if (request.method, request.url.path) == ("GET", "/api/health"):
+                return await call_next(request)
+            if request.url.path.startswith(("/mcp/", "/agent-tools")):
+                # Ferramentas do agente: o token da execução é a credencial.
                 return await call_next(request)
             role = {
                 ("POST", "/api/events/suricata"): "suricata",
@@ -486,6 +501,7 @@ def create_app(engine: Engine) -> FastAPI:
         actor = getattr(request.state, "actor", None) or payload.operator
         if actor is None:
             raise HTTPException(422, "Operator required")
+        refusal = None
         with ingress_lock, session(engine) as conn:
             if conn.execute(
                     select(incidents.c.id).where(
@@ -497,14 +513,17 @@ def create_app(engine: Engine) -> FastAPI:
                     conn, incident_id, actor, payload.ttl_seconds,
                     idempotency_key=payload.idempotency_key
                     or f"api-{incident_id}-{actor}")
+            except act.PolicyError as exc:
+                refusal = str(exc)
+                audit(conn, actor, "approval_refused", "incident",
+                      incident_id, refusal)
+            else:
                 action_id = conn.execute(
                     select(actions.c.id).where(
                         actions.c.approval_id == approval_id)).scalar_one()
                 outcome = act.execute_contain(conn, action_id, connector(conn))
-            except act.PolicyError as exc:
-                audit(conn, actor, "approval_refused", "incident",
-                      incident_id, str(exc))
-                raise HTTPException(409, str(exc)) from exc
+        if refusal is not None:
+            raise HTTPException(409, refusal)
         return {"approval_id": approval_id, "ok": outcome.ok,
                 "action_id": outcome.action_id, "status": outcome.status,
                 "detail": outcome.detail}
@@ -938,6 +957,8 @@ def render_panel(
     ])
     if flash:
         parts.append(f"<div class='card'>{esc(flash)}</div>")
+    if simulated:
+        parts.append(render_demo_scenarios())
     if not incs:
         parts.append("<div class='card'><h2>Nenhum incidente</h2>"
                      "<p class='muted'>Rode <code>noid replay</code>.</p></div>")
