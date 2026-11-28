@@ -41,15 +41,27 @@ Todas as datas vêm em ISO 8601 sem fuso (UTC).
 
 | Método e rota | Para quê | Resposta |
 |---|---|---|
-| `GET /api/incidents` | Lista de incidentes, do mais novo ao mais antigo | Array de incidentes (campos abaixo) |
-| `GET /api/incidents/{id}` | Tela de detalhe | `{incident, asset, evidence[], actions[], action_events[]}`. Se o id não existir, vem `{"error": "incidente inexistente"}` com status 200 |
+| `GET /api/health` | Liveness (não exige credencial mesmo com `NOID_ACCESS_JSON`) | `{status, connector, simulated}` |
+| `GET /api/incidents` | Lista de incidentes, do mais novo ao mais antigo. Filtros: `status`, `priority`, `needs_review`, `asset_id`, `limit` (máx. 1000), `offset` | Array de incidentes (campos abaixo) |
+| `GET /api/incidents/{id}` | Tela de detalhe | `{incident, asset, evidence[], actions[], action_events[], approvals[]}`. Se o id não existir, vem `{"error": "incidente inexistente"}` com status 200 |
+| `GET /api/incidents/{id}/timeline` | Linha do tempo unificada do incidente (eventos de ação + auditoria, ordenada) | Array `{at, source, ...}`, máx. 1000 itens; 404 se o incidente não existe |
+| `GET /api/incidents/{id}/investigation` | Dossiê da investigação agêntica (achados + recomendação) | `{recommendation, justification, findings[], evidence_refs[], facts}`; 404 se não existe |
 | `GET /api/devices` | Inventário de ativos | Array com `id, name, asset_type, criticality, protected, mac, hostname, notes` |
-| `POST /incidents/{id}/approve` | Aprovar e conter | **Formulário**, não JSON (ver abaixo). Responde 303 para `/` |
+| `GET /api/assets/{id}` | Ativo + histórico de vínculos IP→ativo (`bindings`) | Objeto do ativo com `bindings[]`; 404 se não existe |
+| `GET /api/events` | Observações recentes (alertas ingeridos). Filtros: `incident_id`, `segment`, `limit` | Array com colunas da observação + `incident_id` e `job_status` (`pending`/`processed`/`failed`/`null`) |
+| `GET /api/events/{id}` | Status de processamento de um evento | `{event_id, incident_id, status}`; 404 se não existe |
+| `GET /api/flows` | Fluxos de rede ingeridos (NetFlow/conn). Filtros: `segment`, `src_ip`, `dst_ip`, `proto`, `limit` | Array com todas as colunas de `flows` |
+| `GET /api/actions` | Ações de contenção/reversão. Filtros: `incident_id`, `status`, `kind`, `limit` | Array de ações + campos da aprovação (`operator`, `target_ip`, `scope_segment`, `ttl_seconds`, `valid_until`) |
+| `POST /api/incidents/{id}/approve` | Aprovar e conter (JSON) | Corpo abaixo. Resposta `{approval_id, ok, action_id, status, detail}`; 409 se a política recusar, 422 sem operador, 404 se o incidente não existe |
+| `POST /incidents/{id}/approve` | Mesma aprovação via formulário HTML | Formulário, não JSON. Responde 303 para `/` |
 | `POST /api/incidents/{id}/revert` | Reverter a contenção | Corpo `{"operator": "ana"}`. Resposta `{ok, action_id, status, detail}`; 409 se não houver o que reverter |
-| `POST /incidents/{id}/triage` | Pedir o parecer do modelo local | Formulário vazio. Responde 303 |
-| `GET /api/connector/state` | Estado atual do bloqueio | `{simulated, connector, notice, knobs, state[]}` |
+| `POST /incidents/{id}/revert` | Reversão via formulário HTML | Formulário. Responde 303 |
+| `POST /api/incidents/{id}/triage` | Rodar a triagem do modelo local | Resposta `{incident_id, status, error, output}`; `status` ∈ `ok`/`model_unavailable`/`failed`/`rules_only`; 404 se o incidente não existe |
+| `POST /incidents/{id}/triage` | Mesma triagem via formulário HTML | Formulário vazio. Responde 303 |
+| `POST /api/incidents/{id}/resolve` | Encerrar o incidente como `resolved` (ex.: falso positivo). Recusa 409 enquanto houver contenção ativa — reverta antes | Corpo `{"operator": "ana", "note": "opcional"}`. Resposta `{incident_id, status}`; idempotente |
+| `GET /api/connector/state` | Estado atual do bloqueio | `{simulated, connector, notice, containment_paused, knobs, state[]}` |
 | `POST /api/reconcile` | Resolver ações pendentes e expiradas | Resumo da reconciliação |
-| `GET /api/audit` | Linha do tempo de auditoria (últimos 200) | Array com `id, at, actor, event, entity, entity_id, detail` |
+| `GET /api/audit` | Linha do tempo de auditoria. Filtros: `actor`, `event`, `entity`, `entity_id`, `limit` (máx. 1000), `offset` | Array com `id, at, actor, event, entity, entity_id, detail` |
 
 ### Campos de um incidente
 
@@ -63,20 +75,18 @@ Todas as datas vêm em ISO 8601 sem fuso (UTC).
 
 `actions[].status` percorre `pending → applied → verified`, e na reversão `reverting → reverted`. Também pode terminar em `failed`, `blocked` ou `indeterminate`. O front precisa mostrar cada um com rótulo próprio. Em especial, `indeterminate` não é sucesso. As cores que o painel HTML usa estão em `STATUS_TAGS`, em `api.py`.
 
-### Aprovar (formulário)
-
-A aprovação só existe como formulário. Para chamar do front:
+### Aprovar (JSON)
 
 ```js
-await fetch(`/incidents/${id}/approve`, {
+const res = await fetch(`/api/incidents/${id}/approve`, {
   method: 'POST',
-  body: new URLSearchParams({ operator: 'ana', ttl_seconds: '1800' }),
-  redirect: 'manual',            // a resposta é um 303 para "/"
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ operator: 'ana', ttl_seconds: 1800 }),
 });
-const detail = await (await fetch(`/api/incidents/${id}`)).json();  // estado novo
+const result = await res.json();  // {approval_id, ok, action_id, status, detail}
 ```
 
-Se a política recusar (ativo protegido, identidade que mudou), a API não devolve erro: ela registra `approval_refused` na auditoria. Depois de aprovar, o front deve recarregar o detalhe e o `/api/audit` para saber o resultado. Um endpoint JSON de aprovação seria uma melhoria pequena no back-end.
+`ttl_seconds` aceita 1–86400 (padrão 1800) e `idempotency_key` é opcional — sem ela, a chave default é `api-{incident_id}-{operator}`, então um duplo clique do mesmo operador não duplica a aprovação. Se a política recusar (ativo protegido, identidade que mudou, contenção pausada), a resposta é 409 com o motivo e o evento `approval_refused` vai para a auditoria. O formulário `/incidents/{id}/approve` continua existindo para o painel HTML e responde 303 em vez de JSON — prefira o endpoint `/api/` no front.
 
 ### Aviso de simulação
 
@@ -100,15 +110,11 @@ Os arquivos `netflow_flows_jev.csv` e `jev_report.json` só existem depois de ro
 
 **Não misture gabarito e IA na mesma cor.** `classe` e `severity` são o gabarito do gerador; `jev_verdict` é o que a IA concluiu. Mostre os dois lado a lado, porque o valor da demo é ver onde eles concordam.
 
-## 4. Juntando as duas fontes (proposta)
+## 4. Juntando as duas fontes
 
-Hoje os incidentes da API vêm dos alertas Suricata em `fixtures/`, enquanto os 55 dispositivos e os fluxos vivem só nos CSVs. Para que um incidente do dataset NetFlow apareça na API, o caminho com menos mudança é:
+Os incidentes da API vêm dos alertas Suricata em `fixtures/` e do feed de fluxos. Desde o agente de tráfego, fluxos postados em `POST /api/flows` passam pelos detectores de `src/noid/detect.py` (beaconing, scan, exfiltração, DDoS etc.) e os alertas gerados caem no mesmo pipeline de correlação — `GET /api/flows` lista o que foi ingerido. Para que um fluxo do dataset apareça como incidente, basta ingeri-lo; não é preciso emitir um alerta EVE manual por fluxo.
 
-1. Cadastrar os 55 dispositivos de `devices.csv` no inventário e gerar leases DHCP para eles (`POST /api/device-observations/dhcp`).
-2. Para cada fluxo com `jev_verdict = ANOMALIA`, enviar um alerta EVE a `POST /api/events/suricata`, com `signature` = `jev_category` e `src_ip`/`dest_ip`/`dest_port` do fluxo.
-3. A API correlaciona, abre o incidente e o resto do fluxo (aprovação, contenção, reversão) funciona como hoje.
-
-Isso é trabalho do back-end, não do front. Enquanto não existir, apresente as duas fontes como telas separadas e diga isso no pitch.
+O que ainda falta: cadastrar os 55 dispositivos de `devices.csv` no inventário e gerar leases DHCP para eles (`POST /api/device-observations/dhcp`), para que os fluxos resolvam identidade de ativo. Enquanto isso não existir, apresente as duas fontes como telas separadas e diga isso no pitch.
 
 ## 5. Checklist antes da demo
 
