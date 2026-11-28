@@ -2,6 +2,8 @@
 
 **Duração sugerida: até 60 segundos, com os cliques.**
 
+O ensaio completo levou **54,4 segundos**, da abertura ao fim da fala final. A tomada usou narração sintetizada e incluiu os cliques no painel, o download e a abertura dos dois PDFs no Preview.
+
 ### Preparação
 
 Na raiz do repositório, com o ambiente local ativo, suba o simulador:
