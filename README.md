@@ -5,7 +5,3 @@ Agente autônomo de resposta a incidentes de rede. Quando um alerta chega, o Noi
 ## Acessar a demo
 
 https://withnoid.com/app
-
-Não precisa de login. Abra um incidente para ver a decisão do agente, as ferramentas que ele usou e o BO.
-
-> Demo somente leitura, com dados sintéticos e contenção simulada: nenhum tráfego real é bloqueado. O agente decidindo ao vivo aparece no vídeo do pitch.
