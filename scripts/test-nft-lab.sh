@@ -41,6 +41,13 @@ if [ "$crash_before_delete" = 1 ]; then
     reversal_recovery=1
 fi
 expire_after_exhausted_deletes="${NOID_TEST_POSTGRES_EXPIRE_AFTER_EXHAUSTED_DELETES:-0}"
+expire_while_stopped="${NOID_TEST_POSTGRES_EXPIRE_WHILE_STOPPED:-0}"
+pause_after_exhausted_deletes="${NOID_TEST_POSTGRES_PAUSE_AFTER_EXHAUSTED_DELETES:-0}"
+case "$expire_while_stopped$pause_after_exhausted_deletes$expire_after_exhausted_deletes" in
+    000|001) ;;
+    100|010) expire_after_exhausted_deletes=1 ;;
+    *) echo 'Select only one expiry scenario.' >&2; exit 2 ;;
+esac
 case "$expire_after_exhausted_deletes$reversal_recovery" in
     00|01|10) ;;
     *) echo 'Expiry after exhausted deletes is a separate reversal scenario.' >&2; exit 2 ;;
@@ -882,18 +889,76 @@ PY
     expect_target_blocked
     probe "$neighbor"
     printf '%s\n' "Before expiry: PostgreSQL reversal $expected, kernel rule present."
-    docker exec -i "$server" python - "$incident" "$reversal_id" "$max_attempts" <<'PY'
+    if [ "$expire_while_stopped" = 1 ]; then
+        stop_noid
+        docker exec "$server" nft "get element inet noid_lab blocked_v4 { $target_ip }" >/dev/null
+        tries=0
+        while :; do
+            element_count=$(docker exec -i "$server" python - <<'PY'
+import json
+import subprocess
+
+data = json.loads(subprocess.check_output(
+    ["nft", "-j", "list", "set", "inet", "noid_lab", "blocked_v4"],
+))
+blocked, = [entry["set"] for entry in data["nftables"] if "set" in entry]
+print(len(blocked.get("elem", [])))
+PY
+            )
+            [ "$element_count" -ne 0 ] || break
+            probe "$neighbor"
+            tries=$((tries + 1))
+            [ "$tries" -lt 50 ] || { echo 'Kernel rule did not expire while Noid was stopped' >&2; exit 1; }
+            sleep 1
+        done
+        docker exec "$server" sh -c '! kill -0 "$(cat /tmp/noid-worker.pid)" 2>/dev/null'
+        test "$(read_reversal)" = "$expected"
+        probe "$target"
+        probe "$neighbor"
+        printf '%s\n' 'While Noid was stopped: kernel rule expired, both clients reachable, reversal still indeterminate.'
+        docker exec -d "$server" /tmp/noid-launch
+    elif [ "$pause_after_exhausted_deletes" = 1 ]; then
+        stop_noid
+        docker exec -d "$server" /tmp/noid-launch 1
+    fi
+    docker exec -i "$server" python - "$incident" "$reversal_id" "$max_attempts" "$pause_after_exhausted_deletes" "$target_ip" <<'PY'
 import json
 import sys
 from time import monotonic, sleep
+from urllib.error import URLError
 from urllib.request import Request, urlopen
 
-incident_id, reversal_id, max_attempts = map(int, sys.argv[1:])
+incident_id, reversal_id, max_attempts = map(int, sys.argv[1:4])
+paused = sys.argv[4] == "1"
+target_ip = sys.argv[5]
 headers = {"Authorization": "Bearer test-operator-token-for-qa"}
 
 def get(path):
     with urlopen(Request("http://127.0.0.1:8081" + path, headers=headers), timeout=3) as response:
         return json.load(response)
+
+ready_deadline = monotonic() + 10
+while True:
+    try:
+        state = get("/api/connector/state")
+        break
+    except URLError:
+        assert monotonic() < ready_deadline, "API did not become ready"
+        sleep(0.1)
+
+if paused:
+    assert not state["simulated"] and state["containment_paused"] is True, state
+    rule, = state["state"]
+    assert rule["ip"] == target_ip, state
+    detail = get(f"/api/incidents/{incident_id}")
+    contain, reversal = detail["actions"]
+    assert (reversal["id"], reversal["status"], reversal["attempts"]) == (
+        reversal_id, "indeterminate", max_attempts,
+    ), detail
+    assert reversal["reverts_action_id"] == contain["id"], detail
+    assert contain["connector_rule_id"] == rule["rule_id"], detail
+    assert detail["incident"]["status"] == "contained", detail
+    print("Restarted in pause: same exhausted reversal and owned rule still active.", flush=True)
 
 deadline = monotonic() + 50
 while monotonic() < deadline:
@@ -906,6 +971,7 @@ while monotonic() < deadline:
         assert detail["incident"]["status"] == "open", detail
         state = get("/api/connector/state")
         assert not state["simulated"] and state["state"] == [], state
+        assert state["containment_paused"] is paused, state
         break
     assert reversal["status"] == "indeterminate", detail
     sleep(0.5)
