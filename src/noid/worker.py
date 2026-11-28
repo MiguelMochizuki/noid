@@ -26,7 +26,7 @@ def run_worker(engine, ingress_lock, policy, stop: Event,
                 next_reconcile = monotonic() + 1
                 with ingress_lock:
                     pending = actions.c.status == "pending"
-                    if containment_paused():
+                    if containment_paused() and connector_factory is SimConnector:
                         pending = pending & (actions.c.kind != "contain")
                     with engine.connect() as conn:
                         needs_reconcile = conn.scalar(select(exists().where(

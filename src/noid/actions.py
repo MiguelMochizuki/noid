@@ -513,6 +513,9 @@ def reconcile_engine(engine: Engine, connector_factory, *, automatic=False) -> d
             report["still_pending"].remove(reversal.id)
             if reversal.id in expired_reversals:
                 report["expired_reverted"] += 1
+    if automatic and containment_paused() and not (pending or report["verified"]):
+        # Polling unwritten actions during a pause should not flood the audit log.
+        return report
     with session(engine) as conn:
         audit(conn, "noid", "reconcile", "system", "-", json.dumps(report))
     return report
@@ -532,6 +535,18 @@ def reconcile(conn: Connection, connector: SimConnector | NftConnector) -> dict:
             select(actions).where(actions.c.status == "pending")).all():
         if act.kind == "contain":
             if paused:
+                if isinstance(connector, NftConnector):
+                    approval = conn.execute(select(approvals).where(
+                        approvals.c.id == act.approval_id,
+                    )).one()
+                    if approval.valid_until > now:
+                        # A native write may have survived a rollback. Observe it
+                        # without entering the containment path, which can write.
+                        try:
+                            if _query_settles(conn, connector, act, approval):
+                                continue
+                        except ConnectorError:
+                            pass
                 report["still_pending"].append(act.id)
                 continue
             out = execute_contain(conn, act.id, connector)
