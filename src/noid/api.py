@@ -490,7 +490,7 @@ def create_app(engine: Engine) -> FastAPI:
                    if r is not None]
         actor = getattr(request.state, "actor", None)
         source = (FLOW_FEED_SOURCE if actor is None else
-                  "flow:" + sha256(actor.encode()).hexdigest()[:36])
+                  "flow:" + sha256(actor.encode()).hexdigest()[:35])
         with ingress_lock, session(engine) as conn:
             stats = load_flows(conn, records, source=source,
                                site=access.site if access else "lab")

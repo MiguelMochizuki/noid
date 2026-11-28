@@ -1,0 +1,10 @@
+.git
+.venv
+.env
+.jev_work
+.pytest_cache
+.serena
+**/__pycache__
+*.egg-info
+noid-lab.db
+integrations/slack
