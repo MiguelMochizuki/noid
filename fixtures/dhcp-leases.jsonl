@@ -1,0 +1,6 @@
+{"mac": "02:00:5e:10:00:41", "hostname": "cam-01", "asset": "cam-01", "ip": "10.20.30.41", "segment": "iot-cam", "valid_from": "2026-11-28T08:00:00"}
+{"mac": "02:00:5e:10:00:51", "hostname": "printer-01", "asset": "printer-01", "ip": "10.20.30.42", "segment": "iot-cam", "valid_from": "2026-11-28T08:00:00", "valid_to": "2026-11-28T10:00:00"}
+{"mac": "02:00:5e:10:00:42", "hostname": "cam-02", "asset": "cam-02", "ip": "10.20.30.42", "segment": "iot-cam", "valid_from": "2026-11-28T10:05:00"}
+{"mac": "02:00:5e:10:00:43", "hostname": "cam-03", "asset": "cam-03", "ip": "10.20.30.55", "segment": "iot-cam", "valid_from": "2026-11-28T08:00:00"}
+{"mac": "02:00:5e:10:00:47", "hostname": "cam-07", "asset": "cam-07", "ip": "10.0.50.7", "segment": "iot-cam", "valid_from": "2026-11-28T08:00:00"}
+{"mac": "02:00:5e:10:00:57", "hostname": "ws-07", "asset": "ws-07", "ip": "10.0.50.7", "segment": "corp-user", "valid_from": "2026-11-28T08:00:00"}

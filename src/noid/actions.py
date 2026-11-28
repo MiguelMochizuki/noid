@@ -1,0 +1,371 @@
+"""Ciclo de vida das acoes: aprovacao -> revalidacao -> execucao -> verificacao
+-> reversao, com auditoria em cada passo.
+
+Regras do piloto (RFC): aprovacao explicita com alvo, escopo e validade;
+revalidar identidade antes de agir; em timeout, consultar estado antes de
+repetir; ativos protegidos e identidade ambigua nao executam.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from datetime import timedelta
+
+from sqlalchemy import select
+from sqlalchemy.engine import Connection
+
+from .connector import ConnectorError, ConnectorTimeout, SimConnector
+from .correlate import resolve_asset
+from .db import (
+    action_event,
+    actions,
+    approvals,
+    assets,
+    audit,
+    incidents,
+    utcnow,
+)
+
+MAX_ATTEMPTS = 3
+ACTIVE_CONTAIN = ("pending", "applied", "verified")
+
+
+class PolicyError(Exception):
+    pass
+
+
+@dataclass
+class Outcome:
+    ok: bool
+    action_id: int | None = None
+    status: str | None = None
+    detail: str | None = None
+
+
+def _set(conn: Connection, action_id: int, **values) -> None:
+    values["updated_at"] = utcnow()
+    conn.execute(actions.update()
+                 .where(actions.c.id == action_id).values(**values))
+
+
+def approve(conn: Connection, incident_id: int, operator: str,
+            ttl_seconds: int, idempotency_key: str) -> int:
+    """Registra aprovacao explicita (alvo, escopo, validade) + acao pendente.
+
+    Persistidas juntas: se o processo cair, o reconciliador retoma.
+    """
+    if not operator:
+        raise PolicyError("operador obrigatorio")
+    existing = conn.execute(
+        select(approvals).where(
+            approvals.c.idempotency_key == idempotency_key)
+    ).first()
+    if existing:
+        audit(conn, operator, "approval_deduplicated", "approval",
+              existing.id, idempotency_key)
+        return existing.id
+
+    inc = conn.execute(
+        select(incidents).where(incidents.c.id == incident_id)).first()
+    if inc is None:
+        raise PolicyError(f"incidente {incident_id} inexistente")
+    if inc.needs_review:
+        raise PolicyError(f"incidente exige revisao: {inc.review_reason}")
+    if inc.asset_id is None:
+        raise PolicyError("incidente sem ativo resolvido")
+    asset = conn.execute(
+        select(assets).where(assets.c.id == inc.asset_id)).first()
+    if asset.protected:
+        raise PolicyError(f"ativo protegido: {asset.name}")
+
+    now = utcnow()
+    res = conn.execute(approvals.insert().values(
+        incident_id=incident_id, operator=operator, action="contain",
+        target_asset_id=asset.id, target_ip=inc.src_ip,
+        scope_segment=inc.segment, ttl_seconds=ttl_seconds,
+        valid_until=now + timedelta(seconds=ttl_seconds),
+        idempotency_key=idempotency_key, created_at=now))
+    approval_id = res.inserted_primary_key[0]
+    audit(conn, operator, "approved", "approval", approval_id,
+          f"incidente {incident_id}, alvo {inc.src_ip}/{inc.segment}, "
+          f"ttl {ttl_seconds}s")
+
+    res = conn.execute(actions.insert().values(
+        incident_id=incident_id, approval_id=approval_id, kind="contain",
+        status="pending", attempts=0, expires_at=now +
+        timedelta(seconds=ttl_seconds), created_at=now, updated_at=now))
+    action_id = res.inserted_primary_key[0]
+    action_event(conn, action_id, "registered",
+                 f"aprovacao {approval_id} por {operator}")
+    return approval_id
+
+
+def _check_single_active(conn: Connection, action, ip: str,
+                         segment: str) -> str | None:
+    """Uma acao por vez para o mesmo alvo."""
+    rows = conn.execute(
+        select(actions).where(
+            actions.c.id != action.id,
+            actions.c.kind == "contain",
+            actions.c.status.in_(ACTIVE_CONTAIN))
+    ).all()
+    for other in rows:
+        ap = conn.execute(
+            select(approvals).where(approvals.c.id == other.approval_id)
+        ).first()
+        if not (ap and ap.target_ip == ip and ap.scope_segment == segment):
+            continue
+        # A mais antiga prossegue; qualquer aplicada/verificada vence.
+        if other.id < action.id or other.status in ("applied", "verified"):
+            return f"outra acao ativa ({other.id}) para {ip}/{segment}"
+    return None
+
+
+def _query_settles(conn: Connection, connector: SimConnector, action,
+                   approval) -> bool:
+    """Consulta o estado antes de repetir: regra ja esta la?"""
+    rules = connector.query(approval.target_ip, approval.scope_segment)
+    if any(r["action"] == "contain" for r in rules):
+        rule = next(r for r in rules if r["action"] == "contain")
+        _set(conn, action.id, status="applied",
+             connector_rule_id=rule["rule_id"],
+             observed_state=json.dumps(rules, default=str))
+        action_event(conn, action.id, "applied_by_state_query",
+                     "estado consultado confirmou a regra")
+        return True
+    return False
+
+
+def execute_contain(conn: Connection, action_id: int,
+                    connector: SimConnector) -> Outcome:
+    action = conn.execute(
+        select(actions).where(actions.c.id == action_id)).first()
+    if action is None:
+        raise KeyError(f"acao {action_id} inexistente")
+    if action.status in ("applied", "verified", "reverted"):
+        return Outcome(ok=True, action_id=action_id, status=action.status)
+    approval = conn.execute(
+        select(approvals).where(approvals.c.id == action.approval_id)
+    ).first()
+    inc = conn.execute(
+        select(incidents).where(incidents.c.id == action.incident_id)
+    ).first()
+
+    # Revalida identidade no instante da execucao (RFC: evita bloquear o
+    # novo ocupante de um IP realocado).
+    res = resolve_asset(conn, approval.target_ip, approval.scope_segment,
+                        utcnow())
+    if res.kind != "resolved" or res.asset_id != approval.target_asset_id:
+        _set(conn, action.id, status="blocked",
+             last_error="vinculo IP->ativo mudou ou esta ambiguo")
+        action_event(conn, action.id, "blocked_identity",
+                     f"resolucao atual: {res.kind} {res.candidates or ''}")
+        conn.execute(incidents.update()
+                     .where(incidents.c.id == inc.id)
+                     .values(needs_review=True,
+                             review_reason="identidade mudou apos aprovacao"))
+        return Outcome(ok=False, action_id=action_id, status="blocked",
+                       detail="identidade mudou; incidente foi p/ revisao")
+
+    asset = conn.execute(
+        select(assets).where(assets.c.id == approval.target_asset_id)
+    ).first()
+    if asset.protected:
+        _set(conn, action.id, status="blocked",
+             last_error="ativo protegido")
+        action_event(conn, action.id, "blocked_protected", asset.name)
+        return Outcome(ok=False, action_id=action_id, status="blocked",
+                       detail=f"ativo protegido: {asset.name}")
+
+    conflict = _check_single_active(conn, action, approval.target_ip,
+                                    approval.scope_segment)
+    if conflict:
+        _set(conn, action.id, status="blocked", last_error=conflict)
+        action_event(conn, action.id, "blocked_conflict", conflict)
+        return Outcome(ok=False, action_id=action_id, status="blocked",
+                       detail=conflict)
+
+    # Retentativa: consulta estado antes de aplicar de novo.
+    if action.attempts > 0:
+        if _query_settles(conn, connector, action, approval):
+            verified = verify(conn, action_id, connector)
+            return Outcome(ok=verified, action_id=action_id,
+                           status="verified" if verified else "applied")
+
+    _set(conn, action.id, attempts=action.attempts + 1)
+    try:
+        rule_id = connector.apply(
+            ip=approval.target_ip, segment=approval.scope_segment,
+            action="contain", applied_by=f"noid:action-{action.id}",
+            valid_until=approval.valid_until,
+            note=f"incidente {inc.id}: {inc.signature}")
+        _set(conn, action.id, status="applied", connector_rule_id=rule_id)
+        action_event(conn, action.id, "applied", f"regra {rule_id}")
+    except ConnectorTimeout as exc:
+        action_event(conn, action.id, "timeout", str(exc))
+        # Timeout: consultar estado antes de repetir (RFC).
+        if _query_settles(conn, connector, action, approval):
+            verified = verify(conn, action_id, connector)
+            return Outcome(ok=verified, action_id=action_id,
+                           status="verified" if verified else "applied")
+        if action.attempts + 1 >= MAX_ATTEMPTS:
+            _set(conn, action.id, status="indeterminate",
+                 last_error=str(exc))
+            action_event(conn, action.id, "indeterminate",
+                         "timeout sem confirmacao apos tentativas")
+            return Outcome(ok=False, action_id=action_id,
+                           status="indeterminate", detail=str(exc))
+        _set(conn, action.id, last_error=str(exc))
+        action_event(conn, action.id, "retry_pending",
+                     f"tentativa {action.attempts + 1}/{MAX_ATTEMPTS}")
+        return Outcome(ok=False, action_id=action_id, status="pending",
+                       detail=str(exc))
+    except ConnectorError as exc:
+        _set(conn, action.id, status="failed", last_error=str(exc))
+        action_event(conn, action.id, "failed", str(exc))
+        return Outcome(ok=False, action_id=action_id, status="failed",
+                       detail=str(exc))
+
+    verified = verify(conn, action_id, connector)
+    return Outcome(ok=verified, action_id=action_id,
+                   status="verified" if verified else "applied")
+
+
+def verify(conn: Connection, action_id: int,
+           connector: SimConnector) -> bool:
+    """Leitura do controle confirma a regra aplicada (efeito no trafego fica
+    para o laboratorio — regra presente != efeito comprovado)."""
+    action = conn.execute(
+        select(actions).where(actions.c.id == action_id)).first()
+    approval = conn.execute(
+        select(approvals).where(approvals.c.id == action.approval_id)
+    ).first()
+    rules = connector.query(approval.target_ip, approval.scope_segment)
+    _set(conn, action.id, observed_state=json.dumps(rules, default=str))
+    if any(r["rule_id"] == action.connector_rule_id for r in rules):
+        _set(conn, action.id, status="verified")
+        action_event(conn, action.id, "verified",
+                     "regra presente no estado consultado")
+        conn.execute(incidents.update()
+                     .where(incidents.c.id == action.incident_id)
+                     .values(status="contained"))
+        audit(conn, "noid", "incident_contained", "incident",
+              action.incident_id, f"acao {action.id}")
+        return True
+    action_event(conn, action.id, "verify_pending",
+                 "regra ainda nao consta no estado consultado")
+    return False
+
+
+def revert(conn: Connection, incident_id: int, operator: str,
+           connector: SimConnector) -> Outcome:
+    """Registra e executa a reversao do contenha mais recente do incidente."""
+    contain = conn.execute(
+        select(actions).where(
+            actions.c.incident_id == incident_id,
+            actions.c.kind == "contain",
+            actions.c.status.in_(["applied", "verified"]))
+        .order_by(actions.c.id.desc())
+    ).first()
+    if contain is None:
+        raise PolicyError("nenhuma contencao ativa para reverter")
+
+    _set(conn, contain.id, status="reverting")
+    action_event(conn, contain.id, "reverting",
+                 f"operador {operator}")
+    res = conn.execute(actions.insert().values(
+        incident_id=incident_id, approval_id=None, kind="revert",
+        status="pending", attempts=0, reverts_action_id=contain.id,
+        created_at=utcnow(), updated_at=utcnow()))
+    rid = res.inserted_primary_key[0]
+    action_event(conn, rid, "registered",
+                 f"reverte acao {contain.id}; operador {operator}")
+    audit(conn, operator, "revert_requested", "incident", incident_id,
+          f"acao {contain.id}")
+
+    approval = conn.execute(
+        select(approvals).where(approvals.c.id == contain.approval_id)
+    ).first()
+    _set(conn, rid, attempts=1)
+    try:
+        connector.remove(contain.connector_rule_id)
+        rules = connector.query(approval.target_ip, approval.scope_segment)
+        _set(conn, rid, observed_state=json.dumps(rules, default=str))
+        if any(r["rule_id"] == contain.connector_rule_id for r in rules):
+            _set(conn, rid, status="indeterminate")
+            action_event(conn, rid, "indeterminate",
+                         "regra ainda consta apos remocao")
+            return Outcome(ok=False, action_id=rid, status="indeterminate")
+        _set(conn, rid, status="reverted")
+        _set(conn, contain.id, status="reverted")
+        action_event(conn, rid, "reverted", "estado consultado sem a regra")
+        action_event(conn, contain.id, "reverted", f"via acao {rid}")
+        conn.execute(incidents.update()
+                     .where(incidents.c.id == incident_id)
+                     .values(status="open"))
+        audit(conn, "noid", "incident_reopened", "incident", incident_id,
+              "contencao revertida")
+        return Outcome(ok=True, action_id=rid, status="reverted")
+    except ConnectorTimeout as exc:
+        # Regra pode ter sido removida: confere antes de declarar.
+        rules = connector.query(approval.target_ip, approval.scope_segment)
+        _set(conn, rid, observed_state=json.dumps(rules, default=str))
+        if not any(r["rule_id"] == contain.connector_rule_id for r in rules):
+            _set(conn, rid, status="reverted")
+            _set(conn, contain.id, status="reverted")
+            action_event(conn, rid, "reverted",
+                         "timeout, mas consulta confirmou remocao")
+            action_event(conn, contain.id, "reverted", f"via acao {rid}")
+            return Outcome(ok=True, action_id=rid, status="reverted")
+        _set(conn, rid, status="indeterminate", last_error=str(exc))
+        action_event(conn, rid, "indeterminate", str(exc))
+        return Outcome(ok=False, action_id=rid, status="indeterminate",
+                       detail=str(exc))
+    except ConnectorError as exc:
+        _set(conn, rid, status="failed", last_error=str(exc))
+        action_event(conn, rid, "failed", str(exc))
+        return Outcome(ok=False, action_id=rid, status="failed",
+                       detail=str(exc))
+
+
+def reconcile(conn: Connection, connector: SimConnector) -> dict:
+    """Retoma pendencias apos reinicio e vence contencoes expiradas.
+
+    Uma expiracao so aparece como concluida apos a reversao confirmada.
+    """
+    report = {"retried": 0, "verified": 0, "expired_reverted": 0,
+              "still_pending": []}
+    now = utcnow()
+
+    for act in conn.execute(
+            select(actions).where(actions.c.status == "pending")).all():
+        if act.kind == "contain":
+            out = execute_contain(conn, act.id, connector)
+            report["retried"] += 1
+            if out.status not in ("verified", "applied"):
+                report["still_pending"].append(act.id)
+        elif act.kind == "revert":
+            contain = conn.execute(
+                select(actions).where(
+                    actions.c.id == act.reverts_action_id)).first()
+            report["still_pending"].append(act.id) if contain else None
+
+    for act in conn.execute(
+            select(actions).where(actions.c.status == "applied")).all():
+        if act.kind == "contain" and verify(conn, act.id, connector):
+            report["verified"] += 1
+
+    expired = conn.execute(
+        select(actions).where(
+            actions.c.kind == "contain",
+            actions.c.status.in_(["applied", "verified"]),
+            actions.c.expires_at < now)).all()
+    for act in expired:
+        out = revert(conn, act.incident_id, "noid:expiry", connector)
+        if out.ok:
+            report["expired_reverted"] += 1
+        else:
+            report["still_pending"].append(act.id)
+    audit(conn, "noid", "reconcile", "system", "-", json.dumps(report))
+    return report
