@@ -157,5 +157,5 @@ def test_operations_page_loads_and_data_requires_operator(secured_app):
         page = client.get("/operacao")
         assert page.status_code == 200 and "token-dialog" in page.text
         assert client.get("/api/operations").status_code == 401
-        assert client.get("/api/operations", headers=auth("suricata")).status_code in (401, 403)
+        assert client.get("/api/operations", headers=auth("suricata")).status_code == 403
         assert client.get("/api/operations", headers=auth("operator")).status_code == 200

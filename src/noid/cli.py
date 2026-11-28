@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import uuid
 from pathlib import Path
@@ -247,8 +248,8 @@ def cmd_serve(args) -> int:
     from .api import create_app
     engine = _engine()
     app = create_app(engine)
-    print(f"painel em http://localhost:{args.port}")
-    uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="warning")
+    print(f"painel em http://{args.host}:{args.port}")
+    uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
     return 0
 
 
@@ -556,7 +557,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.set_defaults(fn=cmd_agent_bo)
 
     p = sub.add_parser("serve", help="sobe o painel")
-    p.add_argument("--port", type=int, default=8080)
+    p.add_argument("--host", default=os.environ.get("NOID_HOST") or "127.0.0.1",
+                   help="interface (NOID_HOST; 0.0.0.0 em contêiner)")
+    p.add_argument("--port", type=int,
+                   default=os.environ.get("NOID_PORT") or os.environ.get("PORT") or "8080",
+                   help="porta (NOID_PORT ou PORT da plataforma)")
     p.set_defaults(fn=cmd_serve)
 
     args = parser.parse_args(argv)
