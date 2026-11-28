@@ -17,10 +17,10 @@ from ipaddress import ip_address
 from threading import Event, Lock, Thread
 from typing import Literal
 
-from fastapi import FastAPI, Form, HTTPException, Request
+from fastapi import FastAPI, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-from sqlalchemy import and_, func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.engine import Connection, Engine
 from sqlalchemy.exc import IntegrityError
 
@@ -33,12 +33,15 @@ from .correlate import attach_observation, correlate_pending
 from .db import (
     action_events,
     actions,
+    approvals,
     assets,
+    bindings,
     deployment,
     connector_deployment,
     event_jobs,
     audit,
     audit_log,
+    flows,
     incident_evidence,
     incidents,
     observations,
@@ -123,6 +126,17 @@ class RevertRequest(BaseModel):
     operator: str | None = Field(default=None, min_length=1, max_length=80, pattern=r"\S")
 
 
+class ApproveRequest(BaseModel):
+    operator: str | None = Field(default=None, min_length=1, max_length=80, pattern=r"\S")
+    ttl_seconds: int = Field(default=1800, ge=1, le=86400)
+    idempotency_key: str | None = Field(default=None, max_length=120)
+
+
+class ResolveRequest(BaseModel):
+    operator: str | None = Field(default=None, min_length=1, max_length=80, pattern=r"\S")
+    note: str | None = Field(default=None, max_length=500)
+
+
 class FlowBatch(BaseModel):
     flows: list[dict] = Field(min_length=1, max_length=1000)
 
@@ -196,6 +210,8 @@ def create_app(engine: Engine) -> FastAPI:
     @app.middleware("http")
     async def authorize(request: Request, call_next):
         if access is not None:
+            if (request.method, request.url.path) == ("GET", "/api/health"):
+                return await call_next(request)
             role = {
                 ("POST", "/api/events/suricata"): "suricata",
                 ("POST", "/api/device-observations/dhcp"): "dhcp",
@@ -223,6 +239,55 @@ def create_app(engine: Engine) -> FastAPI:
         with ingress_lock, engine.connect() as conn:
             rows = conn.execute(select(assets).order_by(assets.c.id)).mappings()
             return [dict(row) for row in rows]
+
+    @app.get("/api/health")
+    def health():
+        return {"status": "ok", "connector": mode, "simulated": simulated}
+
+    @app.get("/api/events")
+    def list_events(limit: int = Query(default=100, ge=1, le=1000),
+                    incident_id: int | None = None,
+                    segment: str | None = None):
+        stmt = (
+            select(
+                observations,
+                event_jobs.c.observation_id.label("job_observation_id"),
+                event_jobs.c.incident_id,
+                event_jobs.c.completed_at,
+                event_jobs.c.failed,
+            )
+            .select_from(observations.outerjoin(
+                event_jobs,
+                event_jobs.c.observation_id == observations.c.id,
+            ))
+            .order_by(observations.c.observed_at.desc(), observations.c.id.desc())
+            .limit(limit)
+        )
+        conds = []
+        if incident_id is not None:
+            conds.append(event_jobs.c.incident_id == incident_id)
+        if segment is not None:
+            conds.append(observations.c.segment == segment)
+        if conds:
+            stmt = stmt.where(and_(*conds))
+        with ingress_lock, engine.connect() as conn:
+            rows = conn.execute(stmt).mappings().all()
+        out = []
+        for row in rows:
+            item = dict(row)
+            has_job = item.pop("job_observation_id") is not None
+            completed_at = item.pop("completed_at")
+            failed = item.pop("failed")
+            if has_job:
+                item["job_status"] = (
+                    "failed" if failed
+                    else "processed" if completed_at is not None
+                    else "pending"
+                )
+            else:
+                item["job_status"] = None
+            out.append(item)
+        return out
 
     @app.post(
         "/api/events/suricata", status_code=201,
@@ -290,6 +355,30 @@ def create_app(engine: Engine) -> FastAPI:
         return {"flows": stats, "alerts": emit,
                 "correlated": correlated}
 
+    @app.get("/api/flows")
+    def list_flows(limit: int = Query(default=100, ge=1, le=1000),
+                   segment: str | None = None, src_ip: str | None = None,
+                   dst_ip: str | None = None, proto: str | None = None):
+        stmt = (
+            select(flows)
+            .order_by(flows.c.observed_at.desc(), flows.c.id.desc())
+            .limit(limit)
+        )
+        conds = []
+        if segment is not None:
+            conds.append(flows.c.segment == segment)
+        if src_ip is not None:
+            conds.append(flows.c.src_ip == src_ip)
+        if dst_ip is not None:
+            conds.append(flows.c.dst_ip == dst_ip)
+        if proto is not None:
+            conds.append(flows.c.proto == proto)
+        if conds:
+            stmt = stmt.where(and_(*conds))
+        with ingress_lock, engine.connect() as conn:
+            rows = conn.execute(stmt).mappings().all()
+        return [dict(row) for row in rows]
+
     @app.get("/api/events/{event_id}")
     def event_status(event_id: int):
         with ingress_lock, engine.connect() as conn:
@@ -302,16 +391,161 @@ def create_app(engine: Engine) -> FastAPI:
                 "status": "failed" if job.failed else ("processed" if job.completed_at else "pending")}
 
     @app.get("/api/incidents")
-    def list_incidents():
+    def list_incidents(status: str | None = None,
+                       priority: str | None = None,
+                       needs_review: bool | None = None,
+                       asset_id: int | None = None,
+                       limit: int = Query(default=200, ge=1, le=1000),
+                       offset: int = Query(default=0, ge=0)):
+        stmt = (
+            select(incidents)
+            .order_by(incidents.c.id.desc())
+            .limit(limit)
+            .offset(offset)
+        )
+        conds = []
+        if status is not None:
+            conds.append(incidents.c.status == status)
+        if priority is not None:
+            conds.append(incidents.c.priority == priority)
+        if needs_review is not None:
+            conds.append(incidents.c.needs_review == needs_review)
+        if asset_id is not None:
+            conds.append(incidents.c.asset_id == asset_id)
+        if conds:
+            stmt = stmt.where(and_(*conds))
         with ingress_lock, engine.connect() as conn:
-            rows = conn.execute(
-                select(incidents).order_by(incidents.c.id.desc())).all()
+            rows = conn.execute(stmt).all()
             return [dict(r._mapping) for r in rows]
 
     @app.get("/api/incidents/{incident_id}")
     def incident_detail(incident_id: int):
         with ingress_lock, engine.connect() as conn:
             return detail_payload(conn, incident_id)
+
+    @app.get("/api/incidents/{incident_id}/timeline")
+    def incident_timeline(incident_id: int):
+        with ingress_lock, engine.connect() as conn:
+            if conn.execute(
+                    select(incidents.c.id).where(
+                        incidents.c.id == incident_id)).scalar_one_or_none() \
+                    is None:
+                raise HTTPException(404, "incident not found")
+            action_ids = [row[0] for row in conn.execute(
+                select(actions.c.id).where(
+                    actions.c.incident_id == incident_id)).all()]
+            approval_ids = [row[0] for row in conn.execute(
+                select(actions.c.approval_id).where(
+                    actions.c.incident_id == incident_id,
+                    actions.c.approval_id.is_not(None))).all()]
+            items = []
+            for ev in conn.execute(
+                    select(action_events)
+                    .join(actions, action_events.c.action_id == actions.c.id)
+                    .where(actions.c.incident_id == incident_id)):
+                items.append({
+                    "at": ev.at, "source": "action_event",
+                    "action_id": ev.action_id, "event": ev.event,
+                    "detail": ev.detail,
+                })
+            audit_conds = [
+                and_(audit_log.c.entity == "incident",
+                     audit_log.c.entity_id == str(incident_id)),
+            ]
+            if action_ids:
+                audit_conds.append(and_(
+                    audit_log.c.entity == "action",
+                    audit_log.c.entity_id.in_([str(i) for i in action_ids])))
+            if approval_ids:
+                audit_conds.append(and_(
+                    audit_log.c.entity == "approval",
+                    audit_log.c.entity_id.in_(
+                        [str(i) for i in approval_ids])))
+            for entry in conn.execute(
+                    select(audit_log).where(or_(*audit_conds))):
+                items.append({
+                    "at": entry.at, "source": "audit",
+                    "actor": entry.actor, "event": entry.event,
+                    "entity": entry.entity, "entity_id": entry.entity_id,
+                    "detail": entry.detail,
+                })
+        items.sort(key=lambda item: item["at"])
+        return items[:1000]
+
+    @app.post("/api/incidents/{incident_id}/approve")
+    def approve_incident(incident_id: int, request: Request,
+                         payload: ApproveRequest | None = None):
+        if not simulated:
+            raise HTTPException(
+                409, "Native containment requires the configured policy")
+        payload = payload or ApproveRequest()
+        actor = getattr(request.state, "actor", None) or payload.operator
+        if actor is None:
+            raise HTTPException(422, "Operator required")
+        with ingress_lock, session(engine) as conn:
+            if conn.execute(
+                    select(incidents.c.id).where(
+                        incidents.c.id == incident_id)).scalar_one_or_none() \
+                    is None:
+                raise HTTPException(404, "incident not found")
+            try:
+                approval_id = act.approve(
+                    conn, incident_id, actor, payload.ttl_seconds,
+                    idempotency_key=payload.idempotency_key
+                    or f"api-{incident_id}-{actor}")
+                action_id = conn.execute(
+                    select(actions.c.id).where(
+                        actions.c.approval_id == approval_id)).scalar_one()
+                outcome = act.execute_contain(conn, action_id, connector(conn))
+            except act.PolicyError as exc:
+                audit(conn, actor, "approval_refused", "incident",
+                      incident_id, str(exc))
+                raise HTTPException(409, str(exc)) from exc
+        return {"approval_id": approval_id, "ok": outcome.ok,
+                "action_id": outcome.action_id, "status": outcome.status,
+                "detail": outcome.detail}
+
+    @app.post("/api/incidents/{incident_id}/triage")
+    def triage_incident_endpoint(incident_id: int):
+        with ingress_lock, session(engine) as conn:
+            try:
+                result = triage_incident(conn, incident_id)
+            except KeyError:
+                raise HTTPException(404, "incident not found") from None
+        return {"incident_id": incident_id, "status": result.status,
+                "error": result.error,
+                "output": result.output.model_dump() if result.output else None}
+
+    @app.post("/api/incidents/{incident_id}/resolve")
+    def resolve_incident(incident_id: int, request: Request,
+                         payload: ResolveRequest | None = None):
+        payload = payload or ResolveRequest()
+        actor = getattr(request.state, "actor", None) or payload.operator
+        if actor is None:
+            raise HTTPException(422, "Operator required")
+        with ingress_lock, session(engine) as conn:
+            inc = conn.execute(
+                select(incidents).where(
+                    incidents.c.id == incident_id)).first()
+            if inc is None:
+                raise HTTPException(404, "incident not found")
+            if inc.status == "resolved":
+                return {"incident_id": incident_id, "status": "resolved"}
+            active = conn.execute(
+                select(actions.c.id).where(
+                    actions.c.incident_id == incident_id,
+                    actions.c.kind == "contain",
+                    actions.c.status.in_(
+                        ("pending", "applied", "verified", "reverting",
+                         "indeterminate")))).first()
+            if inc.status == "contained" or active is not None:
+                raise HTTPException(
+                    409, "Reverta a contencao antes de resolver")
+            conn.execute(incidents.update().where(
+                incidents.c.id == incident_id).values(status="resolved"))
+            audit(conn, actor, "incident_resolved", "incident", incident_id,
+                  payload.note or "sem nota")
+        return {"incident_id": incident_id, "status": "resolved"}
 
     @app.get("/api/incidents/{incident_id}/investigation")
     def incident_investigation(incident_id: int):
@@ -490,12 +724,75 @@ def create_app(engine: Engine) -> FastAPI:
                     "containment_paused": act.containment_paused(),
                     "knobs": get_knobs(conn) if simulated else {}, "state": state}
 
-    @app.get("/api/audit")
-    def audit_endpoint():
+    @app.get("/api/actions")
+    def list_actions(incident_id: int | None = None,
+                     status: str | None = None, kind: str | None = None,
+                     limit: int = Query(default=200, ge=1, le=1000)):
+        stmt = (
+            select(
+                actions,
+                approvals.c.operator,
+                approvals.c.target_ip,
+                approvals.c.scope_segment,
+                approvals.c.ttl_seconds,
+                approvals.c.valid_until,
+            )
+            .select_from(actions.outerjoin(
+                approvals, approvals.c.id == actions.c.approval_id))
+            .order_by(actions.c.id.desc())
+            .limit(limit)
+        )
+        conds = []
+        if incident_id is not None:
+            conds.append(actions.c.incident_id == incident_id)
+        if status is not None:
+            conds.append(actions.c.status == status)
+        if kind is not None:
+            conds.append(actions.c.kind == kind)
+        if conds:
+            stmt = stmt.where(and_(*conds))
         with ingress_lock, engine.connect() as conn:
-            rows = conn.execute(
-                select(audit_log).order_by(audit_log.c.id.desc())
-                .limit(200)).all()
+            rows = conn.execute(stmt).mappings().all()
+        return [dict(row) for row in rows]
+
+    @app.get("/api/assets/{asset_id}")
+    def asset_detail(asset_id: int):
+        with ingress_lock, engine.connect() as conn:
+            row = conn.execute(
+                select(assets).where(assets.c.id == asset_id)).first()
+            if row is None:
+                raise HTTPException(404, "asset not found")
+            binds = conn.execute(
+                select(bindings).where(bindings.c.asset_id == asset_id)
+                .order_by(bindings.c.valid_from)).all()
+        payload = dict(row._mapping)
+        payload["bindings"] = [dict(b._mapping) for b in binds]
+        return payload
+
+    @app.get("/api/audit")
+    def audit_endpoint(actor: str | None = None, event: str | None = None,
+                       entity: str | None = None, entity_id: str | None = None,
+                       limit: int = Query(default=200, ge=1, le=1000),
+                       offset: int = Query(default=0, ge=0)):
+        stmt = (
+            select(audit_log)
+            .order_by(audit_log.c.id.desc())
+            .limit(limit)
+            .offset(offset)
+        )
+        conds = []
+        if actor is not None:
+            conds.append(audit_log.c.actor == actor)
+        if event is not None:
+            conds.append(audit_log.c.event == event)
+        if entity is not None:
+            conds.append(audit_log.c.entity == entity)
+        if entity_id is not None:
+            conds.append(audit_log.c.entity_id == entity_id)
+        if conds:
+            stmt = stmt.where(and_(*conds))
+        with ingress_lock, engine.connect() as conn:
+            rows = conn.execute(stmt).all()
             return [dict(r._mapping) for r in rows]
 
     return app
@@ -534,11 +831,15 @@ def detail_payload(conn: Connection, incident_id: int) -> dict:
         row = conn.execute(
             select(assets).where(assets.c.id == inc.asset_id)).first()
         asset = dict(row._mapping) if row else None
+    apprs = conn.execute(
+        select(approvals).where(approvals.c.incident_id == incident_id)
+        .order_by(approvals.c.id)).all()
     return {
         "incident": dict(inc._mapping), "asset": asset,
         "evidence": [dict(e._mapping) for e in evidence],
         "actions": [dict(a._mapping) for a in acts],
         "action_events": [dict(e._mapping) for e in events],
+        "approvals": [dict(a._mapping) for a in apprs],
     }
 
 
