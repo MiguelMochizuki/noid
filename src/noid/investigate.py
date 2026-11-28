@@ -20,11 +20,11 @@ from datetime import timedelta
 from sqlalchemy import func, select
 from sqlalchemy.engine import Connection
 
+from .correlate import resolve_asset
 from .db import (
     actions,
     approvals,
     assets,
-    audit,
     bindings,
     incident_evidence,
     incidents,
@@ -112,20 +112,37 @@ def _tool_asset_history(conn, inc) -> dict:
 
 
 def _tool_peer_context(conn, inc) -> dict:
-    """Observacoes do mesmo src ou do mesmo par src->dst na janela ±2h."""
+    """Observacoes do mesmo ativo no IP e segmento da janela ±2h."""
     lo = inc.window_start - MARGIN
     hi = inc.window_end + MARGIN
-    # Observacoes do mesmo ator (src_ip) — independe do destino.
-    rows = _rows(conn, select(
-        observations.c.id, observations.c.observed_at,
-        observations.c.dest_ip, observations.c.dest_port,
-        observations.c.proto, observations.c.signature,
-        observations.c.signature_id, observations.c.severity)
-        .where(observations.c.src_ip == inc.src_ip,
-               observations.c.observed_at >= lo,
-               observations.c.observed_at <= hi)
-        .order_by(observations.c.observed_at.desc())
-        .limit(MAX_PEER_OBS))
+    query = (
+        select(
+            observations.c.id, observations.c.observed_at,
+            observations.c.dest_ip, observations.c.dest_port,
+            observations.c.proto, observations.c.signature,
+            observations.c.signature_id, observations.c.severity,
+        )
+        .where(
+            observations.c.src_ip == inc.src_ip,
+            observations.c.segment == inc.segment,
+            observations.c.observed_at >= lo,
+            observations.c.observed_at <= hi,
+        )
+    )
+    if inc.asset_id is None:
+        # Without a resolved asset, only the incident's own evidence is attributable.
+        query = query.where(observations.c.id.in_(
+            select(incident_evidence.c.observation_id)
+            .where(incident_evidence.c.incident_id == inc.id)
+        ))
+    rows = _rows(conn, query.order_by(observations.c.observed_at.desc())
+                 .limit(MAX_PEER_OBS))
+    if inc.asset_id is not None:
+        rows = [
+            row for row in rows
+            if resolve_asset(conn, inc.src_ip, inc.segment, row["observed_at"]).asset_id
+            == inc.asset_id
+        ]
     sigs = {}
     dests = {}
     for r in rows:
@@ -195,8 +212,6 @@ def investigate(conn: Connection, incident_id: int) -> Investigation:
     inv.evidence_refs = peer.get("evidence_refs", [])
 
     _derive_findings(inv, inc)
-    audit(conn, "noid", "investigation", "incident", incident_id,
-          f"{len(inv.findings)} achados")
     return inv
 
 

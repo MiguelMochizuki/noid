@@ -144,8 +144,12 @@ def cmd_investigate(args) -> int:
 
     engine = _engine()
     try:
-        with session(engine) as conn:
-            inv = investigate(conn, args.incident)
+        with engine.connect() as conn:
+            try:
+                inv = investigate(conn, args.incident)
+            except KeyError:
+                print(f"Incidente #{args.incident} inexistente", file=sys.stderr)
+                return 2
         if args.json:
             print(json.dumps({"recommendation": inv.recommendation,
                               "justification": inv.justification,

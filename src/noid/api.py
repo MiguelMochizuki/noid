@@ -316,7 +316,7 @@ def create_app(engine: Engine) -> FastAPI:
     @app.get("/api/incidents/{incident_id}/investigation")
     def incident_investigation(incident_id: int):
         from .investigate import investigate
-        with ingress_lock, session(engine) as conn:
+        with ingress_lock, engine.connect() as conn:
             if conn.execute(select(incidents.c.id).where(
                     incidents.c.id == incident_id)).scalar_one_or_none() \
                     is None:
