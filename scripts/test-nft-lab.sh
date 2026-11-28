@@ -2,9 +2,18 @@
 # Native nftables end-to-end test. All firewall changes are sandboxed in Docker.
 set -eu
 
+safe_pause="${NOID_TEST_POSTGRES_SAFE_PAUSE:-0}"
+case "$safe_pause" in 0|1) ;; *) exit 2 ;; esac
 recovery="${NOID_TEST_POSTGRES_RECOVERY:-0}"
 crash_before_create="${NOID_TEST_POSTGRES_CRASH_BEFORE_CREATE:-0}"
 case "$crash_before_create" in 0|1) ;; *) exit 2 ;; esac
+if [ "$safe_pause" = 1 ]; then
+    if [ "$recovery$crash_before_create" != 00 ]; then
+        echo 'Safe pause already includes the pre-create crash.' >&2
+        exit 2
+    fi
+    crash_before_create=1
+fi
 if [ "$crash_before_create" = 1 ]; then
     recovery=1
 fi
@@ -119,6 +128,7 @@ if [ "$postgres_mode" = 1 ]; then
 fi
 docker run -d --name "$server" --network "$network" --cap-drop ALL --cap-add NET_ADMIN \
     --mount "type=bind,src=$repo/src,dst=/noid/src,readonly" \
+    -e PYTHONPYCACHEPREFIX=/tmp/noid-pycache -e PYTHONDONTWRITEBYTECODE=1 \
     -e PYTHONPATH=/noid/src -e "NOID_DATABASE_URL=$database_url" -e "NOID_TEST_POSTGRES_RECOVERY=$recovery" \
     -e "NOID_TEST_POSTGRES_CRASH_BEFORE_CREATE=$crash_before_create" \
     -e "NOID_TEST_POSTGRES_CRASH_BEFORE_DELETE=$crash_before_delete" \
@@ -201,6 +211,7 @@ chmod +x /tmp/noid-crash-bin/nft
 cat > /tmp/noid-launch <<'LAUNCH'
 #!/bin/sh
 export PATH="/tmp/noid-crash-bin:$PATH"
+export NOID_PAUSE_CONTAINMENT="${1:-0}"
 echo "$$" > /tmp/noid-worker.pid
 exec python -c 'from noid.cli import main; raise SystemExit(main())' serve --port 8081 >>/tmp/noid-worker.log 2>&1
 LAUNCH
@@ -248,6 +259,16 @@ ready() {
         attempts=$((attempts + 1))
         [ "$attempts" -lt 20 ] || return 1
         sleep 1
+    done
+}
+
+stop_noid() {
+    docker exec "$server" sh -c 'kill -TERM "$(cat /tmp/noid-worker.pid)"'
+    tries=0
+    while docker exec "$server" sh -c 'kill -0 "$(cat /tmp/noid-worker.pid)" 2>/dev/null'; do
+        tries=$((tries + 1))
+        [ "$tries" -lt 40 ] || return 1
+        sleep 0.25
     done
 }
 
@@ -451,6 +472,52 @@ case "$pending" in
 esac
 printf '%s\n' "Crash observed: $crash_state, neighbor reachable, PostgreSQL action was $pending."
 action_id=${pending%%:*}
+if [ "$safe_pause" = 1 ]; then
+    docker exec -d "$server" /tmp/noid-launch 1
+    docker exec -i "$server" python - "$event_id" "$action_id" <<'PY'
+import json
+import sys
+from pathlib import Path
+from time import monotonic, sleep
+from urllib.error import URLError
+from urllib.request import Request, urlopen
+
+headers = {"Authorization": "Bearer test-operator-token-for-qa"}
+base = "http://127.0.0.1:8081"
+
+def request(path, method="GET"):
+    with urlopen(Request(base + path, headers=headers, method=method), timeout=3) as response:
+        return json.load(response)
+
+event_id, action_id = map(int, sys.argv[1:])
+deadline = monotonic() + 20
+while True:
+    try:
+        event = request(f"/api/events/{event_id}")
+        break
+    except URLError:
+        assert monotonic() < deadline, "paused API did not become ready"
+        sleep(0.1)
+assert event["status"] == "processed", event
+
+# A manual reconcile must honor the same pause as the periodic worker.
+request("/api/reconcile", "POST")
+for _ in range(4):
+    detail = request(f"/api/incidents/{event['incident_id']}")
+    action, = detail["actions"]
+    assert action["id"] == action_id, detail
+    assert action["status"] == "pending" and action["attempts"] == 0, detail
+    state = request("/api/connector/state")
+    assert not state["simulated"] and state["state"] == [], state
+    assert state["containment_paused"] is True, state
+    assert not Path("/tmp/noid-kernel-create-attempts").exists()
+    sleep(0.5)
+PY
+    probe "$target"
+    probe "$neighbor"
+    printf '%s\n' 'Paused: PostgreSQL action stayed pending; worker and manual reconcile made no nftables writes.'
+    stop_noid
+fi
 docker exec -d "$server" /tmp/noid-launch
 incident=$(docker exec -i "$server" python - "$event_id" "$action_id" <<'PY'
 import json
@@ -503,6 +570,36 @@ docker exec "$neighbor" touch /tmp/noid-tcp-during
 wait_tcp_client "$target" during-done
 wait_tcp_client "$neighbor" during-done
 printf '%s\n' 'Established TCP: target socket reset during containment; neighbor used its original socket.'
+
+if [ "$safe_pause" = 1 ]; then
+    stop_noid
+    docker exec -d "$server" /tmp/noid-launch 1
+    docker exec -i "$server" python - "$target_ip" <<'PY'
+import json
+import sys
+from time import monotonic, sleep
+from urllib.error import URLError
+from urllib.request import Request, urlopen
+
+headers = {"Authorization": "Bearer test-operator-token-for-qa"}
+url = "http://127.0.0.1:8081/api/connector/state"
+deadline = monotonic() + 20
+while True:
+    try:
+        with urlopen(Request(url, headers=headers), timeout=3) as response:
+            state = json.load(response)
+        break
+    except URLError:
+        assert monotonic() < deadline, "paused API did not become ready"
+        sleep(0.1)
+assert not state["simulated"] and state["containment_paused"] is True, state
+rule, = state["state"]
+assert rule["ip"] == sys.argv[1], state
+PY
+    expect_target_blocked
+    probe "$neighbor"
+    printf '%s\n' 'Paused: existing rule remained active before manual reversal.'
+fi
 
 first_reversal_id=
 if [ "$timeout_remove" = 1 ]; then
@@ -649,4 +746,7 @@ wait_tcp_client "$neighbor" after-done
 printf '%s\n' 'After reversal: the reset socket stayed unusable; the idle target and the neighbor reused their sockets.'
 probe "$target"
 probe "$neighbor"
+if [ "$safe_pause" = 1 ]; then
+    printf '%s\n' 'PASS: pending action survived pause, resumed once, and authenticated manual reversal restored access while paused.'
+fi
 printf '%s\n' 'PASS: native nftables containment blocked the target, preserved the neighbor, and authenticated reversal restored target access on a new connection.'
