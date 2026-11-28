@@ -1,6 +1,6 @@
 # Demo pós-incidente
 
-O cenário usa um gateway sintético com o diagnóstico ligado no perfil de fábrica. O painel consulta o Simple Jev com um fluxo sintético do gateway e mostra a categoria e o escore retornados. Se a consulta falhar, o painel mostra o replay roteirizado e o motivo. A contenção segue o cenário fixo da demo em ambos os caminhos. A verificação do Noid consulta o conector simulado em um banco transitório. O Devin CLI faz a edição ao vivo em uma cópia temporária da configuração.
+O cenário usa um gateway sintético com o diagnóstico ligado no perfil de fábrica. O Noid verifica a contenção em um conector simulado. O Devin prepara o patch ao vivo em uma cópia temporária da configuração. O Simple Jev classifica o fluxo em paralelo e o parecer fica disponível para a revisão se o patch for rejeitado.
 
 No checkout, com o Devin CLI autenticado e disponível no PATH, rode:
 
@@ -15,10 +15,10 @@ NOID_DATABASE_URL=sqlite:////tmp/noid-post-incident-panel.sqlite3 \
 
 Abra <http://127.0.0.1:8078/demo/post-incident>. A demo usa o servidor local do Noid e uma execução do Devin por vez.
 
-1. Clique em **Reproduzir incidente**. Mostre a categoria e o escore do Simple Jev, ou o replay identificado em caso de falha, e a consulta do filtro simulado para os gateways 17 e 18.
-2. Expanda **Ver contexto enviado ao Devin** e clique em **Preparar correção com Devin**. O painel mostra a execução ao vivo sem esperar a resposta na requisição.
+1. Clique em **Reproduzir incidente**. O Noid verifica o filtro simulado para os gateways 17 e 18.
+2. Expanda **Ver contexto enviado ao Devin** e clique em **Preparar correção com Devin**. O Devin e o Jev iniciam em paralelo. O Devin recebe só o contexto fixo do gateway.
 3. Abra o **PR de correção no GitHub** e os resultados do ensaio anterior enquanto o Devin trabalha. O PR é um rascunho com um commit para reproduzir a falha e outro para corrigi-la.
-4. Quando a execução terminar, compare os resultados desta execução com os do ensaio. O painel mostra o diff e a saída real do mesmo teste antes e depois da mudança.
+4. O aceite roda o teste confiável em um diretório separado e exige que apenas o padrão de diagnóstico mude. Se passar, o painel mostra **Patch aceito**, o diff e a saída real do teste antes e depois. Se falhar, mostra **Patch rejeitado**, o motivo, o diff e o parecer do Jev ou o replay identificado. O parecer pode chegar depois da rejeição.
 
 Use **Reiniciar demo** para ensaiar novamente. Cada acionamento usa uma cópia nova do perfil de fábrica original. O PR arquivado representa o ensaio anterior. As execuções seguintes produzem evidência local para revisão.
 

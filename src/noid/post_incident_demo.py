@@ -78,20 +78,36 @@ def capture(command: list[str], folder: Path, timeout: int = 10):
     return subprocess.run(command, cwd=folder, text=True, capture_output=True, timeout=timeout)
 
 
+def unique_fields(pairs):
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("Duplicate JSON keys")
+    return fields
+
+
 def prepare_correction(fixture: Path, devin: str, artifact: Path | None = None) -> dict:
-    with TemporaryDirectory(prefix="noid-gateway-") as directory:
-        folder = Path(directory)
+    with (
+        TemporaryDirectory(prefix="noid-gateway-") as workspace,
+        TemporaryDirectory(prefix="noid-acceptance-") as test_workspace,
+    ):
+        folder = Path(workspace)
+        acceptance = Path(test_workspace)
         config = folder / "gateway.json"
         test = folder / "test_gateway_defaults.py"
-        shutil.copy(fixture / "gateway.original.json", config)
-        shutil.copy(fixture / test.name, test)
-        original = config.read_text()
-        expected = json.loads(original) | {"diagnostics_enabled": False}
-        test_source = test.read_text()
+        original = (fixture / "gateway.original.json").read_text()
+        test_source = (fixture / test.name).read_bytes()
+        config.write_text(original)
+        test.write_bytes(test_source)
+
+        # Run the trusted test in a directory containing only the test and gateway data.
+        trusted_config = acceptance / config.name
+        trusted_config.write_text(original)
+        (acceptance / test.name).write_bytes(test_source)
         command = [sys.executable, "-m", "unittest", "-v", test.stem]
-        before = capture(command, folder)
+        before = capture(command, acceptance)
         if before.returncode != 1 or "AssertionError: True is not False" not in before.stderr:
             raise RuntimeError("A configuração inicial não reproduziu a falha esperada.")
+
         run = capture(
             [devin, "--process-model", "in-process", "--permission-mode", "accept-edits",
              "--respect-workspace-trust", "false", "-p", PROMPT],
@@ -99,24 +115,43 @@ def prepare_correction(fixture: Path, devin: str, artifact: Path | None = None) 
         )
         if run.returncode:
             raise RuntimeError("O Devin CLI retornou erro. Confira a autenticação e tente novamente.")
-        revised = config.read_text()
-        if json.loads(revised) != expected or test.read_text() != test_source:
-            raise RuntimeError("A alteração do Devin divergiu do escopo esperado.")
-        after = capture(command, folder)
-        if after.returncode:
-            raise RuntimeError("O teste de regressão falhou após a alteração do Devin.")
-        patch = "".join(difflib.unified_diff(
+
+        evidence = {
+            "phase": "rejected",
+            "diff": "",
+            "before": before.stderr.replace(str(acceptance.resolve()) + os.sep, ""),
+            "after": "Teste após a edição não executado.",
+        }
+        if config.is_symlink() or not config.is_file():
+            return {**evidence, "message": "O patch precisa entregar gateway.json como arquivo."}
+        try:
+            revised = config.read_text()
+        except UnicodeError:
+            return {**evidence, "message": "O gateway.json precisa usar UTF-8."}
+
+        evidence["diff"] = "".join(difflib.unified_diff(
             original.splitlines(keepends=True), revised.splitlines(keepends=True),
             fromfile="a/gateway.json", tofile="b/gateway.json",
         ))
+        if test.is_symlink() or not test.is_file() or test.read_bytes() != test_source:
+            return {**evidence, "message": "O patch alterou o teste de regressão."}
+        try:
+            actual = json.loads(revised, object_pairs_hook=unique_fields)
+        except ValueError:
+            return {**evidence, "message": "O gateway.json precisa ser JSON válido e sem chaves duplicadas."}
+
+        expected = json.loads(original) | {"diagnostics_enabled": False}
+        trusted_config.write_text(revised)
+        after = capture(command, acceptance)
+        evidence["after"] = after.stderr.replace(str(acceptance.resolve()) + os.sep, "")
+        if after.returncode:
+            return {**evidence, "message": "O teste de regressão falhou após a edição."}
+        if json.dumps(actual, sort_keys=True) != json.dumps(expected, sort_keys=True):
+            return {**evidence, "message": "O aceite exige preservar todos os demais campos do perfil."}
+
         if artifact is not None:
             artifact.write_text(revised)
-        return {
-            "phase": "ready",
-            "diff": patch,
-            "before": before.stderr.replace(str(folder.resolve()) + os.sep, ""),
-            "after": after.stderr.replace(str(folder.resolve()) + os.sep, ""),
-        }
+        return {**evidence, "phase": "ready"}
 
 
 def register_demo(app: FastAPI) -> bool:
@@ -130,7 +165,7 @@ def register_demo(app: FastAPI) -> bool:
     lock = Lock()
     result = {"phase": "idle"}
 
-    def work():
+    def work(attempt, opinion):
         try:
             evidence = prepare_correction(fixture, os.getenv("NOID_DEVIN_BIN", "devin"))
         except subprocess.TimeoutExpired:
@@ -138,7 +173,20 @@ def register_demo(app: FastAPI) -> bool:
         except (OSError, RuntimeError, ValueError) as exc:
             evidence = {"phase": "error", "message": str(exc)}
         with lock:
-            result.update(evidence)
+            attempt.update(evidence)
+            if attempt["phase"] == "rejected":
+                attempt.update(opinion or {"triage_pending": True})
+
+    def classify(attempt, opinion):
+        try:
+            triage = classify_gateway()
+        except Exception:
+            triage = {"source": "replay", "reason": "Classificador indisponível"}
+        with lock:
+            opinion["triage"] = triage
+            if attempt["phase"] == "rejected":
+                attempt.pop("triage_pending", None)
+                attempt.update(opinion)
 
     @app.get("/demo/post-incident", response_class=HTMLResponse)
     def page():
@@ -151,15 +199,15 @@ def register_demo(app: FastAPI) -> bool:
 
     @app.post("/api/demo/post-incident/{step}")
     def advance(step: str, request: Request):
+        nonlocal result
         if request.headers.get("X-Noid-Demo") != "synthetic":
             raise HTTPException(403, "Requisição fora do painel de demo.")
         if step == "replay":
             with lock:
                 if result["phase"] != "idle":
                     raise HTTPException(409, "Etapa indisponível no estado atual.")
-                result["phase"] = "triaging"
+                result["phase"] = "containing"
             try:
-                triage = classify_gateway()
                 engine = make_engine("sqlite://")
                 try:
                     init_db(engine)
@@ -179,20 +227,20 @@ def register_demo(app: FastAPI) -> bool:
                     result["phase"] = "idle"
                 raise
             with lock:
-                result.update(phase="contained", triage=triage)
+                result["phase"] = "contained"
                 return dict(result)
         with lock:
             phase = result["phase"]
             if step == "devin" and phase in {"contained", "error"}:
-                result.pop("message", None)
-                result["phase"] = "running"
-                # One job per demo process. The HTTP request returns while Devin runs.
-                executor = ThreadPoolExecutor(max_workers=1)
-                executor.submit(work)
+                # Each attempt holds its private opinion and may finish after a reset.
+                result = {"phase": "running"}
+                opinion = {}
+                executor = ThreadPoolExecutor(max_workers=2)
+                executor.submit(work, result, opinion)
+                executor.submit(classify, result, opinion)
                 executor.shutdown(wait=False)
-            elif step == "reset" and phase in {"contained", "ready", "error"}:
-                result.clear()
-                result["phase"] = "idle"
+            elif step == "reset" and phase in {"contained", "ready", "rejected", "error"}:
+                result = {"phase": "idle"}
             else:
                 raise HTTPException(409, "Etapa indisponível no estado atual.")
             return dict(result)
@@ -212,23 +260,24 @@ section{background:white;border:1px solid #cdd9df;border-left:4px solid #7a9bab;
 button{font:inherit;font-weight:650;background:#164f65;color:white;border:0;padding:10px 15px;border-radius:5px;margin-top:12px;cursor:pointer}
 button:disabled{opacity:.55;cursor:wait}button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #a8510b;outline-offset:3px}
 pre{overflow:auto;padding:12px;background:#eaf0f3;color:#17394b;font-size:13px}summary{cursor:pointer}
-#message{color:#873520}strong{color:#136047}[hidden]{display:none!important}
+#message,#review-reason{color:#873520}strong{color:#136047}[hidden]{display:none!important}
 </style></head><body><main>
 <a href="/">Painel do Noid</a>
 <h1>Do alerta à correção</h1>
 <p>Caso sintético · Gateway 17 · O perfil de fábrica ativou o diagnóstico por engano.</p>
 <button id="replay" type="button">Reproduzir incidente</button>
-<section><h2>Jev · Triagem</h2>
-<p id="triage">Aguardando reprodução do caso.</p></section>
 <section><h2>Noid · Contenção simulada</h2>
-<p id="containment">Aguardando triagem.</p></section>
-<section><h2>Devin · Correção</h2>
+<p id="containment">Aguardando reprodução do caso.</p></section>
+<section><h2>Devin · Correção com aceite obrigatório</h2>
 <p id="status" role="status">Aguardando contenção.</p>
 <details id="context" hidden><summary>Ver contexto enviado ao Devin</summary>
 <p>Gateway 17 sintético. O diagnóstico ficou ativo após atualizar o perfil de fábrica.
 Corrigir o padrão em <code>gateway.json</code> e preservar o teste de regressão.</p></details>
 <button id="devin" type="button" hidden>Preparar correção com Devin</button>
 <div id="live" hidden></div>
+<section id="review" hidden><h3>Revisão do patch rejeitado</h3>
+<p id="review-reason"></p>
+<p id="triage" role="status"></p></section>
 <div id="rehearsal" hidden></div>
 </section>
 <p id="message" role="alert"></p>
@@ -251,9 +300,10 @@ function evidence(id, label, data) {
     link.textContent = "Abrir PR de correção no GitHub";
     pane.append(link);
   }
-  for (const [title, content] of [["Diff da configuração", data.diff],
+  const afterTitle = data.phase === "rejected" ? "Depois · saída do teste" : "Depois · teste passou";
+  for (const [title, content] of [["Diff da configuração", data.diff || "Sem alterações no gateway.json."],
                                   ["Antes · teste falhou", data.before],
-                                  ["Depois · teste passou", data.after]]) {
+                                  [afterTitle, data.after]]) {
     const details = document.createElement("details");
     details.open = true;
     const summary = document.createElement("summary");
@@ -266,37 +316,43 @@ function evidence(id, label, data) {
 }
 function render(data) {
   const { phase, rehearsal, triage } = data;
-  const triaging = phase === "triaging";
-  const contained = Boolean(triage);
-  byId("replay").hidden = contained || triaging;
+  const containing = phase === "containing";
+  const contained = phase !== "idle" && !containing;
+  const rejected = phase === "rejected";
+  byId("replay").hidden = phase !== "idle";
   byId("reset").hidden = !contained || phase === "running";
+  byId("containment").textContent = contained
+    ? "Filtro simulado verificado · gateway-17 contido; gateway-18 fora do filtro."
+    : containing ? "Verificando a contenção simulada…" : "Aguardando reprodução do caso.";
+  byId("context").hidden = !contained;
+  byId("devin").hidden = !["contained", "error"].includes(phase);
+  byId("status").textContent = ({
+    idle: "Aguardando contenção.", containing: "Aguardando contenção.",
+    contained: "Contido · correção pendente.",
+    running: "Devin CLI em execução ao vivo. O Jev está consultando em paralelo para apoiar a revisão.",
+    ready: "Patch aceito · regressão aprovada e demais campos preservados.",
+    rejected: "Patch rejeitado · encaminhado para revisão.",
+    error: data.message
+  })[phase];
+  byId("review").hidden = !rejected;
+  byId("review-reason").textContent = rejected ? data.message : "";
   const categories = { normal: "Tráfego normal", unexpected_diagnostics: "Diagnóstico inesperado" };
   const score = triage?.source === "live"
     ? new Intl.NumberFormat("pt-BR", {style: "percent", maximumFractionDigits: 1}).format(triage.score)
     : "";
-  byId("triage").textContent = triaging ? "Consultando o Simple Jev…"
+  byId("triage").textContent = !rejected ? ""
     : triage?.source === "live"
-      ? `Simple Jev ao vivo · ${categories[triage.category]} · Escore de anomalia ${score} · Gateway 17`
+      ? `Parecer do Simple Jev · ${categories[triage.category]} · Escore de anomalia ${score}`
       : triage?.source === "replay"
-        ? `Replay da demo · Diagnóstico inesperado no gateway 17 (${triage.reason}).`
-        : "Aguardando reprodução do caso.";
-  byId("containment").textContent = contained
-    ? "Filtro simulado verificado · gateway-17 contido; gateway-18 fora do filtro."
-    : "Aguardando triagem.";
-  byId("context").hidden = !contained;
-  byId("devin").hidden = !["contained", "error"].includes(phase);
-  byId("status").textContent = ({
-    idle: "Aguardando contenção.", triaging: "Aguardando contenção.", contained: "Contido · correção pendente.",
-    running: "Devin CLI em execução ao vivo.", ready: "Correção local validada · pronta para revisão.",
-    error: data.message
-  })[phase];
+        ? `Replay da demo · Diagnóstico inesperado (${triage.reason}).`
+        : "Aguardando parecer do Jev para a revisão…";
   const live = byId("live");
-  live.hidden = phase !== "ready";
-  if (phase === "ready") evidence("live", "Resultado desta execução", data);
+  live.hidden = phase !== "ready" && !rejected;
+  if (!live.hidden) evidence("live", "Resultado desta execução", data);
   else { live.replaceChildren(); delete live.dataset.rendered; }
   byId("rehearsal").hidden = !contained || !rehearsal;
   if (contained && rehearsal) evidence("rehearsal", "PR e testes do ensaio anterior", rehearsal);
-  if (phase === "running" || triaging) timer = setTimeout(() => refresh(), 1800);
+  if (phase === "running" || containing || data.triage_pending) timer = setTimeout(() => refresh(), 1800);
 }
 async function refresh(step) {
   if (busy) return;
@@ -306,7 +362,7 @@ async function refresh(step) {
   buttons.forEach(button => button.disabled = true);
   try {
     if (step) {
-      if (step === "replay") render({phase: "triaging"});
+      if (step === "replay") render({phase: "containing"});
       const response = await fetch(api + "/" + step, {
         method: "POST", headers: {"X-Noid-Demo": "synthetic"}
       });
