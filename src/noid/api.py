@@ -29,10 +29,12 @@ from .dossier import render_dossier, render_dossier_fragment
 from .demo_scenarios import register_demo_scenarios, render_demo_scenarios
 from .readiness import render_readiness
 from .access import Access
+from .agent import agent_enabled, register_agent_routes, run_agent
 from .connector import ConnectorError, SimConnector, connector_factory, get_knobs
 from .correlate import attach_observation, correlate_pending
 from .db import (
     action_events,
+    action_reviews,
     actions,
     approvals,
     assets,
@@ -51,6 +53,7 @@ from .db import (
 from .detect import detect_flows, emit_alerts
 from .flowio import FLOW_SOURCE as FLOW_FEED_SOURCE, load_flows, parse_flow
 from .ingest import _event_key, eve_already_ingested, insert_eve_alert
+from .operations import register_operations
 from .remediation import LabRemediationPolicy
 from .slack import SlackNotifier, run_slack_sender
 from .dhcp_api import register_dhcp_routes
@@ -191,6 +194,11 @@ def create_app(engine: Engine) -> FastAPI:
                             args=(engine, ingress_lock, auto_remediation, stop, connector,
                                   slack_notifier))
             thread.start()
+        agent_thread = None
+        if agent_enabled():
+            agent_thread = Thread(target=run_agent, daemon=True,
+                                  args=(engine, ingress_lock, connector, stop))
+            agent_thread.start()
         slack_thread = None
         if slack_notifier is not None:
             slack_thread = Thread(target=run_slack_sender, daemon=True,
@@ -204,9 +212,12 @@ def create_app(engine: Engine) -> FastAPI:
                 await asyncio.to_thread(thread.join, 5)
             if slack_thread is not None:
                 await asyncio.to_thread(slack_thread.join, 5)
+            if agent_thread is not None:
+                await asyncio.to_thread(agent_thread.join, 5)
 
     app = FastAPI(title="Noid — painel de laboratorio", lifespan=lifespan)
     register_dhcp_routes(app, engine, ingress_lock)
+    register_agent_routes(app, engine, ingress_lock)
     demo_enabled = register_demo(app)
     register_operator_app(app)
     if simulated:
@@ -216,6 +227,9 @@ def create_app(engine: Engine) -> FastAPI:
     async def authorize(request: Request, call_next):
         if access is not None:
             if (request.method, request.url.path) == ("GET", "/api/health"):
+                return await call_next(request)
+            if request.url.path.startswith(("/mcp/", "/agent-tools")):
+                # Ferramentas do agente: o token da execução é a credencial.
                 return await call_next(request)
             role = {
                 ("POST", "/api/events/suricata"): "suricata",
@@ -238,6 +252,8 @@ def create_app(engine: Engine) -> FastAPI:
     def panel(request: Request):
         with ingress_lock, engine.connect() as conn:
             return render_panel(conn, request, connector(conn), notice, demo_enabled=demo_enabled)
+
+    register_operations(app, engine, ingress_lock, simulated, auto_remediation, access)
 
     @app.get("/api/devices")
     def list_devices():
@@ -847,6 +863,9 @@ def detail_payload(conn: Connection, incident_id: int) -> dict:
         "incident": dict(inc._mapping), "asset": asset,
         "evidence": [dict(e._mapping) for e in evidence],
         "actions": [dict(a._mapping) for a in acts],
+        "reviews": [dict(row) for row in conn.execute(
+            select(action_reviews).join(actions).where(actions.c.incident_id == incident_id)
+        ).mappings()],
         "action_events": [dict(e._mapping) for e in events],
         "approvals": [dict(a._mapping) for a in apprs],
     }

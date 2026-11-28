@@ -6,8 +6,8 @@
 
 /* Welcome */
 .hm-welcome { display: grid; justify-items: center; gap: 14px; padding: 4vh 0 2vh; text-align: center; }
-.hm-logo { font-size: 40px; font-weight: 700; line-height: 1; letter-spacing: -.055em; }
-.hm-logo span { color: var(--green); }
+.hm-logo { display: block; width: 56px; height: 56px; }
+.hm-logo svg { width: 100%; height: 100%; }
 .hm-welcome h1 { font-size: clamp(26px, 3vw, 36px); font-weight: 600; letter-spacing: -.04em; margin-top: 10px; }
 .hm-welcome > p { max-width: 52ch; color: var(--muted); }
 .hm-topics, .hm-followups { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 10px; }
@@ -63,20 +63,15 @@
   flex: none;
   width: 30px;
   height: 30px;
-  border-radius: 9px;
-  border: 1px solid var(--line-strong);
-  background: var(--surface-2);
-  font-weight: 700;
-  font-size: 15px;
-  letter-spacing: -.05em;
 }
+/* The agent's avatar is the Noid ring. */
+.hm-mark svg { width: 24px; height: 24px; }
 .hm-body { min-width: 0; flex: 1; }
 .hm-meta { display: flex; align-items: baseline; gap: 10px; margin-bottom: 4px; color: var(--muted); font-size: 12px; font-weight: 600; }
 .hm-meta time { font-size: 11px; font-weight: 400; color: var(--quiet); }
 .hm-assistant .hm-bubble { color: var(--ink-2); overflow-wrap: anywhere; }
 .hm-assistant .hm-bubble > * + * { margin-top: 10px; }
 .hm-assistant .hm-bubble strong { color: var(--ink); font-weight: 600; }
-.hm-inbound .hm-mark { border-color: rgb(255 142 55 / .5); color: var(--orange); }
 .hm-inbound .hm-meta span { color: var(--orange); }
 .hm-inbound .hm-bubble { padding: 10px 14px; border: 1px solid var(--line-strong); border-radius: 4px 14px 14px 14px; background: var(--surface); }
 .hm-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
@@ -152,7 +147,8 @@
   .hm-dock { bottom: 76px; }
   .hm-followups { margin-left: 0; }
   .hm-msg { gap: 10px; }
-  .hm-mark { width: 26px; height: 26px; font-size: 13px; }
+  .hm-mark { width: 26px; height: 26px; }
+  .hm-mark svg { width: 21px; height: 21px; }
   .hm-welcome { padding-top: 2vh; }
   .hm-foot .mono { font-size: 10px; }
 }

@@ -329,6 +329,122 @@ def cmd_pilot_evidence(args) -> int:
     return 0
 
 
+def cmd_agent_seed(args) -> int:
+    """`noid agent seed`: cadastra os dispositivos do dataset.
+
+    Args:
+        args: Argumentos da CLI (`devices`).
+
+    Returns:
+        Código de saída.
+    """
+    from .lab_dataset import seed_devices
+
+    engine = _engine()
+    try:
+        with session(engine) as conn:
+            print(f"{seed_devices(conn, args.devices)} dispositivos cadastrados")
+        return 0
+    finally:
+        engine.dispose()
+
+
+def cmd_agent_replay(args) -> int:
+    """`noid agent replay`: envia o dataset ao vivo para `POST /api/flows`.
+
+    Usa `NOID_FEED_TOKEN` como Bearer quando a API exige credenciais.
+
+    Args:
+        args: Argumentos da CLI (`flows`, `url`, `speed`, `batch`).
+
+    Returns:
+        Código de saída.
+
+    Raises:
+        httpx.HTTPStatusError: Se a API recusar um lote.
+    """
+    import os
+
+    import httpx
+
+    from .lab_dataset import replay_flows
+
+    token = os.getenv("NOID_FEED_TOKEN")
+    headers = {"Authorization": f"Bearer {token}"} if token else {}
+    url = args.url.rstrip("/") + "/api/flows"
+    with httpx.Client(timeout=120, headers=headers) as client:
+        def post(chunk):
+            resp = client.post(url, json={"flows": chunk})
+            resp.raise_for_status()
+            body = resp.json()
+            print(f"{chunk[0]['ts_start'][:16]} · {len(chunk)} fluxos · "
+                  f"{body['alerts']['emitted']} alertas novos", flush=True)
+
+        sent = replay_flows(args.flows, post, speed=args.speed, batch=args.batch)
+    print(f"Replay concluído: {sent} fluxos")
+    return 0
+
+
+def cmd_agent_run(_args) -> int:
+    """`noid agent run`: processa uma vez os incidentes pendentes, sem servidor.
+
+    Args:
+        _args: Não usado.
+
+    Returns:
+        Código de saída.
+    """
+    from threading import Lock
+
+    from .agent import process_pending
+
+    engine = _engine()
+    try:
+        done = process_pending(engine, Lock())
+        with engine.connect() as conn:
+            from .db import agent_runs
+            rows = conn.execute(select(agent_runs.c.incident_id, agent_runs.c.mode,
+                                       agent_runs.c.decision)
+                                .where(agent_runs.c.incident_id.in_(done))).all()
+        for row in rows:
+            print(f"#{row.incident_id} {row.decision} ({row.mode})")
+        print(f"{len(done)} incidentes processados pelo agente")
+        return 0
+    finally:
+        engine.dispose()
+
+
+def cmd_agent_bo(args) -> int:
+    """`noid agent bo`: mostra o BO em JSON ou o exporta em HTML.
+
+    Args:
+        args: Argumentos da CLI (`incident`, `out` opcional).
+
+    Returns:
+        0, ou 2 se o incidente ainda não tem BO.
+    """
+    from .agent import render_bo
+    from .db import agent_runs
+
+    engine = _engine()
+    try:
+        with engine.connect() as conn:
+            raw = conn.scalar(select(agent_runs.c.bo_json).where(
+                agent_runs.c.incident_id == args.incident))
+        if not raw:
+            print(f"Incidente #{args.incident} sem BO do agente", file=sys.stderr)
+            return 2
+        bo = json.loads(raw)
+        if args.out:
+            args.out.write_text(render_bo(bo), encoding="utf-8")
+            print(f"BO gravado em {args.out}")
+        else:
+            print(json.dumps(bo, ensure_ascii=False, indent=2))
+        return 0
+    finally:
+        engine.dispose()
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="noid", description="Noid — demo de laboratorio")
@@ -419,6 +535,25 @@ def main(argv: list[str] | None = None) -> int:
                    help="banco da avaliacao (padrao: sqlite temporario)")
     p.add_argument("--json", action="store_true")
     p.set_defaults(fn=cmd_eval_flows)
+
+    p = sub.add_parser("agent", help="agente de resposta (LLM com ferramentas)")
+    asub = p.add_subparsers(dest="agent_cmd", required=True)
+    ap = asub.add_parser("seed", help="cadastra os dispositivos do dataset")
+    ap.add_argument("--devices", type=Path, default=Path("data/devices.csv"))
+    ap.set_defaults(fn=cmd_agent_seed)
+    ap = asub.add_parser("replay", help="envia os fluxos do dataset ao vivo para a API")
+    ap.add_argument("--flows", type=Path, default=Path("data/netflow_flows.csv"))
+    ap.add_argument("--url", default="http://127.0.0.1:8080")
+    ap.add_argument("--speed", type=float, default=720,
+                    help="aceleração do relógio (720 = 24h em 2 min; 0 = sem espera)")
+    ap.add_argument("--batch", type=int, default=500)
+    ap.set_defaults(fn=cmd_agent_replay)
+    asub.add_parser("run", help="processa incidentes pendentes uma vez") \
+        .set_defaults(fn=cmd_agent_run)
+    ap = asub.add_parser("bo", help="mostra ou exporta o BO de um incidente")
+    ap.add_argument("incident", type=int)
+    ap.add_argument("--out", type=Path)
+    ap.set_defaults(fn=cmd_agent_bo)
 
     p = sub.add_parser("serve", help="sobe o painel")
     p.add_argument("--port", type=int, default=8080)

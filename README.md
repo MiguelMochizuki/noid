@@ -9,6 +9,8 @@ Investiga sozinho, prova com evidência, executa só com o seu aval — e desfaz
 [Roteiro do pitch do Noid](docs/noid-roteiro-pitch.md)
 
 [Avaliação adversarial](docs/avaliacao-adversarial-noid.md)
+
+[Agente de resposta: Jev + Devin sobre o tráfego ao vivo](docs/agente-noid.md)
 ## Demo de laboratório
 
 Primeira fatia local e reproduzível do fluxo da RFC: replay de alertas
@@ -235,9 +237,16 @@ src/noid/
   connector.py   conector simulado (estado consultável + knobs de caos)
   api.py         painel do operador + API JSON
   cli.py         noid replay/serve/approve/revert/simctl/reconcile
+  agent.py       agente de resposta (Devin/LLM/regras): ferramentas, contenção e BO
+  lab_dataset.py inventário do dataset NetFlow + replay ao vivo para a API
 fixtures/        inventário, leases DHCP e replay EVE sintéticos
 tests/           correlação + ciclo da ação
 ```
+
+## Documentation Conventions
+
+Docstrings no estilo Google, em português. A regra e um exemplo estão em
+[CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## API de remediação simulada
 
@@ -389,6 +398,14 @@ reversão autenticada, e o worker continua recuperando reversões pendentes
 e tratando expirações. O TTL original continua correndo. Ao reiniciar com
 `NOID_PAUSE_CONTAINMENT=0`, o Noid volta a avaliar as pendências usando a
 validade da autorização e a identidade atual do alvo.
+
+### Fila de operação
+
+Com a API local em execução, abra `/operacao`. A fila lê os incidentes e as máquinas a cada dois segundos. O detalhe mostra os registros do sensor, as transições da ação e o resultado observado pelo conector. O operador pode registrar a revisão de uma contenção verificada ou de uma reversão confirmada. A revisão fica associada ao ID da ação no banco e na auditoria. Revisar preserva o estado do incidente.
+
+No laboratório local com conector simulado, inventário e lease válidos para cam-01, o botão **Enviar alerta de laboratório** aparece quando a política automática está habilitada para esse dispositivo e a assinatura `Noid lab: destino sinalizado`. O botão envia um alerta sintético pelo endpoint de ingestão. Alertas próximos podem ser correlacionados no mesmo incidente. Em instalações autenticadas, as rotas da fila usam a credencial de operador, e o alerta chega pelo sensor.
+
+[Repasse da UI, quatro casos de laboratório e próxima entrega](docs/ui-operacional/README.md).
 
 ### Dossiê de evidências do piloto
 
