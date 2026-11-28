@@ -1,6 +1,6 @@
 # Noid
 
-A intrusão para aqui: contenção aprovada, evidência na mesa e reversão em um clique.
+Investiga sozinho, prova com evidência, executa só com o seu aval — e desfaz quando você pedir.
 
 [Leia a RFC do Noid](docs/rfc-noid.md)
 
