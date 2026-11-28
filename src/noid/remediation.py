@@ -24,7 +24,7 @@ class LabRemediationPolicy:
 
     @classmethod
     def from_env(cls, site: str = "lab") -> LabRemediationPolicy | None:
-        if getenv("NOID_AUTO_REMEDIATE") != "1":
+        if act.containment_paused() or getenv("NOID_AUTO_REMEDIATE") != "1":
             return None
         return cls(
             site=site,

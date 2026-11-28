@@ -125,6 +125,7 @@ class FlowBatch(BaseModel):
 
 
 def create_app(engine: Engine) -> FastAPI:
+    paused = act.containment_paused()
     access = Access.from_env()
     mode, connector = connector_factory(authenticated=access is not None)
     simulated = mode == "sim"
@@ -139,6 +140,8 @@ def create_app(engine: Engine) -> FastAPI:
         native = connector(None)
         connector_identity = f"{mode}:{native.segment}:{native.port}"
     with session(engine) as conn:
+        if paused:
+            audit(conn, "noid", "containment_paused", "system", "-", "NOID_PAUSE_CONTAINMENT=1")
         stored_mode = conn.scalar(select(connector_deployment.c.mode).where(
             connector_deployment.c.id == 1,
         ))
@@ -381,6 +384,7 @@ def create_app(engine: Engine) -> FastAPI:
             except ConnectorError as exc:
                 raise HTTPException(503, "Firewall state unavailable") from exc
             return {"simulated": simulated, "connector": mode, "notice": notice,
+                    "containment_paused": act.containment_paused(),
                     "knobs": get_knobs(conn) if simulated else {}, "state": state}
 
     @app.get("/api/audit")

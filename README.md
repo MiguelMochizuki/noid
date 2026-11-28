@@ -317,3 +317,17 @@ alvo e o vizinho enquanto o processo está fora do ar.
 A variante `NOID_TEST_POSTGRES_CRASH_BEFORE_DELETE=1 sh scripts/test-nft-lab.sh`
 interrompe o Noid antes da remoção. Após reiniciar, a mesma intenção
 pendente remove o elemento e confirma a recuperação do acesso.
+
+### Pausa das contenções no piloto
+
+Reinicie a instância com `NOID_PAUSE_CONTAINMENT=1` e confirme
+`containment_paused: true` em `GET /api/connector/state` com a credencial
+de operador. A ingestão continua. Durante a pausa, o Noid recusa novas
+aprovações de contenção e mantém as já pendentes sem tentar instalá-las,
+inclusive quando alguém chama `POST /api/reconcile`.
+
+A pausa preserva as regras já aplicadas. O operador ainda pode pedir
+reversão autenticada, e o worker continua recuperando reversões pendentes
+e tratando expirações. O TTL original continua correndo. Ao reiniciar com
+`NOID_PAUSE_CONTAINMENT=0`, o Noid volta a avaliar as pendências usando a
+validade da autorização e a identidade atual do alvo.
