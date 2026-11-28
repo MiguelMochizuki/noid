@@ -205,6 +205,14 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .hero { position: relative; isolation: isolate; height: min(100svh, 1050px); min-height: 650px; }
   .stage { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
   .stage canvas { display: block; width: 100%; height: 100%; }
+  .stage::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0;
+    height: clamp(120px, 22%, 220px);
+    background: linear-gradient(to bottom, transparent, rgb(0 0 0 / 82%) 72%, #000);
+    pointer-events: none;
+  }
   .hero-copy {
     position: absolute;
     z-index: 1;
@@ -232,16 +240,22 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     padding: 8px 12px;
     font-family: var(--font-mono);
     font-size: 12px;
-    color: #969696;
+    color: #fff;
     white-space: nowrap;
   }
-  .scroll-cue span { margin-left: 12px; color: #fff; }
 
   .content { width: min(100% - 48px, 960px); margin: 0 auto; padding: 100px 0 60px; }
-  .eyebrow { margin-bottom: 24px; color: #969696; font-family: var(--font-mono); font-size: 11px; line-height: 1.5; letter-spacing: .1em; text-transform: uppercase; }
-  h2 { max-width: 24ch; font-size: clamp(32px, 4vw, 52px); font-weight: 500; line-height: 1.14; letter-spacing: -.035em; text-wrap: balance; }
-  .sub { margin-top: 28px; max-width: 58ch; color: #aaa; font-size: 17px; line-height: 1.75; }
-  .sub strong { color: #fff; font-weight: 600; }
+  .profile { display: flex; flex-wrap: wrap; align-items: center; gap: clamp(20px, 4vw, 48px); }
+  .profile-ring {
+    width: clamp(72px, 12vw, 120px);
+    aspect-ratio: 1;
+    flex: none;
+    border-radius: 50%;
+    background: radial-gradient(circle closest-side, transparent 69%, #174629 80%, #67e790 91%, #bcffd1 95%, #295c36 99%, transparent);
+  }
+  .profile-copy { flex: 1 1 280px; }
+  .profile h2 { font-size: clamp(36px, 4vw, 52px); font-weight: 500; line-height: 1.1; letter-spacing: -.035em; }
+  .profile p { margin-top: 12px; max-width: 48ch; color: #bdbdbd; font-size: 17px; line-height: 1.6; }
   .workflow { display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px; margin-top: 80px; padding-top: 32px; border-top: 1px solid #2c2c2c; }
   .workflow h3 { font-size: 18px; font-weight: 600; line-height: 1.35; letter-spacing: -.02em; }
   .workflow h3 span { display: block; margin-bottom: 18px; color: #969696; font-family: var(--font-mono); font-size: 11px; font-weight: 400; line-height: 1.5; letter-spacing: .025em; }
@@ -252,15 +266,24 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   @media (max-width: 600px) {
     .site-header { top: 14px; width: calc(100% - 32px); min-height: 50px; padding: 6px 6px 6px 18px; gap: 12px; }
     .wordmark { font-size: 21px; }
-    .site-nav { gap: 0; font-size: 13px; }
-    .nav-link { display: none; }
+    .site-nav { gap: 12px; font-size: 13px; }
     .nav-cta { min-height: 38px; padding: 0 14px; gap: 10px; }
     .hero { min-height: 640px; max-height: 900px; }
-    .sub { font-size: 16px; }
+    .profile p { font-size: 16px; }
     .content { width: calc(100% - 40px); padding: 70px 0 48px; }
     .workflow { grid-template-columns: 1fr; gap: 30px; margin-top: 48px; }
     .workflow h3 span { margin-bottom: 8px; }
     footer { width: calc(100% - 40px); }
+  }
+  #como-funciona { scroll-margin-top: 80px; }
+  @media (prefers-reduced-motion: no-preference) {
+    html { scroll-behavior: smooth; }
+    .profile-ring { animation: ring-breathe 4.8s ease-in-out infinite; }
+  }
+  @keyframes ring-breathe {
+    0%, 100% { transform: scale(.97, 1); }
+    42% { transform: translateY(-3px) scale(1.045, 1.025); }
+    72% { transform: translateY(-1px) scale(1.01, .99); }
   }
   @media (prefers-reduced-motion: reduce) {
     a { transition: none !important; }
@@ -276,9 +299,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 <header class="site-header">
   <a class="wordmark" href="#inicio" aria-label="Noid — início">noid</a>
   <nav class="site-nav" aria-label="Navegação principal">
-    <a class="nav-link" href="#sobre">O agente</a>
     <a class="nav-link" href="#como-funciona">Como funciona</a>
-    <a class="nav-cta" href="#sobre">Conhecer o Noid <span aria-hidden="true">↗</span></a>
+    <a class="nav-cta" href="#sobre">Conhecer o Noid</a>
   </nav>
 </header>
 
@@ -294,13 +316,18 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       </h1>
     </div>
     <canvas class="type-ascii" aria-hidden="true"></canvas>
-    <a class="scroll-cue" href="#sobre">conheça o agente <span aria-hidden="true">↓</span></a>
+    <a class="scroll-cue" href="#sobre">conheça o agente</a>
   </section>
 
   <section class="content" id="sobre" aria-labelledby="about-title">
-    <p class="eyebrow">Noid / resposta defensiva</p>
-    <h2 id="about-title">Do alerta à contenção. Com você no controle.</h2>
-    <p class="sub"><strong>Agente autônomo de resposta defensiva para redes corporativas.</strong> Um alerta chega, o Noid investiga, identifica o dispositivo e propõe a contenção, com aprovação do operador e reversão.</p>
+    <div class="profile">
+      <div class="profile-ring" aria-hidden="true"></div>
+      <div class="profile-copy">
+        <p class="eyebrow">Noid / resposta defensiva</p>
+        <h2 id="about-title">Do alerta à contenção. Com você no controle.</h2>
+        <p class="sub"><strong>Agente autônomo de resposta defensiva para redes corporativas.</strong> Um alerta chega, o Noid investiga, identifica o dispositivo e propõe a contenção, com aprovação do operador e reversão.</p>
+      </div>
+    </div>
     <div class="workflow" id="como-funciona" role="group" aria-label="Como funciona">
       <div>
         <h3><span>01 / identificar</span>Encontre o dispositivo.</h3>
@@ -317,7 +344,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     </div>
   </section>
 </main>
-<footer>Noid · nome provisório · 2026</footer>
+<footer>Noid · 2026</footer>
 
 <script>
 (() => {
