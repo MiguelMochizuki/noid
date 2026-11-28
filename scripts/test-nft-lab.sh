@@ -42,6 +42,7 @@ docker network create --internal "$network" >/dev/null
 docker run -d --name "$server" --network "$network" --cap-drop ALL --cap-add NET_ADMIN \
     --mount "type=bind,src=$repo/src,dst=/noid/src,readonly" \
     -e PYTHONPATH=/noid/src -e NOID_DATABASE_URL=sqlite:////tmp/noid-native.db \
+    -e "NOID_TEST_TIMEOUT_FIRST_REMOVE=${NOID_TEST_TIMEOUT_FIRST_REMOVE:-0}" \
     -e NOID_CONNECTOR=nftables -e NOID_NFT_SEGMENT=iot-cam -e NOID_NFT_PORT=8080 \
     -e "NOID_ACCESS_JSON=$access" -e NOID_AUTO_REMEDIATE=1 \
     -e NOID_AUTO_REMEDIATE_DEVICE=cam-01 -e 'NOID_AUTO_REMEDIATE_SIGNATURE=Native Linux lab alert' \
@@ -53,6 +54,22 @@ docker run -d --name "$server" --network "$network" --cap-drop ALL --cap-add NET
         mkdir /tmp/www
         printf "noid-ok\n" > /tmp/www/index.html
         python -m http.server 8080 --bind 0.0.0.0 --directory /tmp/www &
+        if [ "$NOID_TEST_TIMEOUT_FIRST_REMOVE" = 1 ]; then
+            export NOID_REAL_NFT=$(command -v nft)
+            mkdir /tmp/noid-test-bin
+            cat > /tmp/noid-test-bin/nft <<"NFT_WRAPPER"
+#!/bin/sh
+if [ "$1" = delete ] && [ "$2" = element ] && [ "$3" = inet ] &&
+   [ "$4" = noid_lab ] && [ "$5" = blocked_v4 ] &&
+   [ ! -e /tmp/noid-first-delete ]; then
+    touch /tmp/noid-first-delete
+    exec sleep 10
+fi
+exec "$NOID_REAL_NFT" "$@"
+NFT_WRAPPER
+            chmod +x /tmp/noid-test-bin/nft
+            export PATH="/tmp/noid-test-bin:$PATH"
+        fi
         exec python -c "from noid.cli import main; raise SystemExit(main())" serve --port 8081
     ' >/dev/null
 for client in "$target" "$neighbor"; do
@@ -166,12 +183,47 @@ PY
 
 # Verify native state and separate data-plane probes before requesting reversal.
 docker exec "$server" nft "get element inet noid_lab blocked_v4 { $target_ip }" >/dev/null
-if probe "$target"; then
-    echo 'FAIL: target reached the service after containment' >&2
-    exit 1
-fi
+expect_target_blocked() {
+docker exec -i "$target" python - "$server_ip" <<'PY'
+import errno
+import socket
+import sys
+
+try:
+    with socket.create_connection((sys.argv[1], 8080), timeout=2):
+        raise SystemExit("FAIL: target connected during containment")
+except OSError as exc:
+    # A TCP reset in response to SYN normally surfaces as ECONNREFUSED.
+    if exc.errno not in (errno.ECONNREFUSED, errno.ECONNRESET):
+        raise
+PY
+}
+expect_target_blocked
 probe "$neighbor"
 printf '%s\n' 'Containment: target blocked by nftables; neighbor still reachable.'
+
+if [ "${NOID_TEST_TIMEOUT_FIRST_REMOVE:-0}" = 1 ]; then
+    docker exec -i "$server" python - "$incident" <<'PY'
+import json
+import sys
+from urllib.request import Request, urlopen
+
+headers = {"Authorization": "Bearer test-operator-token-for-qa"}
+incident = f"http://127.0.0.1:8081/api/incidents/{sys.argv[1]}"
+with urlopen(Request(incident + "/revert", headers=headers, method="POST"), timeout=8) as response:
+    first = json.load(response)
+assert first["status"] == "indeterminate" and not first["ok"], first
+with urlopen(Request(incident, headers=headers), timeout=5) as response:
+    detail = json.load(response)
+assert detail["incident"]["status"] == "contained", detail
+assert [action["status"] for action in detail["actions"]] == ["verified", "indeterminate"], detail
+PY
+    docker exec "$server" test -f /tmp/noid-first-delete
+    docker exec "$server" nft "get element inet noid_lab blocked_v4 { $target_ip }" >/dev/null
+    expect_target_blocked
+    probe "$neighbor"
+    printf '%s\n' 'First reversal timed out: kernel rule preserved, target still blocked, neighbor still reachable.'
+fi
 
 docker exec -i "$server" python - "$incident" <<'PY'
 import json

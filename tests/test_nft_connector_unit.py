@@ -79,3 +79,28 @@ def test_nft_subprocess_timeout_leaves_result_unknown(monkeypatch):
     monkeypatch.setattr(subprocess, "run", run)
     with pytest.raises(ConnectorTimeout):
         connector.remove(RULE_ID)
+
+
+@pytest.mark.parametrize(("lookup_seconds", "expected_timeout"), [(2, "3s"), (6, None)])
+def test_apply_recomputes_ttl_after_lookup(monkeypatch, lookup_seconds, expected_timeout):
+    connector = NftConnector(SEGMENT, 8080)
+    now = utcnow()
+    deadline = now + timedelta(seconds=5)
+    commands = []
+
+    def read_state():
+        nonlocal now
+        now += timedelta(seconds=lookup_seconds)
+        return []
+
+    monkeypatch.setattr("noid.nft_connector.utcnow", lambda: now)
+    monkeypatch.setattr(connector, "all_state", read_state)
+    monkeypatch.setattr(connector, "_run", lambda *args: commands.append(args))
+    if expected_timeout is None:
+        with pytest.raises(ConnectorError, match="authorization has expired"):
+            connector.apply(TARGET, SEGMENT, "contain", OWNER, deadline)
+        assert commands == []
+    else:
+        assert connector.apply(TARGET, SEGMENT, "contain", OWNER, deadline) == RULE_ID
+        command, = commands
+        assert command[7:9] == ("timeout", expected_timeout)

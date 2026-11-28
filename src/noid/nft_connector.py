@@ -99,17 +99,28 @@ class NftConnector:
         target = self._target(ip, segment)
         return [row for row in self.all_state() if row["ip"] == target]
 
+    def owned_rule_id(self, ip: str, segment: str, action_id: int) -> str | None:
+        try:
+            target = self._target(ip, segment)
+        except ConnectorError:
+            # An out-of-scope target could never have been installed here.
+            return None
+        rule_id = f"nft-v4-{target}-{action_id}"
+        return next((row["rule_id"] for row in self.query(target, segment)
+                     if row["rule_id"] == rule_id), None)
+
     def apply(self, ip: str, segment: str, action: str, applied_by: str,
               valid_until: datetime | None, note: str = "") -> str:
         target = self._target(ip, segment)
         owner = OWNER.fullmatch(applied_by)
         if action != "contain" or owner is None or valid_until is None:
             raise ConnectorError("nftables requires an identified, time-limited containment")
+        rule_id = f"nft-v4-{target}-{owner[1]}"
+        existing = self.query(target, segment)
         remaining = int((valid_until - utcnow()).total_seconds())
         if remaining < 1:
             raise ConnectorError("Containment authorization has expired")
-        rule_id = f"nft-v4-{target}-{owner[1]}"
-        existing = self.query(target, segment)
+
         if existing:
             if existing[0]["rule_id"] != rule_id:
                 raise ConnectorError("Target is already contained by a different action")
