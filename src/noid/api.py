@@ -20,12 +20,13 @@ from typing import Literal
 from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-from sqlalchemy import select
+from sqlalchemy import and_, func, select
 from sqlalchemy.engine import Connection, Engine
 from sqlalchemy.exc import IntegrityError
 
 from . import actions as act
-from .dossier import render_dossier
+from .dossier import render_dossier, render_dossier_fragment
+from .readiness import render_readiness
 from .access import Access
 from .connector import ConnectorError, SimConnector, connector_factory, get_knobs
 from .correlate import attach_observation, correlate_pending
@@ -327,6 +328,72 @@ def create_app(engine: Engine) -> FastAPI:
             "Cache-Control": "no-store",
         })
 
+    @app.get("/readiness", response_class=HTMLResponse)
+    def readiness_form():
+        if not simulated:
+            raise HTTPException(404, "Relatório disponível no simulador")
+        latest_action = (
+            select(func.max(actions.c.id))
+            .where(
+                actions.c.incident_id == incidents.c.id,
+                ~and_(actions.c.kind == "contain", actions.c.status == "failed"),
+            )
+            .correlate(incidents)
+            .scalar_subquery()
+        )
+        with ingress_lock, engine.connect() as conn:
+            samples = conn.execute(
+                select(incidents.c.id, incidents.c.signature)
+                .join(actions, actions.c.id == latest_action)
+                .where(actions.c.kind == "revert", actions.c.status == "reverted")
+                .order_by(actions.c.id.desc())
+            ).all()
+        options = "".join(
+            f"<option value='{row.id}'>Incidente #{row.id} · {esc(row.signature)}</option>"
+            for row in samples
+        )
+        return (
+            "<!doctype html><html lang='pt-BR'><head><meta charset='utf-8'>"
+            "<meta name='viewport' content='width=device-width, initial-scale=1'>"
+            f"<title>Noid · Prontidão em segurança</title><style>{CSS}"
+            "label { display: block; margin: 12px 0; }"
+            "label input, label textarea, label select { display: block; max-width: 100%; }"
+            "a { color: #a5d6ff; }</style></head><body>"
+            "<header><a href='/'>Voltar ao painel</a></header>"
+            "<main><section class='card'><h1>Relatório de prontidão em segurança</h1>"
+            "<p>Autoavaliação para a demo. A evidência de laboratório é opcional.</p>"
+            "<form method='post' action='/readiness'>"
+            "<label>Nome do projeto <input name='project' required maxlength='120'></label>"
+            "<label>Escopo declarado (opcional)"
+            "<textarea name='scope' maxlength='1000' rows='3' cols='48'></textarea></label>"
+            "<label>Evidência do simulador<select name='incident_id'>"
+            f"{options}<option value=''>Sem exemplo de laboratório</option></select></label>"
+            "<button type='submit'>Gerar e baixar HTML</button>"
+            "</form></section></main></body></html>"
+        )
+
+    @app.post("/readiness", response_class=HTMLResponse)
+    def download_readiness(
+        project: str = Form(..., min_length=1, max_length=120, pattern=r"\S"),
+        scope: str = Form("", max_length=1000),
+        incident_id: int | None = Form(None),
+    ):
+        if not simulated:
+            raise HTTPException(404, "Relatório disponível no simulador")
+        evidence = None
+        if incident_id is not None:
+            with ingress_lock, engine.connect() as conn:
+                payload = detail_payload(conn, incident_id)
+                if "error" in payload:
+                    raise HTTPException(404, "Incidente inexistente")
+                if not dossier_ready(payload["actions"]):
+                    raise HTTPException(409, "Aguardando confirmação da reversão")
+                evidence = render_dossier_fragment(conn, payload, embedded=True)
+        return HTMLResponse(render_readiness(project.strip(), scope.strip(), evidence), headers={
+            "Content-Disposition": 'attachment; filename="noid-prontidao.html"',
+            "Cache-Control": "no-store",
+        })
+
     @app.post("/incidents/{incident_id}/approve")
     def approve_form(incident_id: int, request: Request, operator: str = Form(...),
                      ttl_seconds: int = Form(1800)):
@@ -531,9 +598,14 @@ def render_panel(conn: Connection, request: Request, connector=None, notice=SIM_
         "<title>Noid · laboratorio</title>",
         f"<style>{CSS}</style></head><body>",
         "<header><h1>Noid · painel de laboratorio</h1></header>",
+    ]
+    if simulated:
+        parts.append("<nav class='card'><a class='dossier-link' href='/readiness'>"
+                     "Gerar relatório de prontidão</a></nav>")
+    parts.extend([
         f"<div class='banner'>&#9888; {esc(notice)}</div>",
         "<main><section>",
-    ]
+    ])
     if flash:
         parts.append(f"<div class='card'>{esc(flash)}</div>")
     if not incs:

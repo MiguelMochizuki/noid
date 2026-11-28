@@ -79,6 +79,14 @@ Abra o HTML no navegador. A tabela do Anexo A liga cada controle aos registros
 do incidente. O estado observado e a trilha mostram a presença e, após a
 reversão, a ausência da regra no simulador.
 
+No painel do simulador, **Gerar relatório de prontidão** abre o formulário
+para cada participante. Informe o nome do projeto e, se houver, o escopo.
+Quando há incidentes com reversão confirmada, o formulário pré-seleciona o
+primeiro da lista e inclui seu dossiê como exemplo de laboratório. Escolha
+**Sem exemplo de laboratório** para baixar apenas o diagnóstico de lacunas.
+Essa opção já vem selecionada quando a lista está vazia.
+**Gerar e baixar HTML** salva um arquivo que pode ser aberto offline.
+
 ### Atraso/timeout do conector
 
 ```bash

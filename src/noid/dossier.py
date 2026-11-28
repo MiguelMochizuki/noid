@@ -13,6 +13,14 @@ def cell(value):
 
 
 def render_dossier(conn: Connection, payload: dict) -> str:
+    incident_id = payload["incident"]["id"]
+    return offline_document(
+        f"Noid · Incidente #{incident_id}",
+        render_dossier_fragment(conn, payload),
+    )
+
+
+def render_dossier_fragment(conn: Connection, payload: dict, *, embedded: bool = False) -> str:
     incident = payload["incident"]
     incident_id = incident["id"]
     actions = payload["actions"]
@@ -83,12 +91,32 @@ def render_dossier(conn: Connection, payload: dict) -> str:
     )
     asset = payload["asset"]
     target = cell(asset["name"]) if asset else "Ativo em revisão"
+    heading = "h2" if embedded else "h1"
+    section_heading = "h3" if embedded else "h2"
+    return f"""<header>
+<{heading}>Dossiê do incidente #{incident_id}</{heading}>
+<p>{target} · {cell(incident["src_ip"])} · {cell(incident["segment"])}</p>
+<p>Estado atual do incidente: {cell(incident["status"])} · {cell(incident["reason"])}</p>
+<p><strong>Laboratório simulado.</strong> A verificação registra o estado da regra no simulador.
+O mapeamento indica evidências de apoio para a ISO/IEC 27001:2022.</p>
+</header>
+<section><{section_heading} id="timeline">Linha do tempo · UTC</{section_heading}>
+<table><thead><tr><th>Registro</th><th>Horário</th><th>Autor</th><th>Evento</th><th>Detalhe</th></tr>
+</thead><tbody>{timeline}</tbody></table></section>
+<section><{section_heading}>Controles do Anexo A</{section_heading}>
+<table><thead><tr><th>Controle</th><th>Evidência de apoio</th></tr></thead>
+<tbody>{mapping}</tbody></table></section>
+<section><{section_heading}>Alertas vinculados</{section_heading}><ul>{evidence}</ul></section>
+<section><{section_heading}>Autorizações e estado observado</{section_heading}><ul>{approvals_html}{connector}</ul></section>"""
+
+
+def offline_document(title: str, content: str) -> str:
     return f"""<!doctype html>
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Noid · Incidente #{incident_id}</title>
+<title>{escape(title)}</title>
 <style>
 body {{ font: 16px/1.55 system-ui, sans-serif; color: #142238; background: #f4f7fb; margin: 0; }}
 main {{ max-width: 72rem; margin: auto; padding: clamp(1rem, 4vw, 3rem); }}
@@ -102,19 +130,5 @@ pre {{ white-space: pre-wrap; overflow-wrap: anywhere; }}
 </style>
 </head>
 <body><main>
-<header>
-<h1>Dossiê do incidente #{incident_id}</h1>
-<p>{target} · {cell(incident["src_ip"])} · {cell(incident["segment"])}</p>
-<p>Estado atual do incidente: {cell(incident["status"])} · {cell(incident["reason"])}</p>
-<p><strong>Laboratório simulado.</strong> A verificação registra o estado da regra no simulador.
-O mapeamento indica evidências de apoio para a ISO/IEC 27001:2022.</p>
-</header>
-<section><h2 id="timeline">Linha do tempo · UTC</h2>
-<table><thead><tr><th>Registro</th><th>Horário</th><th>Autor</th><th>Evento</th><th>Detalhe</th></tr>
-</thead><tbody>{timeline}</tbody></table></section>
-<section><h2>Controles do Anexo A</h2>
-<table><thead><tr><th>Controle</th><th>Evidência de apoio</th></tr></thead>
-<tbody>{mapping}</tbody></table></section>
-<section><h2>Alertas vinculados</h2><ul>{evidence}</ul></section>
-<section><h2>Autorizações e estado observado</h2><ul>{approvals_html}{connector}</ul></section>
+{content}
 </main></body></html>"""
