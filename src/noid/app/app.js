@@ -1,4 +1,4 @@
-// Shell: routing between Home, Tasks, Agents and Logs, the side panel, settings and the simulation notice.
+// Shell: routing between Home, Tasks, Agents and Logs, the side panel, settings and connector alerts.
 import { hydrateIcons } from './icons.js';
 import { getConnector, operator } from './api.js';
 
@@ -10,6 +10,10 @@ const views = {
 };
 
 const view = document.querySelector('#view');
+const workspace = view.closest('.workspace');
+const drawer = document.querySelector('#app-drawer');
+const drawerToggle = document.querySelector('#drawer-toggle');
+const compactViewport = matchMedia('(max-width: 760px)');
 const panel = document.querySelector('#panel');
 const panelTitle = document.querySelector('#panel-title');
 const panelBody = document.querySelector('#panel-body');
@@ -41,8 +45,29 @@ export const shell = {
 };
 
 document.querySelector('#panel-close').addEventListener('click', () => shell.closePanel());
+
+function setDrawerExpanded(expanded) {
+  const label = expanded ? 'Recolher barra lateral' : 'Expandir barra lateral';
+  document.body.classList.toggle('drawer-expanded', expanded);
+  workspace.inert = expanded && compactViewport.matches;
+  drawerToggle.setAttribute('aria-expanded', String(expanded));
+  drawerToggle.setAttribute('aria-label', label);
+  drawerToggle.title = label;
+}
+
+drawerToggle.addEventListener('click', () => setDrawerExpanded(!document.body.classList.contains('drawer-expanded')));
+compactViewport.addEventListener('change', () => setDrawerExpanded(drawerToggle.getAttribute('aria-expanded') === 'true'));
+document.querySelector('#drawer-scrim').addEventListener('click', () => setDrawerExpanded(false));
+drawer.addEventListener('click', (event) => {
+  if (compactViewport.matches && event.target.closest('[data-nav]')) setDrawerExpanded(false);
+});
 addEventListener('keydown', (event) => {
-  if (event.key === 'Escape' && !panel.hidden && !document.querySelector('dialog[open]')) shell.closePanel();
+  if (event.key !== 'Escape' || document.querySelector('dialog[open]')) return;
+  if (!panel.hidden) shell.closePanel();
+  else if (document.body.classList.contains('drawer-expanded')) {
+    setDrawerExpanded(false);
+    drawerToggle.focus();
+  }
 });
 
 async function route() {
@@ -94,9 +119,8 @@ async function refreshNotice() {
   const banner = document.querySelector('#sim-banner');
   try {
     const state = await getConnector();
-    const notice = state.simulated ? state.notice || 'Conector simulado. A contenção não reflete tráfego real.' : '';
-    banner.hidden = !state.simulated && !state.containment_paused;
-    banner.textContent = [state.containment_paused ? 'Contenção pausada.' : '', notice].filter(Boolean).join(' ');
+    banner.hidden = !state.containment_paused;
+    banner.textContent = state.containment_paused ? 'Contenção pausada.' : '';
   } catch {
     banner.hidden = false;
     banner.textContent = 'Não foi possível consultar o estado do conector.';

@@ -18,17 +18,6 @@ const COLUMNS = [
 const ACTIVE = new Set(['pending', 'applied', 'reverting']);
 const PRIORITY_RANK = { high: 0, medium: 1, low: 2 };
 
-// Short problem type from the rule category ("ET MALWARE ..." -> "Malware").
-const CATEGORY = {
-  MALWARE: 'Malware', SCAN: 'Varredura', POLICY: 'Política', TOR: 'Tor', SCADA: 'SCADA',
-  DNS: 'DNS', TROJAN: 'Trojan', EXPLOIT: 'Exploit', CNC: 'C2', DOS: 'DoS', WEB_SERVER: 'Web',
-};
-function problemType(signature = '') {
-  const match = signature.match(/^ET\s+([A-Z_]+)/);
-  if (match) return CATEGORY[match[1]] ?? match[1].charAt(0) + match[1].slice(1).toLowerCase().replace(/_/g, ' ');
-  return signature.split(':')[0].slice(0, 28) || 'Alerta';
-}
-
 function columnFor(item) {
   const { incident, action } = item;
   if (incident.status === 'resolved') return 'closed';
@@ -69,14 +58,18 @@ function cardHtml(item) {
   const draggable = item.column === 'closed' ? '' : 'data-draggable';
   return `<article class="kb-card" data-id="${incident.id}" ${draggable} tabindex="0" role="button" aria-label="Incidente ${incident.id}: ${esc(incident.signature)}">
     <div class="kb-card-top">
-      <span class="eyebrow">${esc(problemType(incident.signature))} · #${incident.id}</span>
+      <h3>${esc(incident.signature)}</h3>
       ${tag(incident.priority, PRIORITY, 'kb-priority')}
     </div>
-    <h3>${esc(incident.signature)}</h3>
-    <p class="kb-machine">${icon('device')}<span>${machine}</span></p>
-    <div class="kb-card-foot">
-      <span class="kb-meta mono">${esc(incident.segment)} · ${esc(timeAgo(incident.opened_at))}</span>
+    <div class="kb-card-tags">
+      <span class="kb-machine" title="${esc(incident.src_ip)}">${icon('device')}<span>${machine}</span></span>
+      <span class="tag tag-plain">${esc(incident.segment)}</span>
       ${actionTag}
+    </div>
+    <div class="kb-card-foot">
+      <span class="kb-card-link">Ver incidente ${icon('send')}</span>
+      <span class="kb-meta mono">#${incident.id}</span>
+      <span class="kb-meta kb-time">${esc(timeAgo(incident.opened_at))}</span>
     </div>
     <small class="kb-triage">${esc(TRIAGE_STATUS[incident.triage_status] ?? incident.triage_status ?? '')}</small>
   </article>`;
@@ -128,13 +121,12 @@ export function mount(root, shell) {
   root.innerHTML = `
     <div class="view-head">
       <div>
-        <p class="eyebrow">Tasks</p>
-        <h1>Incidentes</h1>
+        <h1>Tarefas</h1>
         <p>Arraste um cartão para aprovar, reverter ou encerrar. Toda ação pede confirmação.</p>
       </div>
       <div class="kb-filters" role="search">
         <label class="visually-hidden" for="kb-search">Buscar incidente</label>
-        <input id="kb-search" class="input" type="search" placeholder="Buscar por assinatura, IP ou máquina" autocomplete="off">
+        <input id="kb-search" class="input" type="search" placeholder="Buscar incidente, IP ou máquina" autocomplete="off">
         <label class="visually-hidden" for="kb-priority">Prioridade</label>
         <select id="kb-priority" class="input">
           <option value="">Todas as prioridades</option>
@@ -325,7 +317,8 @@ export function mount(root, shell) {
 
   const onScroll = () => placeCursors();
   wrap.addEventListener('scroll', onScroll, true);
-  addEventListener('resize', onScroll);
+  const boardResize = new ResizeObserver(placeCursors);
+  boardResize.observe(wrap);
   const off = changes.on(() => load());
   const timer = setInterval(() => { if (!document.hidden && !stopped) load(); }, 4000);
   load();
@@ -337,6 +330,6 @@ export function mount(root, shell) {
     off();
     drag.destroy();
     wrap.removeEventListener('scroll', onScroll, true);
-    removeEventListener('resize', onScroll);
+    boardResize.disconnect();
   };
 }

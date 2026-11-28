@@ -40,9 +40,10 @@
   --space-lg: 24px;
   --space-xl: 32px;
 
-  --drawer-width: 232px;
+  --drawer-width: 216px;
+  --rail-width: 64px;
   --float-gap: 12px;
-  --topbar: 60px;
+  --topbar: 58px;
   --gutter: clamp(16px, 3vw, 40px);
   --ease: cubic-bezier(.22, 1, .36, 1);
 }

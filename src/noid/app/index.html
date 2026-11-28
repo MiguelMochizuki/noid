@@ -17,12 +17,19 @@
 <body>
   <a class="skip-link" href="#view">Pular para o conteúdo</a>
 
-  <aside class="drawer" aria-label="Navegação">
+  <header class="topbar">
+    <a class="app-brand" href="#home" aria-label="Noid — Home">
+      <img src="/app/assets/noid-ring.svg" width="24" height="24" alt="">
+    </a>
+    <button class="icon-button drawer-toggle" id="drawer-toggle" type="button" aria-controls="app-drawer" aria-expanded="false" aria-label="Expandir barra lateral" title="Expandir barra lateral"><span data-icon="sidebar"></span></button>
+  </header>
+
+  <aside class="drawer" id="app-drawer" aria-label="Navegação">
     <nav class="drawer-nav" aria-label="Abas principais">
-      <a class="nav-item" href="#home" data-nav="home"><span class="nav-icon" data-icon="home"></span><span class="nav-label">Home</span></a>
-      <a class="nav-item" href="#tasks" data-nav="tasks"><span class="nav-icon" data-icon="tasks"></span><span class="nav-label">Tarefas</span></a>
-      <a class="nav-item" href="#agents" data-nav="agents"><span class="nav-icon" data-icon="agents"></span><span class="nav-label">Agentes</span></a>
-      <a class="nav-item" href="#logs" data-nav="logs"><span class="nav-icon" data-icon="logs"></span><span class="nav-label">Logs</span></a>
+      <a class="nav-item" href="#home" data-nav="home" title="Home"><span class="nav-icon" data-icon="home"></span><span class="nav-label">Home</span></a>
+      <a class="nav-item" href="#tasks" data-nav="tasks" title="Tarefas"><span class="nav-icon" data-icon="tasks"></span><span class="nav-label">Tarefas</span></a>
+      <a class="nav-item" href="#agents" data-nav="agents" title="Agentes"><span class="nav-icon" data-icon="agents"></span><span class="nav-label">Agentes</span></a>
+      <a class="nav-item" href="#logs" data-nav="logs" title="Logs"><span class="nav-icon" data-icon="logs"></span><span class="nav-label">Logs</span></a>
     </nav>
     <div class="account">
       <span class="avatar" id="account-initials" aria-hidden="true">OP</span>
@@ -30,11 +37,9 @@
       <button class="icon-button settings-button" id="settings-open" type="button" aria-label="Configurações" title="Configurações"><span data-icon="settings"></span></button>
     </div>
   </aside>
+  <div class="drawer-scrim" id="drawer-scrim" aria-hidden="true"></div>
 
   <div class="workspace">
-    <header class="topbar">
-      <span class="wordmark" role="img" aria-label="Noid">n<span class="wordmark-o">o</span>id</span>
-    </header>
     <p class="sim-banner" id="sim-banner" role="note" hidden></p>
     <main id="view" class="view" tabindex="-1"></main>
   </div>
@@ -53,7 +58,6 @@
       <label class="field">
         <span>Nome do operador</span>
         <input id="settings-operator" name="operator" maxlength="80" autocomplete="off" required>
-        <small>Usado como autor de aprovações, reversões e encerramentos no modo laboratório.</small>
       </label>
       <div class="dialog-actions">
         <button class="button button-quiet" value="cancel" formnovalidate>Cancelar</button>

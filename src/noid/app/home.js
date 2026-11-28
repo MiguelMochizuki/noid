@@ -1,7 +1,7 @@
 // Home: chat with the Noid data. Composer and message structure adapted from daiku ui/v2/chat.js.
 // There is no chat endpoint: each reply is assembled in the browser from the Noid API.
 import {
-  getIncidents, getIncident, getInvestigation, getDevices, getActions, getAudit, getConnector,
+  getIncidents, getIncident, getInvestigation, getDevices, getActions, getAudit,
   PRIORITY, ACTION_STATUS, INCIDENT_STATUS, TRIAGE_STATUS, esc, formatDate, timeAgo, parseTriage, tag, operator,
 } from './api.js';
 import { icon } from './icons.js';
@@ -61,7 +61,7 @@ const isActive = (incident) => incident.status !== 'resolved';
 
 // Intent handlers. Each returns HTML for an assistant reply.
 async function overview() {
-  const [incidents, devices, actions, connector] = await Promise.all([getIncidents(), deviceMap(), getActions(), getConnector()]);
+  const [incidents, devices, actions] = await Promise.all([getIncidents(), deviceMap(), getActions()]);
   const active = incidents.filter(isActive);
   const openOnes = incidents.filter((i) => i.status === 'open');
   const high = openOnes.filter((i) => i.priority === 'high');
@@ -76,7 +76,6 @@ async function overview() {
     `${running.length} contenções ativas ou em andamento`,
   ]);
   if (urgent) html += p(`O mais urgente agora: ${incidentLine(urgent, devices)}`);
-  if (connector.simulated) html += `<p class="hm-note">Conector simulado: a contenção não reflete tráfego real.</p>`;
   return html;
 }
 
@@ -250,10 +249,7 @@ export function mount(root, shell) {
             <textarea rows="1" maxlength="1000" placeholder="Pergunte sobre incidentes, máquinas ou contenções" aria-label="Mensagem para o Noid"></textarea>
             <button class="hm-send" type="submit" aria-label="Enviar mensagem" title="Enviar mensagem">${icon('send')}</button>
           </form>
-          <div class="hm-foot">
-            <span class="mono">Respostas montadas a partir dos dados do Noid</span>
-            <button type="button" class="button button-quiet hm-reset" hidden>Nova conversa</button>
-          </div>
+          <button type="button" class="button button-quiet hm-reset" hidden>Nova conversa</button>
         </div>
       </div>
     </section>`;
