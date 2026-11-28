@@ -255,3 +255,14 @@ acessar o serviço por uma nova conexão. O cliente vizinho mantém seu
 socket original durante todo o teste.
 Um segundo socket do alvo fica ocioso durante a contenção e consegue
 voltar a trafegar no mesmo socket depois da reversão nesta topologia.
+
+Para verificar a recuperação da **reversão** com PostgreSQL e nftables:
+
+```sh
+NOID_TEST_POSTGRES_REVERSAL_RECOVERY=1 sh scripts/test-nft-lab.sh
+```
+
+O laboratório encerra o Noid após a remoção do elemento no kernel e antes
+da confirmação no PostgreSQL. Ao reiniciar, o worker confirma a ausência
+do elemento e conclui a mesma ação de reversão. O teste também sonda o
+alvo e o vizinho enquanto o processo está fora do ar.

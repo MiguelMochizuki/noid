@@ -3,11 +3,13 @@
 set -eu
 
 recovery="${NOID_TEST_POSTGRES_RECOVERY:-0}"
-case "$recovery" in 0|1) ;; *) exit 2 ;; esac
-if [ "$recovery" = 1 ] && [ "${NOID_TEST_TIMEOUT_FIRST_REMOVE:-0}" = 1 ]; then
-    echo 'Select only one fault injection scenario.' >&2
-    exit 2
-fi
+reversal_recovery="${NOID_TEST_POSTGRES_REVERSAL_RECOVERY:-0}"
+timeout_remove="${NOID_TEST_TIMEOUT_FIRST_REMOVE:-0}"
+case "$recovery$reversal_recovery$timeout_remove" in
+    000|100|010|001) ;;
+    *) echo 'Select only one fault injection scenario.' >&2; exit 2 ;;
+esac
+postgres_mode=$((recovery + reversal_recovery))
 
 repo=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 context=$(mktemp -d)
@@ -27,7 +29,7 @@ cleanup() {
         docker logs "$server" >&2 2>/dev/null || true
         docker exec "$target" cat /tmp/noid-tcp.log >&2 2>/dev/null || true
         docker exec "$neighbor" cat /tmp/noid-tcp.log >&2 2>/dev/null || true
-        if [ "$recovery" = 1 ]; then
+        if [ "$postgres_mode" = 1 ]; then
             docker exec "$server" cat /tmp/noid-worker.log >&2 || true
             docker logs "$postgres" >&2 2>/dev/null || true
         fi
@@ -56,7 +58,7 @@ cleanup() {
     else
         cleanup_failed=1
     fi
-    if [ "$recovery" = 1 ]; then
+    if [ "$postgres_mode" = 1 ]; then
         if volumes=$(docker volume ls --format '{{.Name}}'); then
             if printf '%s\n' "$volumes" | grep -Fxq "$pgdata"; then
                 docker volume rm "$pgdata" >/dev/null || cleanup_failed=1
@@ -85,12 +87,12 @@ COPY pyproject.toml /tmp/pyproject.toml
 ARG NOID_TEST_POSTGRES_RECOVERY=0
 RUN python -c 'import os, subprocess, sys, tomllib; project = tomllib.load(open("/tmp/pyproject.toml", "rb"))["project"]; deps = project["dependencies"]; deps += project["optional-dependencies"]["postgres"] if os.environ["NOID_TEST_POSTGRES_RECOVERY"] == "1" else []; subprocess.run([sys.executable, "-m", "pip", "install", "--no-cache-dir", *deps], check=True)'
 DOCKERFILE
-docker build --build-arg "NOID_TEST_POSTGRES_RECOVERY=$recovery" -t "$image" "$context"
+docker build --build-arg "NOID_TEST_POSTGRES_RECOVERY=$postgres_mode" -t "$image" "$context"
 
 access='{"site":"lab","suricata":{"sensor-01":"test-suricata-token-for-qa"},"dhcp":{"dhcp-01":"test-dhcp-token-for-qa-only"},"operator":{"operator-01":"test-operator-token-for-qa"}}'
 docker network create --internal "$network" >/dev/null
 database_url=sqlite:////tmp/noid-native.db
-if [ "$recovery" = 1 ]; then
+if [ "$postgres_mode" = 1 ]; then
     docker run -d --name "$postgres" --network "$network" \
       --mount "type=volume,src=$pgdata,dst=/var/lib/postgresql/data" \
       -e POSTGRES_USER=noid -e POSTGRES_PASSWORD=noid-lab-test -e POSTGRES_DB=noid \
@@ -108,7 +110,7 @@ fi
 docker run -d --name "$server" --network "$network" --cap-drop ALL --cap-add NET_ADMIN \
     --mount "type=bind,src=$repo/src,dst=/noid/src,readonly" \
     -e PYTHONPATH=/noid/src -e "NOID_DATABASE_URL=$database_url" -e "NOID_TEST_POSTGRES_RECOVERY=$recovery" \
-    -e "NOID_TEST_TIMEOUT_FIRST_REMOVE=${NOID_TEST_TIMEOUT_FIRST_REMOVE:-0}" \
+    -e "NOID_TEST_POSTGRES_REVERSAL_RECOVERY=$reversal_recovery" -e "NOID_TEST_TIMEOUT_FIRST_REMOVE=$timeout_remove" \
     -e NOID_CONNECTOR=nftables -e NOID_NFT_SEGMENT=iot-cam -e NOID_NFT_PORT=8080 \
     -e "NOID_ACCESS_JSON=$access" -e NOID_AUTO_REMEDIATE=1 \
     -e NOID_AUTO_REMEDIATE_DEVICE=cam-01 -e 'NOID_AUTO_REMEDIATE_SIGNATURE=Native Linux lab alert' \
@@ -136,23 +138,35 @@ NFT_WRAPPER
             chmod +x /tmp/noid-test-bin/nft
             export PATH="/tmp/noid-test-bin:$PATH"
         fi
-        if [ "$NOID_TEST_POSTGRES_RECOVERY" = 1 ]; then
+        if [ "$NOID_TEST_POSTGRES_RECOVERY" = 1 ] || [ "$NOID_TEST_POSTGRES_REVERSAL_RECOVERY" = 1 ]; then
             exec sleep 300
         fi
         exec python -c "from noid.cli import main; raise SystemExit(main())" serve --port 8081
     ' >/dev/null
-if [ "$recovery" = 1 ]; then
+if [ "$postgres_mode" = 1 ]; then
 docker exec -i "$server" sh -s <<'SETUP'
 set -eu
 mkdir -p /tmp/noid-crash-bin
 cat > /tmp/noid-crash-bin/nft <<'WRAPPER'
 #!/bin/sh
-if [ "$1" = create ] && [ "$2" = element ] && [ "$3" = inet ] &&
+if [ "$NOID_TEST_POSTGRES_RECOVERY" = 1 ] &&
+   [ "$1" = create ] && [ "$2" = element ] && [ "$3" = inet ] &&
    [ "$4" = noid_lab ] && [ "$5" = blocked_v4 ]; then
     printf '%s\n' create >> /tmp/noid-kernel-create-attempts
     if [ ! -e /tmp/noid-kernel-write ]; then
         /usr/sbin/nft "$@" || exit "$?"
         touch /tmp/noid-kernel-write
+        kill -KILL "$(cat /tmp/noid-worker.pid)"
+        exit 0
+    fi
+fi
+if [ "$NOID_TEST_POSTGRES_REVERSAL_RECOVERY" = 1 ] &&
+   [ "$1" = delete ] && [ "$2" = element ] && [ "$3" = inet ] &&
+   [ "$4" = noid_lab ] && [ "$5" = blocked_v4 ]; then
+    printf '%s\n' delete >> /tmp/noid-kernel-delete-attempts
+    if [ ! -e /tmp/noid-kernel-delete ]; then
+        /usr/sbin/nft "$@" || exit "$?"
+        touch /tmp/noid-kernel-delete
         kill -KILL "$(cat /tmp/noid-worker.pid)"
         exit 0
     fi
@@ -447,8 +461,9 @@ wait_tcp_client "$target" during-done
 wait_tcp_client "$neighbor" during-done
 printf '%s\n' 'Established TCP: target socket reset during containment; neighbor used its original socket.'
 
-if [ "${NOID_TEST_TIMEOUT_FIRST_REMOVE:-0}" = 1 ]; then
-    docker exec -i "$server" python - "$incident" <<'PY'
+first_reversal_id=
+if [ "$timeout_remove" = 1 ]; then
+    first_reversal_id=$(docker exec -i "$server" python - "$incident" <<'PY'
 import json
 import sys
 from urllib.request import Request, urlopen
@@ -461,8 +476,13 @@ assert first["status"] == "indeterminate" and not first["ok"], first
 with urlopen(Request(incident, headers=headers), timeout=5) as response:
     detail = json.load(response)
 assert detail["incident"]["status"] == "contained", detail
-assert [action["status"] for action in detail["actions"]] == ["verified", "indeterminate"], detail
+contain, reversal = detail["actions"]
+assert contain["status"] == "reverting", detail
+assert reversal["status"] == "pending" and reversal["id"] == first["action_id"], detail
+assert reversal["reverts_action_id"] == contain["id"], detail
+print(reversal["id"])
 PY
+    )
     docker exec "$server" test -f /tmp/noid-first-delete
     docker exec "$server" nft "get element inet noid_lab blocked_v4 { $target_ip }" >/dev/null
     expect_target_blocked
@@ -470,7 +490,85 @@ PY
     printf '%s\n' 'First reversal timed out: kernel rule preserved, target still blocked, neighbor still reachable.'
 fi
 
+if [ "$reversal_recovery" = 1 ]; then
 docker exec -i "$server" python - "$incident" <<'PY'
+import http.client
+import sys
+from urllib.error import URLError
+from urllib.request import Request, urlopen
+
+headers = {"Authorization": "Bearer test-operator-token-for-qa"}
+url = f"http://127.0.0.1:8081/api/incidents/{int(sys.argv[1])}/revert"
+try:
+    with urlopen(Request(url, headers=headers, method="POST"), timeout=5) as response:
+        raise AssertionError(f"Noid returned HTTP {response.status} before the crash")
+except (http.client.RemoteDisconnected, ConnectionResetError):
+    pass
+except URLError as exc:
+    if not isinstance(exc.reason, (http.client.RemoteDisconnected, ConnectionResetError)):
+        raise
+PY
+tries=0
+until docker exec "$server" sh -c 'test -f /tmp/noid-kernel-delete && ! kill -0 "$(cat /tmp/noid-worker.pid)" 2>/dev/null'; do
+    tries=$((tries + 1))
+    [ "$tries" -lt 40 ] || exit 1
+    sleep 0.25
+done
+if docker exec "$server" nft "get element inet noid_lab blocked_v4 { $target_ip }" >/dev/null 2>&1; then
+    echo 'FAIL: kernel rule still present after crash during reversal' >&2
+    exit 1
+fi
+probe "$target"
+probe "$neighbor"
+pending=$(docker exec "$postgres" psql -U noid -d noid -Atc \
+  "select id || ':' || status from actions where kind = 'revert'")
+case "$pending" in
+    *:pending) ;;
+    *) echo "Expected one durable pending reversal, got $pending" >&2; exit 1;;
+esac
+reversal_id=${pending%%:*}
+case "$reversal_id" in *[!0-9]*|'') exit 1;; esac
+printf '%s\n' "Crash observed: kernel rule absent, both clients reachable, PostgreSQL reversal was $pending."
+docker exec -d "$server" /tmp/noid-launch
+docker exec -i "$server" python - "$incident" "$reversal_id" <<'PY'
+import json
+import sys
+from time import monotonic, sleep
+from urllib.error import URLError
+from urllib.request import Request, urlopen
+
+headers = {"Authorization": "Bearer test-operator-token-for-qa"}
+base = "http://127.0.0.1:8081"
+
+def get(path):
+    with urlopen(Request(base + path, headers=headers), timeout=3) as response:
+        return json.load(response)
+
+deadline = monotonic() + 20
+while monotonic() < deadline:
+    try:
+        detail = get(f"/api/incidents/{int(sys.argv[1])}")
+    except URLError:
+        sleep(0.1)
+        continue
+    reversal, = [action for action in detail["actions"] if action["kind"] == "revert"]
+    assert reversal["id"] == int(sys.argv[2]), detail
+    if reversal["status"] == "reverted":
+        assert detail["incident"]["status"] == "open", detail
+        assert len(detail["actions"]) == 2, detail
+        assert all(action["status"] == "reverted" for action in detail["actions"]), detail
+        state = get("/api/connector/state")
+        assert not state["simulated"] and state["state"] == [], state
+        break
+    sleep(0.1)
+else:
+    raise AssertionError("Worker did not finish the same durable reversal")
+PY
+deletes=$(docker exec "$server" sh -c 'wc -l < /tmp/noid-kernel-delete-attempts')
+test "$deletes" -eq 1
+printf '%s\n' 'Recovery: the same PostgreSQL reversal completed with one native delete.'
+else
+docker exec -i "$server" python - "$incident" "$first_reversal_id" <<'PY'
 import json
 import sys
 from urllib.request import Request, urlopen
@@ -481,10 +579,13 @@ with urlopen(Request(base + f"/api/incidents/{sys.argv[1]}/revert", headers=head
                      method="POST"), timeout=5) as response:
     result = json.load(response)
 assert result["status"] == "reverted", result
+if sys.argv[2]:
+    assert result["action_id"] == int(sys.argv[2]), result
 with urlopen(Request(base + "/api/connector/state", headers=headers), timeout=5) as response:
     state = json.load(response)
 assert state["simulated"] is False and state["state"] == [], state
 PY
+fi
 
 if docker exec "$server" nft "get element inet noid_lab blocked_v4 { $target_ip }" >/dev/null 2>&1; then
     echo 'FAIL: Noid left the target in the nftables set after reversal' >&2

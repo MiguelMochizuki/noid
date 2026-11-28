@@ -283,29 +283,37 @@ def create_app(engine: Engine) -> FastAPI:
                       "incident", incident_id, str(exc))
         return RedirectResponse("/", status_code=303)
 
+    def request_reversal(incident_id: int, actor: str, *, check_exists=True):
+        # Keep the same lock across the commit and subsequent firewall operation.
+        with ingress_lock:
+            with session(engine) as conn:
+                if check_exists and conn.scalar(select(incidents.c.id).where(
+                    incidents.c.id == incident_id,
+                )) is None:
+                    raise HTTPException(status_code=404, detail="incidente inexistente")
+                current = connector(conn)
+                if simulated:
+                    return act.revert(conn, incident_id, actor, current)
+                rid, _ = act.register_revert(conn, incident_id, actor, current)
+            return act.resume_native_revert(engine, rid, current)
+
     @app.post("/api/incidents/{incident_id}/revert")
     def revert_incident(incident_id: int, request: Request, payload: RevertRequest | None = None):
         actor = getattr(request.state, "actor", payload.operator if payload else None)
         if actor is None:
             raise HTTPException(422, "Operator required")
-        with ingress_lock, session(engine) as conn:
-            if conn.execute(select(incidents.c.id).where(
-                incidents.c.id == incident_id,
-            )).scalar_one_or_none() is None:
-                raise HTTPException(status_code=404, detail="incidente inexistente")
-            try:
-                outcome = act.revert(conn, incident_id, actor, connector(conn))
-            except act.PolicyError as exc:
-                raise HTTPException(status_code=409, detail=str(exc)) from exc
-            return asdict(outcome)
+        try:
+            return asdict(request_reversal(incident_id, actor))
+        except act.PolicyError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
 
     @app.post("/incidents/{incident_id}/revert")
     def revert_form(incident_id: int, request: Request, operator: str = Form(...)):
-        with ingress_lock, session(engine) as conn:
-            try:
-                act.revert(conn, incident_id, getattr(request.state, "actor", operator), connector(conn))
-            except act.PolicyError:
-                pass
+        try:
+            request_reversal(incident_id, getattr(request.state, "actor", operator),
+                             check_exists=False)
+        except act.PolicyError:
+            pass
         return RedirectResponse("/", status_code=303)
 
     @app.post("/incidents/{incident_id}/triage")
@@ -319,8 +327,8 @@ def create_app(engine: Engine) -> FastAPI:
 
     @app.post("/api/reconcile")
     def reconcile_endpoint():
-        with ingress_lock, session(engine) as conn:
-            return act.reconcile(conn, connector(conn))
+        with ingress_lock:
+            return act.reconcile_engine(engine, connector)
 
     @app.get("/api/connector/state")
     def connector_state_endpoint():

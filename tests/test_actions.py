@@ -291,7 +291,7 @@ def test_native_rule_survives_verify_rollback_and_can_be_removed(replayed, monke
         stored = _action_for_approval(conn, approval_id)
         assert stored.status == "pending" and stored.connector_rule_id is None
         if recovery == "operator":
-            assert act.revert(conn, incident_id, "ana", native).status == "reverted"
+            rid, _ = act.register_revert(conn, incident_id, "ana", native)
         else:
             if recovery == "identity_changed":
                 conn.execute(update(bindings).where(bindings.c.ip == ip)
@@ -301,5 +301,99 @@ def test_native_rule_survives_verify_rollback_and_can_be_removed(replayed, monke
                                     lambda: action.expires_at + timedelta(seconds=1))
             act.reconcile(conn, native)
             assert _action_for_approval(conn, approval_id).status == "blocked"
-        assert elements == []
-        assert commands == ["create", "delete"]
+    if recovery == "operator":
+        assert act.resume_native_revert(replayed, rid, native).status == "reverted"
+    assert elements == []
+    assert commands == ["create", "delete"]
+
+
+@pytest.mark.parametrize("trigger", ["operator", "expiry"])
+def test_native_reversal_recovers_same_intent_after_delete(replayed, monkeypatch, trigger):
+    class ProcessInterrupted(BaseException):
+        pass
+
+    ip, segment = "10.20.30.41", "iot-cam"
+    native = NftConnector(segment, 8080)
+    with session(replayed) as conn:
+        incident_id = _incident_id(conn, ip)
+        approval_id = act.approve(conn, incident_id, "ana", 1800, "delete-crash")
+        contain = _action_for_approval(conn, approval_id)
+        rule_id = f"nft-v4-{ip}-{contain.id}"
+        act._set(conn, contain.id, status="verified", connector_rule_id=rule_id)
+        conn.execute(update(incidents).where(incidents.c.id == incident_id)
+                     .values(status="contained"))
+
+    elements = [{"ip": ip, "rule_id": rule_id}]
+    monkeypatch.setattr(native, "all_state", lambda: elements.copy())
+
+    def delete(*command):
+        assert command[0] == "delete"
+        with session(replayed) as conn:
+            reversal = conn.execute(act.open_native_reversals()).one()
+            assert (reversal.status, reversal.attempts) == ("pending", 1)
+            assert _action_for_approval(conn, approval_id).status == "reverting"
+        elements[:] = [{"ip": ip, "rule_id": f"nft-v4-{ip}-999"}]
+        raise ProcessInterrupted()
+
+    monkeypatch.setattr(native, "_run", delete)
+    with pytest.raises(ProcessInterrupted):
+        if trigger == "expiry":
+            monkeypatch.setattr(act, "utcnow", lambda: contain.expires_at + timedelta(seconds=1))
+            act.reconcile_engine(replayed, lambda _: native)
+        else:
+            with session(replayed) as conn:
+                rid, _ = act.register_revert(conn, incident_id, "ana", native)
+            act.resume_native_revert(replayed, rid, native)
+
+    with session(replayed) as conn:
+        original = conn.execute(act.open_native_reversals()).one()
+        assert conn.scalar(select(incidents.c.status).where(
+            incidents.c.id == incident_id)) == "contained"
+        duplicate, _ = act.register_revert(conn, incident_id, "ana", native)
+        assert duplicate == original.id
+
+    report = act.reconcile_engine(replayed, lambda _: native)
+    assert original.id not in report["still_pending"]
+    assert elements == [{"ip": ip, "rule_id": f"nft-v4-{ip}-999"}]
+    with session(replayed) as conn:
+        reversal = conn.execute(select(actions).where(actions.c.kind == "revert")).one()
+        assert (reversal.id, reversal.status, reversal.attempts) == (original.id, "reverted", 1)
+        assert _action_for_approval(conn, approval_id).status == "reverted"
+        assert conn.scalar(select(incidents.c.status).where(incidents.c.id == incident_id)) == "open"
+
+
+def test_native_reversal_at_attempt_limit_only_observes(replayed, monkeypatch):
+    ip, segment = "10.20.30.41", "iot-cam"
+    native = NftConnector(segment, 8080)
+    with session(replayed) as conn:
+        incident_id = _incident_id(conn, ip)
+        approval_id = act.approve(conn, incident_id, "ana", 1800, "reversal-limit")
+        contain = _action_for_approval(conn, approval_id)
+        rule_id = f"nft-v4-{ip}-{contain.id}"
+        act._set(conn, contain.id, status="verified", connector_rule_id=rule_id)
+        rid, _ = act.register_revert(conn, incident_id, "ana", native)
+    elements = [{"ip": ip, "rule_id": rule_id}]
+    monkeypatch.setattr(native, "all_state", lambda: elements.copy())
+    removes = []
+
+    def fail_remove(rule):
+        removes.append(rule)
+        raise ConnectorError("firewall unavailable for removal")
+
+    monkeypatch.setattr(native, "remove", fail_remove)
+    for _ in range(act.MAX_ATTEMPTS + 1):
+        outcome = act.resume_native_revert(replayed, rid, native)
+        assert (outcome.action_id, outcome.status) == (rid, "indeterminate")
+    assert removes == [rule_id] * act.MAX_ATTEMPTS
+    with session(replayed) as conn:
+        reversal = conn.execute(act.open_native_reversals()).one()
+        assert (reversal.status, reversal.attempts) == ("indeterminate", act.MAX_ATTEMPTS)
+        duplicate, _ = act.register_revert(conn, incident_id, "ana", native)
+        assert duplicate == rid
+        competing_approval = act.approve(conn, incident_id, "ana", 1800, "competing")
+        competing = _action_for_approval(conn, competing_approval)
+        assert act.execute_contain(conn, competing.id, native).status == "blocked"
+
+    elements.clear()
+    assert act.reconcile_engine(replayed, lambda _: native)["still_pending"] == []
+    assert removes == [rule_id] * act.MAX_ATTEMPTS

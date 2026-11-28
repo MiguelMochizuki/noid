@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 
 from sqlalchemy import select
-from sqlalchemy.engine import Connection
+from sqlalchemy.engine import Connection, Engine
 
 from .connector import ConnectorError, ConnectorTimeout, SimConnector
 from .correlate import resolve_asset
@@ -24,12 +24,14 @@ from .db import (
     assets,
     audit,
     incidents,
+    session,
     utcnow,
 )
 from .nft_connector import NftConnector
 
 MAX_ATTEMPTS = 3
-ACTIVE_CONTAIN = ("pending", "applied", "verified")
+ACTIVE_CONTAIN = ("pending", "applied", "verified", "reverting")
+REVERT_RETRY_DELAY = timedelta(seconds=5)
 
 
 class PolicyError(Exception):
@@ -118,7 +120,7 @@ def _check_single_active(conn: Connection, action, ip: str,
         if not (ap and ap.target_ip == ip and ap.scope_segment == segment):
             continue
         # A mais antiga prossegue; qualquer aplicada/verificada vence.
-        if other.id < action.id or other.status in ("applied", "verified"):
+        if other.id < action.id or other.status in ("applied", "verified", "reverting"):
             return f"outra acao ativa ({other.id}) para {ip}/{segment}"
     return None
 
@@ -277,14 +279,35 @@ def verify(conn: Connection, action_id: int,
     return False
 
 
-def revert(conn: Connection, incident_id: int, operator: str,
-           connector: SimConnector) -> Outcome:
-    """Registra e executa a reversao do contenha mais recente do incidente."""
+def open_native_reversals():
+    contain = actions.alias("reverting_containment")
+    return select(actions).where(
+        actions.c.kind == "revert",
+        actions.c.status.in_(("pending", "indeterminate")),
+        select(contain.c.id).where(
+            contain.c.id == actions.c.reverts_action_id,
+            contain.c.status == "reverting",
+        ).exists(),
+    )
+
+
+def register_revert(conn: Connection, incident_id: int, operator: str,
+                    connector: SimConnector | NftConnector,
+                    *, contain_id: int | None = None):
+    if isinstance(connector, NftConnector):
+        existing = conn.execute(open_native_reversals().where(
+            actions.c.incident_id == incident_id,
+            actions.c.reverts_action_id == contain_id if contain_id is not None else True,
+        ).order_by(actions.c.id.desc()).limit(1)).first()
+        if existing is not None:
+            return existing.id, None
+
     contain = conn.execute(
         select(actions).where(
             actions.c.incident_id == incident_id,
             actions.c.kind == "contain",
-            actions.c.status.in_(["applied", "verified"]))
+            actions.c.status.in_(["applied", "verified"]),
+            actions.c.id == contain_id if contain_id is not None else True)
         .order_by(actions.c.id.desc())
     ).first()
     if contain is None and isinstance(connector, NftConnector):
@@ -293,7 +316,8 @@ def revert(conn: Connection, incident_id: int, operator: str,
             select(actions, approvals.c.target_ip, approvals.c.scope_segment)
             .join(approvals, actions.c.approval_id == approvals.c.id)
             .where(actions.c.incident_id == incident_id, actions.c.kind == "contain",
-                   actions.c.status.in_(("pending", "indeterminate")))
+                   actions.c.status.in_(("pending", "indeterminate")),
+                   actions.c.id == contain_id if contain_id is not None else True)
             .order_by(actions.c.id.desc())
         ).all()
         for candidate in pending:
@@ -320,6 +344,15 @@ def revert(conn: Connection, incident_id: int, operator: str,
     audit(conn, operator, "revert_requested", "incident", incident_id,
           f"acao {contain.id}")
 
+    return rid, contain
+
+
+def revert(conn: Connection, incident_id: int, operator: str,
+           connector: SimConnector) -> Outcome:
+    """Execute a simulated reversal in the same transaction as its intent."""
+    if isinstance(connector, NftConnector):
+        raise TypeError("Native reversal requires a committed intent")
+    rid, contain = register_revert(conn, incident_id, operator, connector)
     approval = conn.execute(
         select(approvals).where(approvals.c.id == contain.approval_id)
     ).first()
@@ -372,7 +405,98 @@ def revert(conn: Connection, incident_id: int, operator: str,
                        detail=str(exc))
 
 
-def reconcile(conn: Connection, connector: SimConnector) -> dict:
+def _native_revert_state(conn, reversal, contain, approval, connector):
+    rules = connector.query(approval.target_ip, approval.scope_segment)
+    _set(conn, reversal.id, observed_state=json.dumps(rules, default=str))
+    if any(rule["rule_id"] == contain.connector_rule_id for rule in rules):
+        return False
+
+    _set(conn, reversal.id, status="reverted", last_error=None)
+    _set(conn, contain.id, status="reverted")
+    action_event(conn, reversal.id, "reverted", "estado consultado sem a regra")
+    action_event(conn, contain.id, "reverted", f"via acao {reversal.id}")
+    conn.execute(incidents.update().where(incidents.c.id == reversal.incident_id)
+                 .values(status="open"))
+    audit(conn, "noid", "incident_reopened", "incident", reversal.incident_id,
+          "contencao revertida")
+    return True
+
+
+def resume_native_revert(engine: Engine, rid: int, connector: NftConnector) -> Outcome:
+    with session(engine) as conn:
+        reversal = conn.execute(select(actions).where(actions.c.id == rid)).one()
+        if reversal.status == "reverted":
+            return Outcome(ok=True, action_id=rid, status="reverted")
+        contain = conn.execute(select(actions).where(
+            actions.c.id == reversal.reverts_action_id)).one()
+        approval = conn.execute(select(approvals).where(
+            approvals.c.id == contain.approval_id)).one()
+        try:
+            if _native_revert_state(conn, reversal, contain, approval, connector):
+                return Outcome(ok=True, action_id=rid, status="reverted")
+        except ConnectorError as exc:
+            status = "indeterminate" if reversal.attempts >= MAX_ATTEMPTS else "pending"
+            _set(conn, rid, status=status, last_error=str(exc))
+            return Outcome(ok=False, action_id=rid, status="indeterminate", detail=str(exc))
+
+        if reversal.attempts >= MAX_ATTEMPTS:
+            detail = "limite de tentativas de remocao atingido"
+            if reversal.status != "indeterminate":
+                _set(conn, rid, status="indeterminate", last_error=detail)
+                action_event(conn, rid, "indeterminate", detail)
+            return Outcome(ok=False, action_id=rid, status="indeterminate", detail=detail)
+        attempt = reversal.attempts + 1
+        _set(conn, rid, attempts=attempt)
+        action_event(conn, rid, "remove_attempt", f"tentativa {attempt}/{MAX_ATTEMPTS}")
+
+    # Both the intent and this attempt survive interruption during the delete.
+    error = None
+    try:
+        connector.remove(contain.connector_rule_id)
+    except ConnectorError as exc:
+        error = str(exc)
+
+    with session(engine) as conn:
+        try:
+            if _native_revert_state(conn, reversal, contain, approval, connector):
+                return Outcome(ok=True, action_id=rid, status="reverted")
+        except ConnectorError as exc:
+            error = str(exc)
+        detail = error or "regra ainda consta apos remocao"
+        _set(conn, rid, status="indeterminate" if attempt >= MAX_ATTEMPTS else "pending",
+             last_error=detail)
+        action_event(conn, rid, "indeterminate", detail)
+    return Outcome(ok=False, action_id=rid, status="indeterminate", detail=detail)
+
+
+def reconcile_engine(engine: Engine, connector_factory, *, automatic=False) -> dict:
+    expired_reversals = set()
+    with session(engine) as conn:
+        connector = connector_factory(conn)
+        report = reconcile(conn, connector, expired_reversals=expired_reversals)
+        if not isinstance(connector, NftConnector):
+            return report
+        pending = conn.execute(open_native_reversals().order_by(actions.c.id)).all()
+        for reversal in pending:
+            if reversal.id not in report["still_pending"]:
+                report["still_pending"].append(reversal.id)
+
+    for reversal in pending:
+        if (automatic and reversal.attempts
+                and reversal.updated_at + REVERT_RETRY_DELAY > utcnow()):
+            continue
+        outcome = resume_native_revert(engine, reversal.id, connector)
+        if outcome.ok:
+            report["still_pending"].remove(reversal.id)
+            if reversal.id in expired_reversals:
+                report["expired_reverted"] += 1
+    with session(engine) as conn:
+        audit(conn, "noid", "reconcile", "system", "-", json.dumps(report))
+    return report
+
+
+def reconcile(conn: Connection, connector: SimConnector | NftConnector, *,
+              expired_reversals: set[int] | None = None) -> dict:
     """Retoma pendencias apos reinicio e vence contencoes expiradas.
 
     Uma expiracao so aparece como concluida apos a reversao confirmada.
@@ -405,10 +529,19 @@ def reconcile(conn: Connection, connector: SimConnector) -> dict:
             actions.c.status.in_(["applied", "verified"]),
             actions.c.expires_at < now)).all()
     for act in expired:
+        if isinstance(connector, NftConnector):
+            rid, _ = register_revert(conn, act.incident_id, "noid:expiry", connector,
+                                     contain_id=act.id)
+            if expired_reversals is not None:
+                expired_reversals.add(rid)
+            if rid not in report["still_pending"]:
+                report["still_pending"].append(rid)
+            continue
         out = revert(conn, act.incident_id, "noid:expiry", connector)
         if out.ok:
             report["expired_reverted"] += 1
         else:
             report["still_pending"].append(act.id)
-    audit(conn, "noid", "reconcile", "system", "-", json.dumps(report))
+    if not isinstance(connector, NftConnector):
+        audit(conn, "noid", "reconcile", "system", "-", json.dumps(report))
     return report
