@@ -33,7 +33,7 @@ A API **não habilita CORS**. Um front em outra porta (Vite em `:5173`, por exem
 
 ### Autenticação
 
-Sem `NOID_ACCESS_JSON`, a API é aberta (modo laboratório) e o operador é só um nome. Com `NOID_ACCESS_JSON`, abra `/app` e informe o token de operador quando solicitado. O front guarda o token em `sessionStorage`, só na aba atual, e envia `Authorization: Bearer <token>` nas chamadas protegidas. O autor das ações vem do token, não do nome enviado no corpo. Nunca coloque tokens no código do front.
+Sem `NOID_ACCESS_JSON`, a API é aberta (modo laboratório) e o operador é só um nome. Com `NOID_ACCESS_JSON`, abra `/app` e informe o token de operador quando solicitado. O front mantém o token em memória até recarregar a página e envia `Authorization: Bearer <token>` nas chamadas protegidas. O autor das ações vem do token, não do nome enviado no corpo. Nunca coloque tokens no código do front.
 
 ## 2. Endpoints que o front usa
 
