@@ -419,3 +419,60 @@ def test_unconfirmed_slack_responses_are_indeterminate(response):
 
     with mock_client(lambda req: response, []) as client:
         assert send_card(NOTIFIER, client, {}).kind == "indeterminate"
+
+
+def test_channel_waits_when_last_429_exhausts_retries(engine):
+    from noid.slack import MAX_ATTEMPTS, claim_next
+
+    with session(engine) as conn:
+        for incident_id in (1, 2):
+            conn.execute(incidents.insert().values(
+                id=incident_id, subject_key=f"asset:{incident_id}", segment="lab",
+                src_ip=f"10.0.0.{incident_id}", signature="synthetic",
+                signature_id="1", status="open", priority="low",
+                window_start=utcnow(), window_end=utcnow(), opened_at=utcnow()))
+            conn.execute(notification_deliveries.insert().values(
+                incident_id=incident_id, channel=NOTIFIER.channel, status="pending",
+                attempts=MAX_ATTEMPTS - 1 if incident_id == 1 else 0,
+                created_at=utcnow()))
+
+    requests = []
+
+    def rate_limited(_request):
+        with session(engine) as conn:
+            assert claim_next(conn, NOTIFIER.channel) is None
+        return httpx.Response(429, headers={"Retry-After": "30"})
+
+    with mock_client(rate_limited, requests) as client:
+        assert drain_once(engine, NOTIFIER, client) == 1
+        exhausted, pending = deliveries(engine)
+        assert exhausted.status == "failed"
+        assert exhausted.next_attempt_at > utcnow()
+        assert pending.status == "pending"
+        assert drain_once(engine, NOTIFIER, client) == 0
+    assert len(requests) == 1
+
+
+@pytest.mark.parametrize("exception", [
+    httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout,
+])
+def test_pre_send_errors_can_be_retried(exception):
+    from noid.slack import send_card
+
+    def fail_before_send(_request):
+        raise exception("test")
+
+    with mock_client(fail_before_send, []) as client:
+        outcome = send_card(NOTIFIER, client, {})
+    assert outcome.kind == "retry"
+    assert outcome.detail == "connection_unavailable"
+
+
+@pytest.mark.parametrize("token", ["xoxp-user-token-for-qa", "xoxb-test\x1bTOKEN"])
+def test_slack_requires_bot_token_without_echoing_invalid_value(monkeypatch, token):
+    enable_slack(monkeypatch)
+    monkeypatch.setenv("NOID_SLACK_BOT_TOKEN", token)
+    with pytest.raises(ValueError) as exc:
+        SlackNotifier.from_env()
+    assert str(exc.value) == "Invalid NOID_SLACK_BOT_TOKEN"
+    assert TOKEN not in repr(NOTIFIER)

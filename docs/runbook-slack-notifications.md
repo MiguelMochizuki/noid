@@ -1,7 +1,8 @@
 # Validar notificações do Noid no Slack
 
 Use um workspace de teste autorizado, um canal privado e o alerta sintético
-deste repositório. O aceite é um cartão no canal, com o mesmo ID de incidente
+deste repositório. Rode um processo Noid por site, como na configuração
+suportada. O aceite é um cartão no canal, com o mesmo ID de incidente
 na API e na auditoria, inclusive após repetir o alerta.
 
 ## Preparar o ambiente
@@ -94,7 +95,9 @@ post_alert
    `channel` e `ts` da auditoria e o intervalo de `started_at` até
    `slack_notification_sent.at` (UTC).
 
-Um `429` gera `slack_notification_retry` e segue o `Retry-After`. Para
+Um `429` respeita o `Retry-After` antes do próximo envio ao canal, mesmo se
+a entrega atual esgotar as tentativas. Falhas antes do envio também podem
+ser tentadas novamente. Para
 `slack_notification_indeterminate`, confira o canal pelo ID do incidente.
 Timeout, resposta ambígua e envio interrompido podem ter produzido um cartão.
 O Noid não reenvia automaticamente esses casos. Se houver

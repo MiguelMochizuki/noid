@@ -23,7 +23,7 @@ from threading import Event
 from urllib.parse import urlparse
 
 import httpx
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.engine import Connection, Engine
 
 from .db import (
@@ -68,8 +68,7 @@ class SlackNotifier:
         detail = environ.get("NOID_SLACK_DETAIL_URL", "").strip() or None
         if re.fullmatch(r"[CG][A-Z0-9]{1,79}", channel) is None:
             raise ValueError("Invalid NOID_SLACK_CHANNEL")
-        if len(token) < 10 or not token.isascii() or any(
-                c.isspace() for c in token):
+        if re.fullmatch(r"xoxb-[A-Za-z0-9-]{5,}", token) is None:
             raise ValueError("Invalid NOID_SLACK_BOT_TOKEN")
         if detail is not None:
             _validate_detail_base(detail)
@@ -165,16 +164,17 @@ def recover_abandoned(conn: Connection) -> int:
 
 def claim_next(conn: Connection, channel: str):
     """Reserva atomica: so um remetente ganha o UPDATE status->claimed."""
+    now = utcnow()
     job = conn.execute(
         select(notification_deliveries).where(
-            notification_deliveries.c.status == "pending",
             notification_deliveries.c.channel == channel,
+            or_(notification_deliveries.c.status.in_(("pending", "claimed")),
+                notification_deliveries.c.next_attempt_at > now),
         ).order_by(notification_deliveries.c.id).limit(1)
     ).first()
-    if job is None:
+    if job is None or job.status != "pending":
         return None
-    # Respect the channel's Retry-After before sending any newer delivery.
-    if job.next_attempt_at is not None and job.next_attempt_at > utcnow():
+    if job.next_attempt_at is not None and job.next_attempt_at > now:
         return None
     claimed = conn.execute(notification_deliveries.update().where(
         notification_deliveries.c.id == job.id,
@@ -208,6 +208,8 @@ def send_card(notifier: SlackNotifier, client: httpx.Client,
         resp = client.post(
             SLACK_API, json=card,
             headers={"Authorization": f"Bearer {notifier.token}"})
+    except (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout):
+        return Outcome("retry", "connection_unavailable", retry_after=30)
     except httpx.TimeoutException:
         # Timeout apos write e ambiguo: o Slack pode ter recebido.
         return Outcome("indeterminate", "request_timeout")
@@ -247,9 +249,9 @@ def _settle(conn: Connection, job, outcome: Outcome) -> None:
     if outcome.kind == "sent":
         detail = f"channel={job.channel} ts={outcome.ts}"
     elif outcome.kind == "retry":
+        next_attempt = utcnow() + timedelta(seconds=outcome.retry_after)
         if job.attempts + 1 < MAX_ATTEMPTS:
             status = "pending"
-            next_attempt = utcnow() + timedelta(seconds=outcome.retry_after)
         else:
             status = "failed"
             detail = "attempts_exhausted"
@@ -286,12 +288,12 @@ def drain_once(engine: Engine, notifier: SlackNotifier,
 def run_slack_sender(engine: Engine, notifier: SlackNotifier, stop: Event,
                      client_factory=None) -> None:
     """Laco independente do worker: so toca HTTP depois do commit do claim."""
-    factory = client_factory or (lambda: httpx.Client(timeout=10.0))
+    factory = client_factory or (lambda: httpx.Client(timeout=10.0, trust_env=False))
     with factory() as client:
         while not stop.is_set():
             try:
                 while not stop.is_set() and drain_once(engine, notifier, client):
                     pass
             except Exception:
-                logger.exception("Slack sender pass failed")
+                logger.error("Slack sender pass failed")
             stop.wait(0.5)
