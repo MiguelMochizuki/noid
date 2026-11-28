@@ -10,7 +10,7 @@ Uma rede hospitalar pode perder dados ou ter serviços interrompidos enquanto um
 
 ## 2. Quem sente esse problema?
 
-O analista de segurança de plantão de uma rede hospitalar privada com várias unidades. Quando recebe um alerta sobre uma câmera ou outro dispositivo sem software de proteção, ele precisa agir rápido e evitar a interrupção de um equipamento legítimo. Essa persona ainda precisa de entrevista. O comprador provável é o gestor de Segurança ou Infraestrutura da rede.
+O analista de segurança de plantão de uma rede com várias unidades e muitos dispositivos sem agente, como câmeras e impressoras — hospital privado é um exemplo. Quando recebe um alerta sobre um desses dispositivos, ele precisa agir rápido e evitar a interrupção de um equipamento legítimo. Essa persona ainda precisa de entrevista. O comprador provável é o gestor de Segurança ou Infraestrutura da rede.
 
 ## 3. Como essa pessoa resolve isso hoje?
 
@@ -22,14 +22,14 @@ O analista consulta o alerta, procura o equipamento em registros como DHCP e inv
 |---|---|
 | 0–15 s | Um alerta sintético chega com um IP e dispara a investigação automaticamente. O Noid cruza horário, segmento e DHCP para identificar a câmera. |
 | 15–30 s | A IA relaciona o alerta ao histórico recente, explica por que o comportamento chama atenção, aponta as evidências e sugere uma ação. |
-| 30–45 s | O operador aprova a restrição. Um conector de laboratório mostra o novo estado da câmera. A segunda câmera mantém o estado normal no cenário simulado. |
+| 30–45 s | O operador aprova a restrição. O Noid aplica a regra no OPNsense real da rede isolada e confirma o novo estado da câmera. A segunda câmera mantém o estado normal. |
 | 45–60 s | O operador reverte a restrição e vê a linha do tempo com evidência, aprovação, resultado e reversão. |
 
-O fluxo roda ao vivo com eventos sintéticos. Se usarmos o conector simulado, a interface identifica a simulação e o resultado demonstra o estado do conector. Uma demo com firewall real exige medir o efeito em tráfego de uma rede isolada. O cenário de reserva mostra que um IP reutilizado ou ambíguo fica pendente de revisão.
+O fluxo roda ao vivo com eventos sintéticos sobre tráfego real na rede isolada. O conector simulado existe apenas como reserva se a infraestrutura falhar, e a interface identifica a simulação. Uma demo com firewall real exige medir o efeito em tráfego de uma rede isolada — é o caminho principal do piloto. O cenário de reserva mostra que um IP reutilizado ou ambíguo fica pendente de revisão.
 
 ## 5. O que fica fora?
 
-O recorte é uma rede de laboratório, um tipo de alerta e um conector. Ficam fora do dia a descoberta de redes inteiras, múltiplos fabricantes, bloqueio sem aprovação humana, intervenção em equipamento clínico, implantação em cliente e envio de boletim de ocorrência. A evidência fica disponível para revisão do operador.
+O recorte é uma rede de laboratório, um tipo de alerta (dispositivo comprometido gerando tráfego de saída anômalo) e um conector (OPNsense). Ficam fora do dia a descoberta de redes inteiras, múltiplos fabricantes, bloqueio sem aprovação humana, intervenção em equipamento clínico, implantação em cliente e envio de boletim de ocorrência. Casos de abuso de credencial em nuvem e comprometimento de plataforma de fornecedor ficam fora do wedge por decisão — ver a [avaliação adversarial](avaliacao-adversarial-noid.md). A evidência fica disponível para revisão do operador.
 
 ## 6. Como a IA entra?
 
