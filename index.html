@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Noid</title>
-<meta name="description" content="O Noid investiga alertas de rede, identifica o dispositivo envolvido e propõe uma ação que você pode aprovar e reverter.">
+<meta name="description" content="Noid é um agente autônomo de resposta defensiva para redes corporativas: investiga o alerta, identifica o dispositivo e o contém com aprovação e reversão.">
 <!-- Embedded Manrope font license:
 Copyright 2018 The Manrope Project Authors (https://github.com/googlefonts/manrope)
 
@@ -223,7 +223,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     max-width: calc(100% - 48px);
     text-align: center;
   }
-  /* One line: the keyword slot reserves the wider "análise" so the swap never shifts the line. */
+  /* One line: the keyword slot reserves the wider "a gente" so the swap never shifts the line. */
   h1 { font-size: clamp(22px, 7.2vw, 112px); font-weight: 500; line-height: 1.1; letter-spacing: -.055em; white-space: nowrap; }
   .headline-keyword { position: relative; display: inline-grid; justify-items: start; }
   .headline-keyword > span { grid-area: 1 / 1; white-space: nowrap; }
@@ -278,6 +278,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   #como-funciona { scroll-margin-top: 80px; }
   @media (prefers-reduced-motion: no-preference) {
     html { scroll-behavior: smooth; }
+    .profile-ring { animation: ring-breathe 4.8s ease-in-out infinite; }
+  }
+  @keyframes ring-breathe {
+    0%, 100% { transform: scale(.97, 1); }
+    42% { transform: translateY(-3px) scale(1.045, 1.025); }
+    72% { transform: translateY(-1px) scale(1.01, .99); }
   }
   @media (prefers-reduced-motion: reduce) {
     a { transition: none !important; }
@@ -294,7 +300,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   <a class="wordmark" href="#inicio" aria-label="Noid — início">noid</a>
   <nav class="site-nav" aria-label="Navegação principal">
     <a class="nav-link" href="#como-funciona">Como funciona</a>
-    <a class="nav-cta" href="#sobre">Conheça o Noid</a>
+    <a class="nav-cta" href="#sobre">Conhecer o Noid</a>
   </nav>
 </header>
 
@@ -304,35 +310,36 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       <canvas aria-hidden="true"></canvas>
     </div>
     <div class="hero-copy">
-      <h1 id="hero-title" aria-label="Do alerta à resposta.">
-        <span class="headline-prefix" aria-hidden="true">Do alerta à</span>
-        <span class="headline-keyword" aria-hidden="true"><span class="word-spaced">análise</span><span class="word-joined">resposta</span></span>
+      <h1 id="hero-title" aria-label="Segurança é com a gente. Segurança é com agente.">
+        <span class="headline-prefix" aria-hidden="true">Segurança é com</span>
+        <span class="headline-keyword" aria-hidden="true"><span class="word-spaced">a gente</span><span class="word-joined">agente</span></span>
       </h1>
     </div>
     <canvas class="type-ascii" aria-hidden="true"></canvas>
-    <a class="scroll-cue" href="#sobre">Conheça o Noid</a>
+    <a class="scroll-cue" href="#sobre">conheça o agente</a>
   </section>
 
   <section class="content" id="sobre" aria-labelledby="about-title">
     <div class="profile">
       <div class="profile-ring" aria-hidden="true"></div>
       <div class="profile-copy">
-        <h2 id="about-title">Noid</h2>
-        <p>Investigo alertas de rede e identifico o dispositivo envolvido. Você decide se devo isolá-lo.</p>
+        <p class="eyebrow">Noid / resposta defensiva</p>
+        <h2 id="about-title">Do alerta à contenção. Com você no controle.</h2>
+        <p class="sub"><strong>Agente autônomo de resposta defensiva para redes corporativas.</strong> Um alerta chega, o Noid investiga, identifica o dispositivo e propõe a contenção, com aprovação do operador e reversão.</p>
       </div>
     </div>
     <div class="workflow" id="como-funciona" role="group" aria-label="Como funciona">
       <div>
-        <h3>Investigar o alerta</h3>
-        <p>Cruzo o alerta com registros da rede para descobrir quem usava o IP naquele momento.</p>
+        <h3><span>01 / identificar</span>Encontre o dispositivo.</h3>
+        <p>Identifique o ativo da rede associado ao alerta.</p>
       </div>
       <div>
-        <h3>Aprovar a contenção</h3>
-        <p>Mostro as evidências e proponho uma ação. Só executo com a sua aprovação.</p>
+        <h3><span>02 / investigar</span>Entenda o alerta.</h3>
+        <p>Revise a investigação e as evidências antes de agir.</p>
       </div>
       <div>
-        <h3>Verificar o resultado</h3>
-        <p>Confiro se a contenção foi aplicada. Você pode pedir que eu a desfaça.</p>
+        <h3><span>03 / conter</span>Aprove a resposta.</h3>
+        <p>O operador aprova a ação de rede, com verificação e possibilidade de reversão.</p>
       </div>
     </div>
   </section>
@@ -349,7 +356,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   const typeCanvas = document.querySelector(".type-ascii"), typeCtx = typeCanvas.getContext("2d");
   const typeLayer = document.createElement("canvas"), layerCtx = typeLayer.getContext("2d");
   if (!ctx) return;
-  // The prefix is split into letters so the glow can travel from "resposta" back along the line.
+  // The prefix is split into letters so the glow can travel from "agente" back along the line.
   // Words fade in one by one on load.
   const prefix = document.querySelector(".headline-prefix");
   const prefixLetters = [], introWords = [];
@@ -375,7 +382,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   // The swap choreography is authored over 6.9 units and played WORD_SPEED times faster.
   const WORD_START = 2.4, WORD_SPEED = 1.9, FINAL_MS = 16000;
   const WORD_END = WORD_START + 6.9 / WORD_SPEED;
-  const GLOW_AT = WORD_START + 6.25 / WORD_SPEED; // "resposta" resolves into type and starts to glow
+  const GLOW_AT = WORD_START + 6.25 / WORD_SPEED; // "agente" resolves into type and starts to glow
   const RAMP = " .:-=+*#%@";
   const RESPONSE_START = 3, EDGE_SECONDS = 1.1, ATTACK_START = 1.8;
   // The orange packet and green response meet before the packet reaches Noid.
@@ -868,7 +875,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     wordBox = box(wordRect); lineBox = box(lineRect);
     const fontSize = parseFloat(getComputedStyle(words.b).fontSize) || 60;
     auraReach = Math.max(40, fontSize * 1.05);
-    // Letters light up in order of distance from "resposta": the glow runs back along the sentence.
+    // Letters light up in order of distance from "agente": the glow runs back along the sentence.
     const reach = Math.max(1, wordRect.left - lineRect.left);
     glowTargets = [{ el: words.b, delay: 0, fontSize, level: -1 }, ...prefixLetters.map(el => {
       const rect = el.getBoundingClientRect(), distance = wordRect.left - (rect.left + rect.right) / 2;
@@ -963,8 +970,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     typeCtx.restore();
   }
 
-  // One shot on the page clock: "análise" turns into ASCII, sinks into the mesh, and the mesh
-  // gives back "resposta", which then stays.
+  // One shot on the page clock: "a gente" turns into ASCII, sinks into the mesh, and the mesh
+  // gives back "agente", which then stays.
   function renderType(time) {
     if (typeCtx) typeCtx.clearRect(0, 0, width, height);
     const u = (time / 1000 - WORD_START) * WORD_SPEED;
