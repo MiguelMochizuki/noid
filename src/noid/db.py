@@ -202,6 +202,13 @@ actions = Table(
     Column("updated_at", DateTime, nullable=False),
 )
 
+action_reviews = Table(
+    "action_reviews", metadata,
+    Column("action_id", Integer, ForeignKey("actions.id"), primary_key=True),
+    Column("operator", String(80), nullable=False),
+    Column("at", DateTime, nullable=False, default=utcnow),
+)
+
 action_events = Table(
     "action_events",
     metadata,
@@ -321,4 +328,20 @@ connector_deployment = Table(
     "connector_deployment", metadata,
     Column("id", Integer, primary_key=True),
     Column("mode", String(90), nullable=False),
+)
+
+# Uma execucao do agente por incidente: modo (llm | regras), decisao, acao
+# disparada, passo a passo das ferramentas e o BO (registro interno).
+agent_runs = Table(
+    "agent_runs", metadata,
+    Column("incident_id", Integer, ForeignKey("incidents.id"), primary_key=True),
+    Column("status", String(20), nullable=False),  # running | done | failed
+    Column("mode", String(20)),
+    Column("decision", String(20)),  # contido | sinalizado | monitorar | revisao_humana
+    Column("action_id", Integer, ForeignKey("actions.id")),
+    Column("steps_json", Text),
+    Column("bo_json", Text),
+    Column("error", Text),
+    Column("created_at", DateTime, nullable=False),
+    Column("updated_at", DateTime, nullable=False),
 )
