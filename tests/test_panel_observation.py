@@ -7,7 +7,7 @@ from test_secured_worker import ACCESS, ALERT, auth, secured_app
 
 def test_panel_session_is_scoped_to_browser_routes(secured_app):
     operator_token = ACCESS["operator"]["operator-01"]
-    with TestClient(secured_app()) as client:
+    with TestClient(secured_app(), base_url="https://testserver") as client:
         sign_in = client.get("/")
         assert sign_in.status_code == 200
         assert "text/html" in sign_in.headers["content-type"]
@@ -39,6 +39,7 @@ def test_panel_session_is_scoped_to_browser_routes(secured_app):
         assert session_cookie.startswith("noid_panel_session=")
         assert "httponly" in session_cookie
         assert "samesite=strict" in session_cookie
+        assert "; secure" in session_cookie
         assert "Acesso ao Noid" not in client.get("/").text
 
         assert client.get("/api/incidents").status_code == 401
@@ -96,3 +97,45 @@ def test_paused_panel_shows_queued_alert_without_approval_controls(
                 f"<td>{ALERT['src_ip']}</td>") in paused.text
     finally:
         client.close()
+
+
+def test_panel_http_login_is_limited_to_loopback(secured_app):
+    token = ACCESS["operator"]["operator-01"]
+    with TestClient(secured_app(), base_url="http://noid.example",
+                    client=("192.0.2.20", 12345)) as client:
+        response = client.post("/panel/login", data={"token": token},
+                               headers={"Origin": str(client.base_url)})
+        assert response.status_code == 403
+        assert "Use HTTPS" in response.text
+        assert "set-cookie" not in response.headers
+
+    with TestClient(secured_app(), base_url="http://127.0.0.1",
+                    client=("127.0.0.1", 12345)) as client:
+        response = client.post("/panel/login", data={"token": token},
+                               headers={"Origin": str(client.base_url)},
+                               follow_redirects=False)
+        assert response.status_code == 303
+        assert "; secure" not in response.headers["set-cookie"].lower()
+
+
+def test_panel_uses_authenticated_operator_for_incident_forms(replayed, secured_app, monkeypatch):
+    monkeypatch.setenv("NOID_CONNECTOR", "sim")
+    monkeypatch.setenv("NOID_PAUSE_CONTAINMENT", "0")
+    with TestClient(secured_app(), base_url="https://testserver") as client:
+        response = client.post(
+            "/panel/login", data={"token": ACCESS["operator"]["operator-01"]},
+            headers={"Origin": str(client.base_url)}, follow_redirects=False,
+        )
+        assert response.status_code == 303
+        panel = client.get("/")
+        assert "Operador: operator-01" in panel.text
+        assert "name='operator'" not in panel.text
+        incidents = client.get("/api/incidents", headers=auth("operator")).json()
+        target = next(i for i in incidents if i["asset_id"] == 1 and not i["needs_review"])
+        path = f"/incidents/{target['id']}"
+        for action, status in (("approve", "contained"), ("revert", "open")):
+            response = client.post(f"{path}/{action}", headers={"Origin": str(client.base_url)},
+                                   follow_redirects=False)
+            assert response.status_code == 303
+            detail = client.get(f"/api{path}", headers=auth("operator")).json()
+            assert detail["incident"]["status"] == status

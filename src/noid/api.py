@@ -174,6 +174,18 @@ def panel_same_origin(request: Request) -> bool:
     return request.headers.get("origin") == f"{request.url.scheme}://{request.url.netloc}"
 
 
+def panel_transport_allowed(request: Request) -> bool:
+    if request.url.scheme == "https":
+        return True
+    if request.url.scheme != "http" or request.client is None:
+        return False
+    try:
+        peer_is_loopback = ip_address(request.client.host).is_loopback
+    except ValueError:
+        return False
+    return peer_is_loopback and request.url.hostname in {"localhost", "127.0.0.1", "::1"}
+
+
 def panel_cookie_route(path: str) -> bool:
     return path in {"/", "/panel/logout", "/readiness"} or path.startswith(
         ("/incidents/", "/demo/"),
@@ -273,7 +285,8 @@ def create_app(engine: Engine) -> FastAPI:
             session_id = request.cookies.get(PANEL_SESSION_COOKIE, "")
             if "authorization" not in request.headers and panel_cookie_route(path):
                 identity = panel_sessions.get(session_id)
-                if identity is not None and identity[1] > monotonic():
+                if (identity is not None and identity[1] > monotonic()
+                        and panel_transport_allowed(request)):
                     if request.method not in ("GET", "HEAD") and not panel_same_origin(request):
                         return JSONResponse({"detail": "Same-origin request required"}, status_code=403)
                     request.state.actor = identity[0]
@@ -304,6 +317,8 @@ def create_app(engine: Engine) -> FastAPI:
     if access is not None:
         @app.post("/panel/login", response_class=HTMLResponse)
         async def panel_login(request: Request, token: str = Form(..., max_length=4096)):
+            if not panel_transport_allowed(request):
+                return panel_login_page(403, "Use HTTPS para acessar o painel fora do laboratório local.")
             if not panel_same_origin(request):
                 return panel_login_page(403, "Origem inválida.")
             if not token.isascii() or any(char.isspace() for char in token):
@@ -772,11 +787,13 @@ def create_app(engine: Engine) -> FastAPI:
         })
 
     @app.post("/incidents/{incident_id}/approve")
-    def approve_form(incident_id: int, request: Request, operator: str = Form(...),
+    def approve_form(incident_id: int, request: Request, operator: str | None = Form(None),
                      ttl_seconds: int = Form(1800)):
         if not simulated:
             raise HTTPException(409, "Native containment requires the configured policy")
         actor = getattr(request.state, "actor", operator)
+        if actor is None:
+            raise HTTPException(422, "Operator required")
         with ingress_lock, session(engine) as conn:
             try:
                 approval_id = act.approve(
@@ -816,9 +833,12 @@ def create_app(engine: Engine) -> FastAPI:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
 
     @app.post("/incidents/{incident_id}/revert")
-    def revert_form(incident_id: int, request: Request, operator: str = Form(...)):
+    def revert_form(incident_id: int, request: Request, operator: str | None = Form(None)):
+        actor = getattr(request.state, "actor", operator)
+        if actor is None:
+            raise HTTPException(422, "Operator required")
         try:
-            request_reversal(incident_id, getattr(request.state, "actor", operator),
+            request_reversal(incident_id, actor,
                              check_exists=False)
         except act.PolicyError:
             pass
@@ -1091,7 +1111,9 @@ def render_panel(
                      "<p class='muted'>Rode <code>noid replay</code>.</p></div>")
 
     for inc in incs:
-        parts.append(render_incident_card(conn, inc, simulated, paused=paused))
+        parts.append(render_incident_card(
+            conn, inc, simulated, paused=paused, operator=getattr(request.state, "actor", None),
+        ))
 
     parts.append("</section><aside>")
     label = "simulado" if simulated else "nftables"
@@ -1123,7 +1145,9 @@ def render_panel(
     return "".join(parts)
 
 
-def render_incident_card(conn: Connection, inc, simulated: bool, *, paused=False) -> str:
+def render_incident_card(
+    conn: Connection, inc, simulated: bool, *, paused=False, operator: str | None = None,
+) -> str:
     asset = None
     if inc.asset_id is not None:
         row = conn.execute(
@@ -1219,11 +1243,13 @@ def render_incident_card(conn: Connection, inc, simulated: bool, *, paused=False
                  f"recomendacao: {esc(triage.get('recommendation'))}</p>")
 
     if inc.status in ("open", "contained"):
+        operator_field = (f"<span>Operador: {esc(operator)}</span> " if operator is not None
+                          else "<input name='operator' placeholder='operador' required> ")
         p.append("<p>")
         if simulated and not paused and not inc.needs_review and inc.status == "open":
             p.append(
                 f"<form method='post' action='/incidents/{inc.id}/approve'>"
-                "<input name='operator' placeholder='operador' required> "
+                f"{operator_field}"
                 "<select name='ttl_seconds'>"
                 "<option value='900'>15 min</option>"
                 "<option value='1800' selected>30 min</option>"
@@ -1234,7 +1260,7 @@ def render_incident_card(conn: Connection, inc, simulated: bool, *, paused=False
         if inc.status == "contained":
             p.append(
                 f"<form method='post' action='/incidents/{inc.id}/revert'>"
-                "<input name='operator' placeholder='operador' required> "
+                f"{operator_field}"
                 "<button type='submit'>Reverter contencao</button></form> ")
         if inc.triage_status != "ok":
             p.append(
