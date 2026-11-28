@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from noid.api import create_app
+from noid.connector import set_knob
 from noid.db import bindings, session
 from noid.ingest import load_inventory
 
@@ -148,7 +149,7 @@ def test_default_ingests_lease_and_opens_incident_without_containment(
     assert connector_rules(client) == []
 
 
-def test_panel_opens_and_downloads_dossier_after_revert(client, lease, alert):
+def test_panel_opens_and_downloads_dossier_after_revert(client, engine, lease, alert):
     post_lease(client, lease)
     assert client.post("/api/events/suricata", json=alert).status_code == 201
     incident_id = incident_detail(client)["incident"]["id"]
@@ -188,6 +189,25 @@ def test_panel_opens_and_downloads_dossier_after_revert(client, lease, alert):
     assert any(target.startswith("log-") for target in offline.links)
     for target in offline.links:
         assert offline.ids[target] == 1, f"Missing or ambiguous target: #{target}"
+
+    with session(engine) as conn:
+        set_knob(conn, "fail_next", 1)
+    panel = client.post(f"{path}/approve", data={"operator": "bia"})
+    assert panel.status_code == 200
+    assert incident_detail(client)["actions"][-1]["status"] == "failed"
+    assert connector_rules(client) == []
+    assert f"href='{dossier}'" in panel.text
+    assert f"href='{dossier}?download=1'" in panel.text
+    assert client.get(dossier).status_code == 200
+    assert client.get(dossier, params={"download": 1}).status_code == 200
+
+    panel = client.post(f"{path}/approve", data={"operator": "caio"})
+    assert panel.status_code == 200
+    assert incident_detail(client)["actions"][-1]["status"] == "verified"
+    assert len(connector_rules(client)) == 1
+    assert dossier not in panel.text
+    assert client.get(dossier).status_code == 409
+    assert client.get(dossier, params={"download": 1}).status_code == 409
 
 
 def test_invalid_dhcp_leaves_no_binding_or_incident(client, engine, lease):

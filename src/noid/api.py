@@ -417,10 +417,12 @@ def create_app(engine: Engine) -> FastAPI:
 
 
 def dossier_ready(incident_actions) -> bool:
-    if not incident_actions:
-        return False
-    latest = incident_actions[-1]
-    return latest["kind"] == "revert" and latest["status"] == "reverted"
+    for action in reversed(incident_actions):
+        # A failed simulator apply leaves the previous reversal in effect.
+        if action["kind"] == "contain" and action["status"] == "failed":
+            continue
+        return action["kind"] == "revert" and action["status"] == "reverted"
+    return False
 
 
 def detail_payload(conn: Connection, incident_id: int) -> dict:

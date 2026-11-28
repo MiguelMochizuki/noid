@@ -68,7 +68,8 @@ de auditoria (`/api/audit`).
 ### Dossiê HTML para a demo
 
 Após reverter a contenção no simulador, use **Abrir dossiê** ou **Baixar HTML**
-no cartão do incidente. Para exportar também pela CLI:
+no cartão do incidente. A CLI também exporta antes da reversão confirmada.
+Nesse caso, o dossiê é parcial e inclui apenas as evidências já registradas:
 
 ```bash
 .venv/bin/noid dossier 1 --out docs/dossie-demo.html
