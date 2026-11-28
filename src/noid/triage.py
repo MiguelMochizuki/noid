@@ -107,6 +107,12 @@ def triage_incident(conn: Connection, incident_id: int,
         raise KeyError(f"incidente {incident_id} inexistente")
 
     prompt = build_prompt(conn, incident)
+    try:
+        from .investigate import investigate, to_prompt_context
+        prompt.update(to_prompt_context(investigate(conn, incident_id)))
+    except Exception:
+        # investigacao e contexto extra: nunca bloqueia a triagem
+        pass
     result = run_model_triage(prompt, model_url)
 
     values: dict = {"triage_status": result.status}

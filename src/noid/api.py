@@ -309,6 +309,22 @@ def create_app(engine: Engine) -> FastAPI:
         with ingress_lock, engine.connect() as conn:
             return detail_payload(conn, incident_id)
 
+    @app.get("/api/incidents/{incident_id}/investigation")
+    def incident_investigation(incident_id: int):
+        from .investigate import investigate
+        with ingress_lock, session(engine) as conn:
+            if conn.execute(select(incidents.c.id).where(
+                    incidents.c.id == incident_id)).scalar_one_or_none() \
+                    is None:
+                raise HTTPException(404, "incident not found")
+            inv = investigate(conn, incident_id)
+        return {"incident_id": inv.incident_id,
+                "recommendation": inv.recommendation,
+                "justification": inv.justification,
+                "findings": inv.findings,
+                "evidence_refs": inv.evidence_refs,
+                "facts": inv.facts}
+
     @app.post("/incidents/{incident_id}/approve")
     def approve_form(incident_id: int, request: Request, operator: str = Form(...),
                      ttl_seconds: int = Form(1800)):
