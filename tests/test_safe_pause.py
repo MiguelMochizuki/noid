@@ -1,12 +1,14 @@
 """Containment pause behavior through the authenticated API and worker."""
 
+from datetime import timedelta
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select, update
 
 from noid.actions import approve, execute_contain, reconcile_engine
 from noid.connector import SimConnector
-from noid.db import actions, incidents, session
+from noid.db import actions, approvals, incidents, session, utcnow
 from noid.nft_connector import NftConnector
 
 from test_secured_worker import ALERT, LEASE, auth, processed_event, secured_app
@@ -133,3 +135,45 @@ def test_native_pause_reconciles_only_an_owned_rule(replayed, monkeypatch, kerne
         assert action.status == ("verified" if owns_rule else "pending")
         assert action.connector_rule_id == (rule_id if owns_rule else None)
         assert incident.status == ("contained" if owns_rule else "open")
+
+
+def test_native_pause_reverts_an_owned_rule_after_authorization_expires(replayed, monkeypatch):
+    incident_id, action_id = seed_containment(replayed)
+    connector = NftConnector(LEASE["segment"], 8080)
+    rule_id = f"nft-v4-{LEASE['ip']}-{action_id}"
+    rules = [{
+        "ip": LEASE["ip"], "segment": LEASE["segment"], "action": "contain",
+        "rule_id": rule_id, "applied_by": f"noid:action-{action_id}",
+    }]
+    with session(replayed) as conn:
+        expired_at = utcnow() - timedelta(seconds=1)
+        approval_id = conn.scalar(select(actions.c.approval_id).where(actions.c.id == action_id))
+        conn.execute(update(approvals).where(approvals.c.id == approval_id)
+                     .values(valid_until=expired_at))
+        conn.execute(update(actions).where(actions.c.id == action_id)
+                     .values(expires_at=expired_at))
+
+    def remove(removed_rule_id):
+        assert removed_rule_id == rule_id
+        rules.clear()
+
+    def reject_firewall_write(*args, **kwargs):
+        pytest.fail(f"Unexpected firewall command: {args!r}")
+
+    monkeypatch.setattr(connector, "all_state", lambda: list(rules))
+    monkeypatch.setattr(connector, "remove", remove)
+    monkeypatch.setattr(connector, "_run", reject_firewall_write)
+    monkeypatch.setenv("NOID_PAUSE_CONTAINMENT", "1")
+
+    report = reconcile_engine(replayed, lambda _: connector)
+    assert report["retried"] == 0
+    assert report["expired_reverted"] == 1
+    assert report["still_pending"] == []
+    assert rules == []
+    with session(replayed) as conn:
+        containment, reversal = conn.execute(select(actions).order_by(actions.c.id)).all()
+        assert containment.id == action_id
+        assert containment.attempts == 0
+        assert containment.status == reversal.status == "reverted"
+        assert reversal.reverts_action_id == action_id
+        assert conn.scalar(select(incidents.c.status).where(incidents.c.id == incident_id)) == "open"

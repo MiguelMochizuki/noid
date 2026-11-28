@@ -539,14 +539,13 @@ def reconcile(conn: Connection, connector: SimConnector | NftConnector) -> dict:
                     approval = conn.execute(select(approvals).where(
                         approvals.c.id == act.approval_id,
                     )).one()
-                    if approval.valid_until > now:
-                        # A native write may have survived a rollback. Observe it
-                        # without entering the containment path, which can write.
-                        try:
-                            if _query_settles(conn, connector, act, approval):
-                                continue
-                        except ConnectorError:
-                            pass
+                    # A native write may have survived a rollback. Observe it
+                    # even after expiry so the reversal below can remove it.
+                    try:
+                        if _query_settles(conn, connector, act, approval):
+                            continue
+                    except ConnectorError:
+                        pass
                 report["still_pending"].append(act.id)
                 continue
             out = execute_contain(conn, act.id, connector)
