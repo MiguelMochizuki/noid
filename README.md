@@ -441,7 +441,7 @@ fontes reais e a coleta das medições de tráfego ficam para o piloto autorizad
 
 ## Demo bancária local
 
-Com Docker e Docker Compose disponíveis, rode na raiz do repositório:
+Com Docker e Docker Compose v2.17 ou superior, rode na raiz do repositório:
 
 ```sh
 docker compose -f docker-compose.bank-demo.yml up --build -d

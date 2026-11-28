@@ -32,6 +32,7 @@ WINDOW = timedelta(minutes=30)
 BEACON_WINDOW = timedelta(hours=1)
 MINING_PORTS = {3333, 8333, 14444, 45560}
 TELNET_PORTS = {23, 2323, 7547}
+BANK_LEDGER_IP = "10.90.8.20"
 SEV = {"critica": 1, "alta": 1, "media": 2, "baixa": 3}
 
 # signature_id -> (signature, tipo de anomalia do gabarito)
@@ -188,6 +189,8 @@ def _bank_microdebit_payload(raw: dict) -> tuple[str, int] | None:
 
 def _bank_microdebit(f: FlowView) -> tuple[str, int] | None:
     """Cliente e valor quando o fluxo carrega uma tentativa valida de 1 centavo."""
+    if (f.dst_ip, f.dst_port, f.proto) != (BANK_LEDGER_IP, 443, "TCP"):
+        return None
     if not f.raw or "noid-bank-debit-1c/v1" not in f.raw:
         return None
     try:
@@ -336,7 +339,7 @@ def detect_flows(conn: Connection, *, since: datetime | None = None,
             cents = sum(amount for _, amount in microdebits)
             alerts.append(_alert(
                 9100012, "critica", rep, bucket,
-                dest_ip="10.90.8.20",
+                dest_ip=BANK_LEDGER_IP,
                 dest_port=443, proto="TCP",
                 evidence=f"{attempts} tentativas, {len(customers)} clientes, "
                          f"{cents} centavos em 30min"))
