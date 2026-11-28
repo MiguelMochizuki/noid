@@ -11,6 +11,21 @@ data/netflow_flows.csv ──prepare_noid.py──▶ jev-ids/data/noid/{dataset
 
 ## Como rodar
 
+### Opção 1: Simple Jev (Featherless), sem chave
+
+O [Simple Jev](https://featherless.ai/simple-jev/) é a implementação aberta do Jev hospedada pela Featherless. A demo pública não pede chave, mas tem limite de 2 requisições/s e 2 mil tokens de contexto. Cada fluxo nosso ocupa cerca de 900 tokens.
+
+```bash
+bash integrations/jev/run_simple_jev.sh            # todos os ~1.850 fluxos, cerca de 17 min
+LIMIT=300 bash integrations/jev/run_simple_jev.sh  # amostra rápida, cerca de 3 min
+```
+
+O script retoma de onde parou se for interrompido. Por fluxo, envia 1 exemplo rotulado por categoria (o mais parecido no pool) e duas perguntas: `is_attack` (noul) e `category` (choice).
+
+Com plano pago, defina `SIMPLE_JEV_URL` (o endpoint do plano), `FEATHERLESS_API_KEY` e `RPS`. O modelo padrão é `featherless-ai/gemma-4-26B-A4B-classifier`; para trocar, use `SIMPLE_JEV_MODEL`.
+
+### Opção 2: Jev da TypeSafe (Jev-IDS)
+
 ```bash
 export TYPESAFE_API_KEY=...        # chave da TypeSafe
 JEV_ROOT=../jev-ids bash integrations/jev/run_jev.sh
