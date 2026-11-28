@@ -1,38 +1,17 @@
 # Noid
 
-Investiga sozinho, prova com evidência, executa só com o seu aval — e desfaz quando você pedir.
+Agente autônomo de resposta a incidentes de rede. Quando um alerta chega, o Noid investiga sozinho: consulta os fluxos e o histórico do dispositivo e pede a classificação do Jev. Depois decide, contém o dispositivo e registra um BO com evidências, recomendações e próximos passos. A equipe revisa depois, e toda contenção pode ser desfeita. Equipamentos críticos, como os clínicos, nunca são contidos: o agente só sinaliza.
 
-[Leia a RFC do Noid](docs/rfc-noid.md)
+## Acessar a demo
 
-[Respostas do guia do Hack IA Brasil](docs/noid-guia-hack-ia-brasil.md)
+- **Site:** https://noid-production-cafe8e9a.up.railway.app/app
+- **Chave de operador:** `ubNGwj5obl7uj4d_jfyn1d5cKlqoHQnm`
 
-[Roteiro do pitch do Noid](docs/noid-roteiro-pitch.md)
+Cole a chave quando o app pedir. Abra um incidente para ver a decisão do agente, as ferramentas que ele usou, o BO e o link da sessão do Devin que decidiu o caso.
 
-[Avaliação adversarial](docs/avaliacao-adversarial-noid.md)
+> Demo com dados sintéticos e contenção simulada: nenhum tráfego real é bloqueado. A chave é pública e será revogada depois do Hack IA Brasil.
 
-[Agente de resposta: Jev + Devin sobre o tráfego ao vivo](docs/agente-noid.md)
-
-## Testar a demo online
-
-A demo está publicada em https://noid-production-cafe8e9a.up.railway.app. Não precisa instalar nada.
-
-1. Abra https://noid-production-cafe8e9a.up.railway.app/app.
-2. Quando o app pedir a credencial de operador, cole:
-
-   ```
-   ubNGwj5obl7uj4d_jfyn1d5cKlqoHQnm
-   ```
-
-3. Abra um incidente. O detalhe mostra a decisão do agente, cada ferramenta que ele chamou e o BO (registro da ocorrência) com recomendações e próximos passos. O primeiro passo traz o link da sessão do Devin que decidiu o caso.
-
-A mesma credencial abre o painel em `/` e a fila de operação em `/operacao`.
-
-O que saber antes de testar:
-
-- **Contenção simulada.** O conector é o simulador (`NOID_CONNECTOR=sim`). "Contido" significa que a regra foi aplicada no estado simulado. Nenhum tráfego real é bloqueado.
-- **Dados sintéticos.** Os incidentes vêm do dataset de tráfego deste repositório. Não envie dados reais.
-- **O agente age em incidentes novos.** Os incidentes da demo online já foram decididos. Para ver o agente decidir ao vivo, rode a demo local da próxima seção.
-- **Credencial pública e temporária.** Ela dá acesso de operador só a esta demo e será revogada depois do Hack IA Brasil.
+**Documentação:** [RFC](docs/rfc-noid.md) · [Agente (Jev + Devin)](docs/agente-noid.md) · [Guia do Hack IA Brasil](docs/noid-guia-hack-ia-brasil.md) · [Roteiro do pitch](docs/noid-roteiro-pitch.md) · [Avaliação adversarial](docs/avaliacao-adversarial-noid.md)
 
 ## Testar em um comando
 
