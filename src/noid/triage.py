@@ -1,7 +1,9 @@
 """Triagem: regras sempre rodam; o modelo local e opcional e assincrono.
 
-Se o modelo estiver indisponivel ou responder fora do esquema, o incidente
-permanece acessivel para triagem humana — suspeita e hipotese ate confirmacao.
+Sem `NOID_MODEL_URL`, a triagem responde por regras (status `rules_only`), a
+partir da investigação read-only. Se o modelo configurado estiver indisponivel
+ou responder fora do esquema, o incidente permanece acessivel para triagem
+humana — suspeita e hipotese ate confirmacao.
 """
 
 from __future__ import annotations
@@ -31,6 +33,15 @@ class TriageOutput(BaseModel):
 
 
 def build_prompt(conn: Connection, incident) -> dict:
+    """Monta o contexto do incidente que vai para a triagem.
+
+    Args:
+        conn: Conexão aberta.
+        incident: Linha de `incidents`.
+
+    Returns:
+        Incidente, ativo, janela e evidências em ordem cronológica.
+    """
     evidence = conn.execute(
         select(observations)
         .join(incident_evidence,
@@ -61,8 +72,38 @@ def build_prompt(conn: Connection, incident) -> dict:
     }
 
 
+def rules_triage(prompt: dict, inv=None) -> "TriageResult":
+    """Triagem determinística quando não há modelo configurado.
+
+    Usa a investigação read-only: mesma recomendação e justificativa, sem
+    chamada externa. Assim a triagem funciona em qualquer instalação.
+
+    Args:
+        prompt: Contexto de `build_prompt`.
+        inv: Investigação do incidente; sem ela, a recomendação é `investigate`.
+
+    Returns:
+        Resultado com status `rules_only` e saída no mesmo esquema do modelo.
+    """
+    alvo = prompt.get("asset") or prompt.get("src_ip")
+    evidence = [e["id"] for e in prompt.get("evidence", [])]
+    recommendation = getattr(inv, "recommendation", None) or "investigate"
+    if recommendation not in ("contain", "investigate", "dismiss"):
+        recommendation = "investigate"
+    output = TriageOutput(
+        summary=(f"{prompt.get('signature')} em {alvo} ({prompt.get('segment')}): "
+                 f"{len(evidence)} evidencia(s) na janela."),
+        suspicion_reason=getattr(inv, "justification", "") or "triagem por regras, sem modelo",
+        evidence_refs=evidence,
+        recommendation=recommendation,
+    )
+    return TriageResult(status="rules_only", output=output)
+
+
 @dataclass
 class TriageResult:
+    """Desfecho de uma triagem: status, saída validada ou erro."""
+
     status: str          # ok | model_unavailable | failed
     output: TriageOutput | None = None
     error: str | None = None
@@ -70,7 +111,16 @@ class TriageResult:
 
 def run_model_triage(prompt: dict,
                      model_url: str | None = None) -> TriageResult:
-    """Chama modelo compativel com Ollama (/api/generate, formato JSON)."""
+    """Chama um modelo compatível com Ollama (`/api/generate`, formato JSON).
+
+    Args:
+        prompt: Contexto de `build_prompt`, com a investigação.
+        model_url: Base do Ollama; None usa `NOID_MODEL_URL`.
+
+    Returns:
+        `ok` com a saída validada, `model_unavailable` se o modelo não respondeu
+        ou `failed` se a resposta saiu do esquema.
+    """
     url = model_url if model_url is not None else MODEL_URL
     if not url:
         return TriageResult(status="model_unavailable",
@@ -101,19 +151,38 @@ def run_model_triage(prompt: dict,
 
 def triage_incident(conn: Connection, incident_id: int,
                     model_url: str | None = None) -> TriageResult:
+    """Tria o incidente e grava o resultado nele e na auditoria.
+
+    Com modelo configurado, pede a triagem ao modelo; sem modelo, responde
+    por regras. O incidente segue aberto em qualquer desfecho.
+
+    Args:
+        conn: Conexão dentro de uma transação.
+        incident_id: Incidente a triar.
+        model_url: Base do modelo; None usa `NOID_MODEL_URL` e "" força regras.
+
+    Returns:
+        O desfecho da triagem.
+
+    Raises:
+        KeyError: Se o incidente não existe.
+    """
     incident = conn.execute(
         select(incidents).where(incidents.c.id == incident_id)).first()
     if incident is None:
         raise KeyError(f"incidente {incident_id} inexistente")
 
     prompt = build_prompt(conn, incident)
+    inv = None
     try:
         from .investigate import investigate, to_prompt_context
-        prompt.update(to_prompt_context(investigate(conn, incident_id)))
+        inv = investigate(conn, incident_id)
+        prompt.update(to_prompt_context(inv))
     except Exception:
         # investigacao e contexto extra: nunca bloqueia a triagem
         pass
-    result = run_model_triage(prompt, model_url)
+    url = model_url if model_url is not None else MODEL_URL
+    result = run_model_triage(prompt, url) if url else rules_triage(prompt, inv)
 
     values: dict = {"triage_status": result.status}
     if result.output is not None:
