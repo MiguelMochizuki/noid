@@ -166,6 +166,7 @@ if [ "$NOID_TEST_POSTGRES_RECOVERY" = 1 ] &&
    [ "$4" = noid_lab ] && [ "$5" = blocked_v4 ]; then
     if [ ! -e /tmp/noid-containment-crash ]; then
         if [ "$NOID_TEST_POSTGRES_CRASH_BEFORE_CREATE" = 0 ]; then
+            printf '%s\n' create >> /tmp/noid-kernel-create-attempts
             /usr/sbin/nft "$@" || exit "$?"
             printf '%s\n' create >> /tmp/noid-kernel-creates
         fi
@@ -173,6 +174,7 @@ if [ "$NOID_TEST_POSTGRES_RECOVERY" = 1 ] &&
         kill -KILL "$(cat /tmp/noid-worker.pid)"
         exit 0
     fi
+    printf '%s\n' create >> /tmp/noid-kernel-create-attempts
     /usr/sbin/nft "$@" || exit "$?"
     printf '%s\n' create >> /tmp/noid-kernel-creates
     exit 0
@@ -422,10 +424,17 @@ until docker exec "$server" sh -c 'test -f /tmp/noid-containment-crash && ! kill
     sleep 0.25
 done
 if [ "$crash_before_create" = 1 ]; then
-    if docker exec "$server" nft "get element inet noid_lab blocked_v4 { $target_ip }" >/dev/null 2>&1; then
-        echo 'FAIL: target rule present before the first native create' >&2
-        exit 1
-    fi
+    docker exec -i "$server" python - <<'PY'
+import json
+import subprocess
+
+state = json.loads(subprocess.check_output(
+    ["nft", "-j", "list", "set", "inet", "noid_lab", "blocked_v4"],
+))
+blocked, = [obj["set"] for obj in state["nftables"] if "set" in obj]
+assert not blocked.get("elem"), blocked
+PY
+    docker exec "$server" test ! -e /tmp/noid-kernel-create-attempts
     docker exec "$server" test ! -e /tmp/noid-kernel-creates
     probe "$target"
     crash_state='kernel element absent and target reachable'
@@ -476,7 +485,9 @@ else:
     raise AssertionError("Worker did not recover its native action")
 PY
 )
+create_attempts=$(docker exec "$server" sh -c 'wc -l < /tmp/noid-kernel-create-attempts')
 creates=$(docker exec "$server" sh -c 'wc -l < /tmp/noid-kernel-creates')
+test "$create_attempts" -eq 1
 test "$creates" -eq 1
 printf '%s\n' 'Recovery: the same PostgreSQL action became verified with exactly one kernel element and one native create.'
 fi
