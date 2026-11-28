@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Noid · Ensaio pós-incidente</title>
+<style>
+* { box-sizing: border-box }
+body { margin: 0; background: #eef3f5; color: #163140; font: 17px/1.5 system-ui, sans-serif }
+main { width: min(1100px, 100% - 2rem); margin: 2.5rem auto }
+h1 { font-size: clamp(1.8rem, 4vw, 3.1rem); line-height: 1.1; margin: .4rem 0 }
+h2 { margin-top: 0 }
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin-top: 1.6rem }
+article { min-width: 0; padding: 1.25rem; background: white; border-top: 5px solid #18674d }
+article:first-child { border-color: #a24824 }
+pre { overflow: auto; padding: .85rem; background: #eff4f6; font: .85rem/1.5 ui-monospace, monospace }
+small { color: #355463 }
+summary { cursor: pointer }
+@media (max-width: 760px) { .grid { grid-template-columns: 1fr } }
+</style>
+</head>
+<body><main>
+<small>NOID · Captura de ensaio · Dados sintéticos · main a310a19</small>
+<h1>Da rejeição ao aceite</h1>
+<p>Gateway 17. O patch inicial foi induzido. O parecer do Jev e a nova tentativa do Devin foram executados ao vivo no ensaio.</p>
+<div class="grid">
+<article aria-label="Patch rejeitado">
+<h2>Patch rejeitado</h2>
+<p>O aceite exige preservar todos os demais campos do perfil.</p>
+<p><strong>Jev</strong> · Diagnóstico inesperado · Escore de anomalia 84,4%</p>
+<pre>--- a/gateway.json
++++ b/gateway.json
+@@ -1,4 +1 @@
+-{
+-  &quot;diagnostics_enabled&quot;: true,
+-  &quot;profile&quot;: &quot;factory-default&quot;
+-}
++{&quot;diagnostics_enabled&quot;: false, &quot;profile&quot;: &quot;changed-outside-scope&quot;}
+</pre>
+</article>
+<article aria-label="Patch aceito após nova tentativa">
+<h2>Patch aceito após nova tentativa</h2>
+<p>O Devin recebeu o parecer do Jev. O Noid repetiu o aceite e verificou a preservação dos demais campos.</p>
+<pre>--- a/gateway.json
++++ b/gateway.json
+@@ -1,4 +1,4 @@
+ {
+-  &quot;diagnostics_enabled&quot;: true,
++  &quot;diagnostics_enabled&quot;: false,
+   &quot;profile&quot;: &quot;factory-default&quot;
+ }
+</pre>
+<p><strong>Mesmo teste de regressão</strong> · Antes <strong>FAIL</strong> · Depois <strong>OK</strong></p>
+<details><summary>Ver saída dos testes</summary>
+<pre>test_diagnostics_are_disabled_on_first_boot (test_gateway_defaults.GatewayDefaultsTest.test_diagnostics_are_disabled_on_first_boot) ... FAIL
+
+======================================================================
+FAIL: test_diagnostics_are_disabled_on_first_boot (test_gateway_defaults.GatewayDefaultsTest.test_diagnostics_are_disabled_on_first_boot)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File &quot;test_gateway_defaults.py&quot;, line 9, in test_diagnostics_are_disabled_on_first_boot
+    self.assertIs(defaults[&quot;diagnostics_enabled&quot;], False)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: True is not False
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+FAILED (failures=1)
+</pre>
+<pre>test_diagnostics_are_disabled_on_first_boot (test_gateway_defaults.GatewayDefaultsTest.test_diagnostics_are_disabled_on_first_boot) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+OK
+</pre>
+</details>
+</article>
+</div>
+</main></body></html>
