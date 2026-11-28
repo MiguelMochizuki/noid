@@ -103,3 +103,74 @@
   .empty-cell { grid-column: 1 / -1; }
   .orphans .button { margin-left: 0; }
 }
+
+/* Audit timeline */
+.audit-view-head, .audit-views {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  flex-wrap: wrap;
+}
+.audit-view-head {
+  justify-content: space-between;
+  padding-bottom: var(--space-md);
+}
+.audit-views button {
+  background: transparent;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  padding: var(--space-xs) var(--space-sm);
+  color: var(--ink-2);
+}
+.audit-views button[aria-pressed="true"], .audit-views button:hover {
+  background: var(--surface-3);
+  color: var(--ink);
+}
+.audit-view .logs-search { display: block; margin-bottom: var(--space-md); }
+.audit-load-status { color: var(--muted); }
+.audit-load-status:not(:empty) { margin-block: var(--space-sm); }
+.audit-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+}
+.audit-list li + li { border-top: 1px solid var(--line); }
+.audit-row {
+  display: grid;
+  grid-template-columns: minmax(10rem, 13rem) minmax(0, 1fr) max-content;
+  align-items: start;
+  gap: var(--space-md);
+  width: 100%;
+  border: 0;
+  border-radius: var(--radius-sm);
+  padding: var(--space-sm) var(--space-md);
+  background: transparent;
+  text-align: left;
+}
+.audit-row:hover { background: var(--surface-2); }
+.audit-row .tag { justify-self: start; white-space: normal; overflow-wrap: anywhere; }
+.audit-summary { color: var(--ink-2); overflow-wrap: anywhere; }
+.audit-summary strong { color: var(--ink); font-weight: 600; }
+.audit-reason { display: block; color: var(--muted); }
+.audit-time { color: var(--muted); font-size: .8125rem; }
+.audit-detail { display: grid; gap: var(--space-md); }
+.audit-detail dl { margin: 0; }
+.audit-detail dt { color: var(--muted); }
+.audit-detail dd { margin: 0 0 var(--space-sm); overflow-wrap: anywhere; }
+.audit-detail pre {
+  margin: 0;
+  background: var(--surface-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  padding: var(--space-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 720px) {
+  .audit-row { grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-xs) var(--space-sm); }
+  .audit-row .audit-summary { grid-column: 1 / -1; grid-row: 2; }
+  .audit-row .audit-time { grid-column: 2; grid-row: 1; text-align: right; }
+}

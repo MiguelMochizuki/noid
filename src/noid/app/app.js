@@ -6,7 +6,7 @@ const views = {
   home: () => import('./home.js'),
   tasks: () => import('./tasks.js'),
   agents: () => import('./agents.js'),
-  logs: () => import('./logs.js'),
+  logs: () => import('./audit-timeline.js'),
 };
 
 const view = document.querySelector('#view');
