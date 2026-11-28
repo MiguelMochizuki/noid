@@ -606,19 +606,25 @@ class Run:
 def llm_config() -> dict | None:
     """Lê a configuração do LLM compatível com a API da OpenAI.
 
-    Usa `NOID_AGENT_LLM_URL` ou, na falta dela, `NOID_MODEL_URL` + `/v1`.
+    Usa `NOID_AGENT_LLM_URL` ou, na falta dela, `NOID_MODEL_URL` + `/v1`. No
+    Featherless, sem `NOID_AGENT_LLM_KEY`, reaproveita `FEATHERLESS_API_KEY`.
 
     Returns:
-        `url`, `model`, `key` e `timeout`, ou None se nenhum LLM foi configurado.
+        `url`, `model`, `key`, `max_tokens` e `timeout`, ou None se nenhum LLM
+        foi configurado.
     """
     base = os.getenv("NOID_AGENT_LLM_URL")
     if not base and os.getenv("NOID_MODEL_URL"):
         base = os.getenv("NOID_MODEL_URL").rstrip("/") + "/v1"
     if not base:
         return None
+    key = os.getenv("NOID_AGENT_LLM_KEY")
+    if not key and "featherless.ai" in base:
+        key = os.getenv("FEATHERLESS_API_KEY")  # a mesma chave do Jev
     return {"url": base.rstrip("/") + "/chat/completions",
             "model": os.getenv("NOID_AGENT_MODEL") or os.getenv("NOID_MODEL_NAME", "qwen2.5:7b"),
-            "key": os.getenv("NOID_AGENT_LLM_KEY"),
+            "key": key,
+            "max_tokens": int(os.getenv("NOID_AGENT_MAX_TOKENS", "2048")),
             "timeout": float(os.getenv("NOID_AGENT_TIMEOUT_S", "90"))}
 
 
@@ -640,9 +646,13 @@ def run_llm(run: Run, cfg: dict) -> None:
     headers = {"Authorization": f"Bearer {cfg['key']}"} if cfg["key"] else {}
     for _ in range(MAX_TURNS):
         resp = httpx.post(cfg["url"], headers=headers, timeout=cfg["timeout"], json={
-            "model": cfg["model"], "messages": messages, "tools": TOOLS, "temperature": 0})
+            "model": cfg["model"], "messages": messages, "tools": TOOLS, "temperature": 0,
+            "max_tokens": cfg["max_tokens"]})
         resp.raise_for_status()
-        msg = resp.json()["choices"][0]["message"]
+        # Modelos com raciocínio (Qwen3 no Featherless) mandam caracteres de controle.
+        msg = json.loads(resp.text, strict=False)["choices"][0]["message"]
+        if msg.get("reasoning"):
+            run.steps.append({"at": utcnow().isoformat(), "raciocinio": str(msg["reasoning"])[-1500:]})
         calls = msg.get("tool_calls") or []
         messages.append({"role": "assistant", "content": msg.get("content") or "",
                          "tool_calls": calls} if calls else
