@@ -9,6 +9,8 @@ Investiga sozinho, prova com evidência, executa só com o seu aval — e desfaz
 [Roteiro do pitch do Noid](docs/noid-roteiro-pitch.md)
 
 [Avaliação adversarial](docs/avaliacao-adversarial-noid.md)
+
+[Agente de resposta: Jev + Devin sobre o tráfego ao vivo](docs/agente-noid.md)
 ## Demo de laboratório
 
 Primeira fatia local e reproduzível do fluxo da RFC: replay de alertas
@@ -215,9 +217,16 @@ src/noid/
   connector.py   conector simulado (estado consultável + knobs de caos)
   api.py         painel do operador + API JSON
   cli.py         noid replay/serve/approve/revert/simctl/reconcile
+  agent.py       agente de resposta (Devin/LLM/regras): ferramentas, contenção e BO
+  lab_dataset.py inventário do dataset NetFlow + replay ao vivo para a API
 fixtures/        inventário, leases DHCP e replay EVE sintéticos
 tests/           correlação + ciclo da ação
 ```
+
+## Documentation Conventions
+
+Docstrings no estilo Google, em português. A regra e um exemplo estão em
+[CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## API de remediação simulada
 
