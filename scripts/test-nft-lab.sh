@@ -1,5 +1,7 @@
 #!/bin/sh
 # Native nftables end-to-end test. All firewall changes are sandboxed in Docker.
+# Optional real Chromium reversal (Docker, Python 3, Node 22+, and Chrome):
+# NOID_TEST_CHROMIUM_REVERSAL=1 NOID_TEST_CHROMIUM_BIN=/path/to/chrome sh scripts/test-nft-lab.sh
 set -eu
 
 safe_pause="${NOID_TEST_POSTGRES_SAFE_PAUSE:-0}"
@@ -74,6 +76,18 @@ esac
 case "$recovery$reversal_recovery$timeout_remove$paused_expiry" in
     0000|1000|0100|0010|0001) ;;
     *) echo 'Select only one optional test scenario.' >&2; exit 2 ;;
+esac
+chromium_reversal="${NOID_TEST_CHROMIUM_REVERSAL:-0}"
+case "$chromium_reversal$recovery$reversal_recovery$timeout_remove$paused_expiry" in
+    0????) ;;
+    10000)
+        recovery=1
+        : "${NOID_TEST_CHROMIUM_BIN:?Set NOID_TEST_CHROMIUM_BIN to a Chromium executable}"
+        test -x "$NOID_TEST_CHROMIUM_BIN"
+        command -v python3 >/dev/null
+        node -e 'if (typeof WebSocket !== "function") process.exit(1)'
+        ;;
+    *) echo 'Select Chromium reversal without other optional scenarios.' >&2; exit 2 ;;
 esac
 postgres_mode=$((recovery + reversal_recovery + paused_expiry))
 
@@ -1288,6 +1302,15 @@ probe "$target"
 probe "$neighbor"
 printf '%s\n' 'Natural expiry while paused: kernel set empty, target reachable, incident reopened without a delete.'
 else
+if [ "$chromium_reversal" = 1 ]; then
+    node "$repo/scripts/nft-lab-chromium.mjs" "$server" "$incident" "$NOID_TEST_CHROMIUM_BIN"
+    kernel_state=$(docker exec "$server" nft -j list set inet noid_lab blocked_v4)
+    printf '%s\n' "$kernel_state" | docker exec -i "$server" python -c '
+import json, sys
+sets = [row["set"] for row in json.load(sys.stdin)["nftables"] if "set" in row]
+assert len(sets) == 1 and not sets[0].get("elem"), sets
+'
+else
 docker exec -i "$server" python - "$incident" "$first_reversal_id" "$pause_after_create" <<'PY'
 import json
 import sys
@@ -1307,6 +1330,7 @@ assert state["simulated"] is False and state["state"] == [], state
 if sys.argv[3] == "1":
     assert state["containment_paused"] is True, state
 PY
+fi
 fi
 
 if docker exec "$server" nft "get element inet noid_lab blocked_v4 { $target_ip }" >/dev/null 2>&1; then
