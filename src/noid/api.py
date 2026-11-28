@@ -26,6 +26,7 @@ from sqlalchemy.exc import IntegrityError
 
 from . import actions as act
 from .dossier import render_dossier, render_dossier_fragment
+from .demo_scenarios import register_demo_scenarios, render_demo_scenarios
 from .readiness import render_readiness
 from .access import Access
 from .connector import ConnectorError, SimConnector, connector_factory, get_knobs
@@ -206,6 +207,8 @@ def create_app(engine: Engine) -> FastAPI:
     app = FastAPI(title="Noid — painel de laboratorio", lifespan=lifespan)
     register_dhcp_routes(app, engine, ingress_lock)
     demo_enabled = register_demo(app)
+    if simulated:
+        register_demo_scenarios(app)
 
     @app.middleware("http")
     async def authorize(request: Request, call_next):
@@ -935,6 +938,8 @@ def render_panel(
     ])
     if flash:
         parts.append(f"<div class='card'>{esc(flash)}</div>")
+    if simulated:
+        parts.append(render_demo_scenarios())
     if not incs:
         parts.append("<div class='card'><h2>Nenhum incidente</h2>"
                      "<p class='muted'>Rode <code>noid replay</code>.</p></div>")
