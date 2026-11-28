@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Noid · Evidências do piloto · Incidente #1</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #142238; background: #f4f7fb; margin: 0; }
+main { max-width: 72rem; margin: auto; padding: clamp(1rem, 4vw, 3rem); }
+section { background: white; margin: 1rem 0; padding: 1rem; border: 1px solid #d5deeb;
+  border-radius: .6rem; overflow: auto; }
+h1, h2 { line-height: 1.2; }
+table { border-collapse: collapse; width: 100%; text-align: left; }
+td, th { padding: .55rem; border-bottom: 1px solid #d5deeb; vertical-align: top; }
+a { color: #064ea2; } :target { background: #fff3c7; }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+</style>
+</head>
+<body><main>
+<header>
+<h1>Dossiê de evidências do piloto</h1>
+<p>Incidente #1 · Site lab · Segmento iot-clinico-demo</p>
+<p>Classificação da evidência · <strong>synthetic</strong></p>
+<p>Registros de apoio à ISO/IEC 27001:2022 no escopo indicado.</p>
+</header><section><h2 id="controles">Controles do Anexo A</h2>
+<ul>
+<li>A.8.16 · Monitoramento · <a href="#observacoes">Alertas e proveniência</a></li>
+<li>A.5.25 · Avaliação de eventos · <a href="#avaliacao">Avaliação registrada</a></li>
+<li>A.5.26 · Resposta a incidentes · <a href="#resposta">Autorizações, ações e verificação</a></li>
+<li>A.8.15 · Registro de eventos · <a href="#trilha">Eventos de ação e auditoria</a></li>
+<li>A.5.28 · Coleta de evidências · <a href="#indice">Índice e preservação</a></li>
+</ul></section><section><h2 id="observacoes">Alertas e proveniência</h2><table><thead><tr><th scope="col">Registro Noid</th><th scope="col">Fonte</th><th scope="col">ID na fonte</th><th scope="col">Ocorrência</th><th scope="col">Recebimento</th><th scope="col">Site</th><th scope="col">Segmento</th><th scope="col">Origem</th><th scope="col">Assinatura</th></tr></thead><tbody><tr><td>1</td><td>suricata-eve</td><td>2001:2000</td><td>2026-11-28T16:31:00Z</td><td>2026-11-28T16:42:29.992094Z</td><td>lab</td><td>iot-clinico-demo</td><td>192.0.2.11</td><td>Alerta sintético de política de acesso</td></tr></tbody></table></section><section><h2 id="avaliacao">Avaliação registrada</h2><table><thead><tr><th scope="col">Abertura</th><th scope="col">ID do ativo registrado</th><th scope="col">Ativo registrado</th><th scope="col">Estado da identidade</th><th scope="col">Triagem</th><th scope="col">Motivo da revisão</th><th scope="col">Motivo registrado</th><th scope="col">Versão da regra</th></tr></thead><tbody><tr><td>2026-11-28T16:42:29.994438Z</td><td>1</td><td>device-demo-01</td><td>resolved</td><td>pending</td><td>—</td><td>Alerta sintético de política de acesso: ativo device-demo-01 no segmento iot-clinico-demo iniciou trafego para 198.51.100.10 (1 evento na janela).</td><td>rules-v1</td></tr></tbody></table></section><section><h2 id="resposta">Resposta a incidentes</h2><h3>Autorizações</h3><p>Pendente · nenhum registro disponível nesta exportação.</p><h3>Ações</h3><p>Pendente · nenhum registro disponível nesta exportação.</p><h3>Estado observado no conector</h3><p>Pendente · nenhum registro disponível nesta exportação.</p><h3>Efeito observado no tráfego</h3><p>pending · Efeito no tráfego pendente de observação independente no segmento.</p></section><section><h2 id="trilha">Trilha de eventos</h2><h3>Eventos de ação</h3><p>Pendente · nenhum registro disponível nesta exportação.</p><h3>Auditoria</h3><table><thead><tr><th scope="col">Registro</th><th scope="col">Horário</th><th scope="col">Autor</th><th scope="col">Evento</th><th scope="col">Entidade</th><th scope="col">ID da entidade</th><th scope="col">Detalhe</th></tr></thead><tbody><tr><td>4</td><td>2026-11-28 16:42:29.994734</td><td>noid</td><td>incident_opened</td><td>incident</td><td>1</td><td>Alerta sintético de política de acesso</td></tr></tbody></table></section><section><h2 id="indice">Índice de evidências e preservação</h2><ul><li><a href="#observacoes">Alertas vinculados</a> · 1 registro(s)</li><li><a href="#resposta">Autorizações</a> · 0 registro(s)</li><li><a href="#resposta">Ações</a> · 0 registro(s)</li><li><a href="#trilha">Eventos de ação</a> · 0 registro(s)</li><li><a href="#trilha">Auditoria</a> · 1 registro(s)</li></ul></section><section><h2 id="lacunas">Lacunas para validação no piloto</h2><table><thead><tr><th scope="col">Controle</th><th scope="col">Lacuna</th></tr></thead><tbody><tr><td>A.8.16</td><td>Confirmar a origem do sensor, a cobertura e as interrupções da coleta no segmento.</td></tr><tr><td>A.5.25</td><td>Registrar a decisão do operador e sua autoria quando houver avaliação humana.</td></tr><tr><td>A.5.26</td><td>Efeito no tráfego pendente de observação independente no segmento.</td></tr><tr><td>A.5.28</td><td>Pendente · validar acesso, retenção e preservação com o cliente piloto.</td></tr></tbody></table></section>
+<section><h2>Resultados do replay e limites do cenário</h2><ul><li><strong>A.8.16</strong> · H-001 foi adaptado como alerta. H-002 e H-003 são observações fictícias de disponibilidade mantidas no mock de origem.</li><li><strong>A.5.25</strong> · O incidente #1 foi associado ao ativo protegido. O alerta com identidade ambígua abriu o incidente #2 para revisão.</li><li><strong>A.5.26</strong> · A tentativa de aprovação no simulador retornou ativo protegido. A recusa foi observada na CLI e nenhum efeito clínico ou no tráfego foi medido.</li><li><strong>A.8.15</strong> · O replay deduplicou H-001. O registro H-D02, sem horário, ficou fora da ingestão.</li><li><strong>A.5.28</strong> · Este dossiê exporta os registros persistidos do incidente #1. A validação de disponibilidade e a guarda dos originais ficam pendentes.</li></ul></section></main></body></html>
