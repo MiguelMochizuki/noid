@@ -2,7 +2,7 @@
 
 ## Current status
 
-- Branch `feat/operator-app-ui` (from `origin/main`) adds the operator app at `/app`: Home (chat), Tasks (kanban), Agents and Logs, plus a shared incident panel. Not pushed; no PR yet.
+- Branch `feat/operator-app-ui` (from `origin/main`) adds the operator app at `/app`: Home (chat), Tasks (kanban), Agents and Logs, plus a shared incident panel. Pushed; open as PR #41 (https://github.com/MiguelMochizuki/noid/pull/41).
 - Built for the Hack IA Brasil demo (delivery 2026-11-28). It uses only the existing JSON API documented in `docs/integracao-frontend.md`; no backend behavior changed apart from serving the static files.
 - PR #29 (operator queue at `/operacao`, `action_reviews`) is still an open draft. This branch does not depend on it.
 
@@ -30,7 +30,7 @@
 
 ## Next steps
 
-1. Push the branch and open a PR when the user asks.
+1. Get PR #41 reviewed and merged; then delete the branch locally and on the remote.
 2. Decide browser auth for authenticated installs (cookie session or token login).
 3. If the chat should use a model, add a backend chat endpoint and swap the intent router in `home.js`.
 
