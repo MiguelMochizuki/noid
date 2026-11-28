@@ -128,6 +128,7 @@ if [ "$postgres_mode" = 1 ]; then
 fi
 docker run -d --name "$server" --network "$network" --cap-drop ALL --cap-add NET_ADMIN \
     --mount "type=bind,src=$repo/src,dst=/noid/src,readonly" \
+    -e PYTHONPYCACHEPREFIX=/tmp/noid-pycache -e PYTHONDONTWRITEBYTECODE=1 \
     -e PYTHONPATH=/noid/src -e "NOID_DATABASE_URL=$database_url" -e "NOID_TEST_POSTGRES_RECOVERY=$recovery" \
     -e "NOID_TEST_POSTGRES_CRASH_BEFORE_CREATE=$crash_before_create" \
     -e "NOID_TEST_POSTGRES_CRASH_BEFORE_DELETE=$crash_before_delete" \
@@ -508,6 +509,7 @@ for _ in range(4):
     assert action["status"] == "pending" and action["attempts"] == 0, detail
     state = request("/api/connector/state")
     assert not state["simulated"] and state["state"] == [], state
+    assert state["containment_paused"] is True, state
     assert not Path("/tmp/noid-kernel-create-attempts").exists()
     sleep(0.5)
 PY
@@ -590,7 +592,7 @@ while True:
     except URLError:
         assert monotonic() < deadline, "paused API did not become ready"
         sleep(0.1)
-assert not state["simulated"], state
+assert not state["simulated"] and state["containment_paused"] is True, state
 rule, = state["state"]
 assert rule["ip"] == sys.argv[1], state
 PY
