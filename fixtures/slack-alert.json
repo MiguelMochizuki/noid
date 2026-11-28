@@ -1,0 +1,1 @@
+{"event_type": "alert", "timestamp": "2026-11-28T12:00:00Z", "site": "lab", "segment": "iot-cam", "src_ip": "10.20.30.41", "dest_ip": "203.0.113.9", "dest_port": 4444, "proto": "TCP", "flow_id": 900001, "alert": {"gid": 1, "signature_id": 2099001, "signature": "NOID DEMO synthetic alert", "severity": 1}}

@@ -46,6 +46,7 @@ from .detect import detect_flows, emit_alerts
 from .flowio import FLOW_SOURCE as FLOW_FEED_SOURCE, load_flows, parse_flow
 from .ingest import _event_key, eve_already_ingested, insert_eve_alert
 from .remediation import LabRemediationPolicy
+from .slack import SlackNotifier, run_slack_sender
 from .dhcp_api import register_dhcp_routes
 from .triage import triage_incident
 from .worker import run_worker
@@ -129,6 +130,9 @@ def create_app(engine: Engine) -> FastAPI:
     simulated = mode == "sim"
     notice = SIM_BANNER if simulated else "nftables: estado do filtro Linux neste namespace."
     ingress_lock = Lock()
+    slack_notifier = SlackNotifier.from_env()
+    if slack_notifier is not None and access is None:
+        raise ValueError("Slack notifications require authenticated ingestion")
     auto_remediation = LabRemediationPolicy.from_env(access.site if access else "lab")
     connector_identity = mode
     if not simulated:
@@ -162,14 +166,22 @@ def create_app(engine: Engine) -> FastAPI:
         thread = None
         if access is not None:
             thread = Thread(target=run_worker, daemon=True,
-                            args=(engine, ingress_lock, auto_remediation, stop, connector))
+                            args=(engine, ingress_lock, auto_remediation, stop, connector,
+                                  slack_notifier))
             thread.start()
+        slack_thread = None
+        if slack_notifier is not None:
+            slack_thread = Thread(target=run_slack_sender, daemon=True,
+                                  args=(engine, slack_notifier, stop))
+            slack_thread.start()
         try:
             yield
         finally:
             stop.set()
             if thread is not None:
                 await asyncio.to_thread(thread.join, 5)
+            if slack_thread is not None:
+                await asyncio.to_thread(slack_thread.join, 5)
 
     app = FastAPI(title="Noid — painel de laboratorio", lifespan=lifespan)
     register_dhcp_routes(app, engine, ingress_lock)

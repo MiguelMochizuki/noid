@@ -22,6 +22,7 @@ from .db import (
     observations,
     utcnow,
 )
+from .slack import SlackNotifier, enqueue_delivery
 
 RULE_VERSION = "rules-v1"
 
@@ -101,7 +102,7 @@ def _reason(signature: str, dest_ip: str | None, dest_port: int | None,
     )
 
 
-def attach_observation(conn: Connection, obs) -> int:
+def attach_observation(conn: Connection, obs, notifier: SlackNotifier | None = None) -> int:
     """Correlaciona uma observacao com o incidente aberto correto."""
     res = resolve_asset(conn, obs.src_ip, obs.segment, obs.observed_at)
 
@@ -150,6 +151,8 @@ def attach_observation(conn: Connection, obs) -> int:
         incident_id = result.inserted_primary_key[0]
         audit(conn, "noid", "incident_opened", "incident", incident_id,
               review_reason or obs.signature)
+        if notifier is not None:
+            enqueue_delivery(conn, incident_id, notifier)
     else:
         incident_id = incident.id
         evidence_count = conn.execute(
