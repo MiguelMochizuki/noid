@@ -64,11 +64,12 @@ case "$reversal_recovery$crash_before_delete$expire_after_exhausted_deletes$rest
     *) echo 'Select only one reversal restart scenario.' >&2; exit 2 ;;
 esac
 timeout_remove="${NOID_TEST_TIMEOUT_FIRST_REMOVE:-0}"
-case "$recovery$reversal_recovery$timeout_remove" in
-    000|100|010|001) ;;
-    *) echo 'Select only one fault injection scenario.' >&2; exit 2 ;;
+paused_expiry="${NOID_TEST_POSTGRES_PAUSED_EXPIRY:-0}"
+case "$recovery$reversal_recovery$timeout_remove$paused_expiry" in
+    0000|1000|0100|0010|0001) ;;
+    *) echo 'Select only one optional test scenario.' >&2; exit 2 ;;
 esac
-postgres_mode=$((recovery + reversal_recovery))
+postgres_mode=$((recovery + reversal_recovery + paused_expiry))
 
 repo=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 context=$(mktemp -d)
@@ -170,6 +171,7 @@ docker run -d --name "$server" --network "$network" --cap-drop ALL --cap-add NET
     --mount "type=bind,src=$repo/src,dst=/noid/src,readonly" \
     -e PYTHONPYCACHEPREFIX=/tmp/noid-pycache -e PYTHONDONTWRITEBYTECODE=1 \
     -e PYTHONPATH=/noid/src -e "NOID_DATABASE_URL=$database_url" -e "NOID_TEST_POSTGRES_RECOVERY=$recovery" \
+    -e "NOID_TEST_POSTGRES_PAUSED_EXPIRY=$paused_expiry" \
     -e "NOID_TEST_POSTGRES_CRASH_BEFORE_CREATE=$crash_before_create" \
     -e "NOID_TEST_POSTGRES_CRASH_BEFORE_DELETE=$crash_before_delete" \
     -e "NOID_TEST_POSTGRES_EXPIRE_AFTER_EXHAUSTED_DELETES=$expire_after_exhausted_deletes" \
@@ -207,7 +209,8 @@ NFT_WRAPPER
             chmod +x /tmp/noid-test-bin/nft
             export PATH="/tmp/noid-test-bin:$PATH"
         fi
-        if [ "$NOID_TEST_POSTGRES_RECOVERY" = 1 ] || [ "$NOID_TEST_POSTGRES_REVERSAL_RECOVERY" = 1 ]; then
+        if [ "$NOID_TEST_POSTGRES_RECOVERY" = 1 ] || [ "$NOID_TEST_POSTGRES_REVERSAL_RECOVERY" = 1 ] ||
+           [ "$NOID_TEST_POSTGRES_PAUSED_EXPIRY" = 1 ]; then
             exec sleep 300
         fi
         exec python -c "from noid.cli import main; raise SystemExit(main())" serve --port 8081
@@ -278,6 +281,11 @@ if [ "$NOID_TEST_POSTGRES_RESTART_AFTER_COMPLETED_DELETE_TIMEOUT" = 1 ] &&
     kill -KILL "$(cat /tmp/noid-worker.pid)"
     exit 0
 fi
+if [ "$NOID_TEST_POSTGRES_PAUSED_EXPIRY" = 1 ] &&
+   [ "$1" = delete ] && [ "$2" = element ] && [ "$3" = inet ] &&
+   [ "$4" = noid_lab ] && [ "$5" = blocked_v4 ]; then
+    printf '%s\n' delete >> /tmp/noid-kernel-delete-calls
+fi
 if [ "$NOID_TEST_POSTGRES_REVERSAL_RECOVERY" = 1 ] &&
    [ "$1" = delete ] && [ "$2" = element ] && [ "$3" = inet ] &&
    [ "$4" = noid_lab ] && [ "$5" = blocked_v4 ]; then
@@ -318,7 +326,15 @@ cat > /tmp/noid-launch <<'LAUNCH'
 export PATH="/tmp/noid-crash-bin:$PATH"
 export NOID_PAUSE_CONTAINMENT="${1:-0}"
 echo "$$" > /tmp/noid-worker.pid
-exec python -c 'from noid.cli import main; raise SystemExit(main())' serve --port 8081 >>/tmp/noid-worker.log 2>&1
+exec python -c '
+import os
+from noid import remediation
+from noid.cli import main
+
+if os.environ["NOID_TEST_POSTGRES_PAUSED_EXPIRY"] == "1":
+    remediation.TTL_SECONDS = 40
+raise SystemExit(main())
+' serve --port 8081 >>/tmp/noid-worker.log 2>&1
 LAUNCH
 chmod +x /tmp/noid-launch
 SETUP
@@ -1134,6 +1150,90 @@ if [ "$restart_after_completed_delete_timeout" = 1 ]; then
     printf '%s\n' 'Recovery after completed delete timed out: no second delete call.'
 fi
 printf '%s\n' 'Recovery: the same PostgreSQL reversal completed with one native delete.'
+elif [ "$paused_expiry" = 1 ]; then
+stop_noid
+docker exec -d "$server" /tmp/noid-launch 1
+containment_id=$(docker exec -i "$server" python - "$incident" "$target_ip" <<'PY'
+import json
+import sys
+from time import monotonic, sleep
+from urllib.error import URLError
+from urllib.request import Request, urlopen
+
+headers = {"Authorization": "Bearer test-operator-token-for-qa"}
+url = f"http://127.0.0.1:8081/api/incidents/{sys.argv[1]}"
+def get(path):
+    with urlopen(Request(path, headers=headers), timeout=3) as response:
+        return json.load(response)
+
+state_url = "http://127.0.0.1:8081/api/connector/state"
+ready_deadline = monotonic() + 10
+while True:
+    try:
+        state = get(state_url)
+        break
+    except URLError:
+        assert monotonic() < ready_deadline, "paused API did not become ready"
+        sleep(0.1)
+assert not state["simulated"] and state["containment_paused"] is True, state
+rule, = state["state"]
+before = get(url)
+action, = before["actions"]
+assert before["incident"]["status"] == "contained", before
+assert action["kind"] == "contain" and action["status"] == "verified", before
+assert rule["ip"] == sys.argv[2] and rule["rule_id"] == action["connector_rule_id"], state
+
+print(action["id"])
+PY
+)
+expect_target_blocked
+probe "$neighbor"
+printf '%s\n' 'Paused: the same verified rule still blocks only the target.'
+
+docker exec -i "$server" python - "$incident" "$containment_id" <<'PY'
+import json
+import sys
+from time import monotonic, sleep
+from urllib.request import Request, urlopen
+
+headers = {"Authorization": "Bearer test-operator-token-for-qa"}
+
+def get(path):
+    with urlopen(Request("http://127.0.0.1:8081" + path, headers=headers), timeout=3) as response:
+        return json.load(response)
+
+incident_id, containment_id = map(int, sys.argv[1:])
+deadline = monotonic() + 55
+while True:
+    detail = get(f"/api/incidents/{incident_id}")
+    if detail["incident"]["status"] == "open":
+        contain, reversal = detail["actions"]
+        assert contain["kind"] == "contain" and contain["status"] == "reverted", detail
+        assert reversal["kind"] == "revert" and reversal["status"] == "reverted", detail
+        assert reversal["reverts_action_id"] == contain["id"] == containment_id, detail
+        assert reversal["attempts"] == 0, detail
+        assert any(event["action_id"] == reversal["id"] and event["event"] == "expiry_registered"
+                   for event in detail["action_events"]), detail
+        state = get("/api/connector/state")
+        assert state["containment_paused"] is True and state["state"] == [], state
+        break
+    assert detail["incident"]["status"] == "contained" and monotonic() < deadline, detail
+    sleep(0.2)
+PY
+docker exec -i "$server" python - <<'PY'
+import json
+import subprocess
+
+state = json.loads(subprocess.check_output(
+    ["nft", "-j", "list", "set", "inet", "noid_lab", "blocked_v4"],
+))
+blocked, = [obj["set"] for obj in state["nftables"] if "set" in obj]
+assert not blocked.get("elem"), blocked
+PY
+docker exec "$server" test ! -e /tmp/noid-kernel-delete-calls
+probe "$target"
+probe "$neighbor"
+printf '%s\n' 'Natural expiry while paused: kernel set empty, target reachable, incident reopened without a delete.'
 else
 docker exec -i "$server" python - "$incident" "$first_reversal_id" "$pause_after_create" <<'PY'
 import json
@@ -1173,4 +1273,8 @@ fi
 if [ "$pause_after_create" = 1 ]; then
     printf '%s\n' 'PASS: while paused, the worker recovered the existing native rule without creating it again, and authenticated reversal restored access.'
 fi
-printf '%s\n' 'PASS: native nftables containment blocked the target, preserved the neighbor, and authenticated reversal restored target access on a new connection.'
+if [ "$paused_expiry" = 1 ]; then
+    printf '%s\n' 'PASS: native containment expired while paused and target access returned on a new connection.'
+else
+    printf '%s\n' 'PASS: native nftables containment blocked the target, preserved the neighbor, and authenticated reversal restored target access on a new connection.'
+fi
