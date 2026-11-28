@@ -64,7 +64,10 @@ async function route() {
     cleanup = (await module.mount(view, shell)) || null;
     hydrateIcons(view);
   } catch (error) {
-    view.innerHTML = `<div class="error-box">Não foi possível abrir esta tela. ${error.message}</div>`;
+    const message = document.createElement('div');
+    message.className = 'error-box';
+    message.textContent = `Não foi possível abrir esta tela. ${error.message}`;
+    view.replaceChildren(message);
   }
 }
 
@@ -91,8 +94,9 @@ async function refreshNotice() {
   const banner = document.querySelector('#sim-banner');
   try {
     const state = await getConnector();
-    banner.hidden = !state.simulated;
-    if (state.simulated) banner.textContent = state.notice || 'Conector simulado. A contenção não reflete tráfego real.';
+    const notice = state.simulated ? state.notice || 'Conector simulado. A contenção não reflete tráfego real.' : '';
+    banner.hidden = !state.simulated && !state.containment_paused;
+    banner.textContent = [state.containment_paused ? 'Contenção pausada.' : '', notice].filter(Boolean).join(' ');
   } catch {
     banner.hidden = false;
     banner.textContent = 'Não foi possível consultar o estado do conector.';

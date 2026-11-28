@@ -4,5 +4,6 @@
 __pycache__/
 *.egg-info/
 noid-lab.db
+noid-demo.db
 .serena/
 .pytest_cache/

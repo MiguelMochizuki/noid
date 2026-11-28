@@ -11,6 +11,31 @@ Investiga sozinho, prova com evidência, executa só com o seu aval — e desfaz
 [Avaliação adversarial](docs/avaliacao-adversarial-noid.md)
 
 [Agente de resposta: Jev + Devin sobre o tráfego ao vivo](docs/agente-noid.md)
+
+## Testar em um comando
+
+Requer Python 3.12. Não precisa de login, chave de API nem banco externo.
+
+```bash
+python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
+.venv/bin/noid demo
+```
+
+Abra http://localhost:8080/app. Em cerca de 2 minutos, um dia de tráfego de rede do dataset chega ao vivo. Os detectores abrem incidentes e o agente decide cada um:
+
+- contém o dispositivo comprometido;
+- só sinaliza equipamento clínico protegido;
+- pede revisão humana quando a identidade é incerta;
+- registra um BO com recomendações para a equipe.
+
+Onde ver o resultado:
+
+- **Painel:** `/app`, na aba Tarefas, e a fila em `/operacao`.
+- **Decisões do agente:** `/api/agent`.
+- **BO de um incidente:** `/incidents/9/bo`, a câmera com Mirai.
+
+`noid demo --speed 0` envia o dia inteiro de uma vez. A demo usa o conector simulado, então "contido" significa a regra no estado simulado, sem efeito em tráfego real.
+
 ## Demo de laboratório
 
 Primeira fatia local e reproduzível do fluxo da RFC: replay de alertas
@@ -59,8 +84,8 @@ alimentada pela API JSON:
 
 O nome do operador fica nas configurações (rodapé do menu lateral) e é o
 autor das ações no modo laboratório. Com `NOID_ACCESS_JSON`, abra `/app` e
-informe o token de operador quando solicitado. O token fica apenas na aba
-atual (`sessionStorage`) e é enviado como `Authorization: Bearer` nas chamadas
+informe o token de operador quando solicitado. O aplicativo mantém o token em
+memória até recarregar a página e o envia como `Authorization: Bearer` nas chamadas
 à API. As credenciais não são gravadas no código nem em `localStorage`.
 
 ### O que o replay mostra
@@ -438,3 +463,27 @@ Para validar com evidências reais, o cliente precisa:
 
 O exportador atual é voltado ao laboratório sintético. A integração das
 fontes reais e a coleta das medições de tráfego ficam para o piloto autorizado.
+
+## Demo bancária local
+
+Com Docker e Docker Compose v2.17 ou superior, rode na raiz do repositório:
+
+```sh
+docker compose -f docker-compose.bank-demo.yml up --build -d
+docker compose -f docker-compose.bank-demo.yml logs -f app
+```
+
+Quando o log mostrar que o painel subiu, abra [Noid · demo bancária](http://127.0.0.1:18083/app#tasks).
+Use a credencial local de operador `bank-demo-operator-token-local` quando o formulário solicitar.
+O endereço alternativo pode ser configurado com `NOID_BANK_DEMO_PORT`.
+
+O Compose carrega automaticamente a amostra bancária sintética no PostgreSQL dedicado.
+O Kanban deve mostrar quatro incidentes de microdébitos em massa com evidências.
+Em uma instalação nova, são esperados 5.008 fluxos persistidos, 330 duplicatas,
+44 registros inválidos ignorados e 16 alertas emitidos. O detector usa a
+telemetria da amostra. A demo permanece em observação, com conector simulado,
+contenção pausada e notificações externas desabilitadas.
+
+Para parar, use `docker compose -f docker-compose.bank-demo.yml down`.
+Os dados ficam no volume dedicado. O serviço é publicado apenas em loopback
+e as credenciais incluídas são exclusivas do laboratório sintético.

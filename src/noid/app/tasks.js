@@ -1,7 +1,7 @@
 // Tasks: kanban of incidents grouped by API state, with drag mapped to real actions
 // (approve, revert, resolve) and live cursors showing what each agent is working on.
 import {
-  getIncidents, getActions, getDevices, approve, revert, resolve,
+  getIncidents, getActions, getDevices, getConnector, approvalUnavailable, approve, revert, resolve,
   ACTION_STATUS, PRIORITY, TRIAGE_STATUS, tag, esc, timeAgo, toast, confirmAction, changes,
 } from './api.js';
 import { AGENTS } from './agents-data.js';
@@ -47,6 +47,7 @@ function dropRule(item, target) {
   if (from === 'review') return 'Confirme a identidade da máquina antes de conter.';
   if (target === 'review') return 'A revisão de identidade é definida pelo Noid.';
   if (from === 'open' && (target === 'contained' || target === 'containing')) {
+    if (item.approvalUnavailable) return item.approvalUnavailable;
     if (item.asset?.protected) return 'Ativo protegido: a política recusa contenção.';
     return true;
   }
@@ -231,7 +232,10 @@ export function mount(root, shell) {
 
   async function load() {
     try {
-      const [incidents, actions, devices] = await Promise.all([getIncidents(), getActions(), getDevices()]);
+      const [incidents, actions, devices, connector] = await Promise.all([
+        getIncidents(), getActions(), getDevices(), getConnector().catch(() => null),
+      ]);
+      const approvalRestriction = approvalUnavailable(connector);
       const assets = new Map(devices.map((device) => [device.id, device]));
       const latest = new Map();
       for (const action of actions) {
@@ -239,7 +243,7 @@ export function mount(root, shell) {
         if (!previous || action.id > previous.id) latest.set(action.incident_id, action);
       }
       items = incidents.map((incident) => {
-        const item = { incident, action: latest.get(incident.id) ?? null, asset: assets.get(incident.asset_id) ?? null };
+        const item = { incident, action: latest.get(incident.id) ?? null, asset: assets.get(incident.asset_id) ?? null, approvalUnavailable: approvalRestriction };
         item.column = columnFor(item);
         return item;
       }).sort((a, b) => (PRIORITY_RANK[a.incident.priority] ?? 3) - (PRIORITY_RANK[b.incident.priority] ?? 3) || b.incident.id - a.incident.id);
