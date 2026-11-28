@@ -65,6 +65,12 @@ case "$reversal_recovery$crash_before_delete$expire_after_exhausted_deletes$rest
 esac
 timeout_remove="${NOID_TEST_TIMEOUT_FIRST_REMOVE:-0}"
 paused_expiry="${NOID_TEST_POSTGRES_PAUSED_EXPIRY:-0}"
+verified_expiry_while_stopped="${NOID_TEST_POSTGRES_VERIFIED_EXPIRY_WHILE_STOPPED:-0}"
+case "$verified_expiry_while_stopped$paused_expiry" in
+    00|01) ;;
+    10) paused_expiry=1 ;;
+    *) echo 'Select only one verified expiry scenario.' >&2; exit 2 ;;
+esac
 case "$recovery$reversal_recovery$timeout_remove$paused_expiry" in
     0000|1000|0100|0010|0001) ;;
     *) echo 'Select only one optional test scenario.' >&2; exit 2 ;;
@@ -1152,6 +1158,41 @@ fi
 printf '%s\n' 'Recovery: the same PostgreSQL reversal completed with one native delete.'
 elif [ "$paused_expiry" = 1 ]; then
 stop_noid
+if [ "$verified_expiry_while_stopped" = 1 ]; then
+    read_verified_containment() {
+        docker exec "$postgres" psql -U noid -d noid -Atc \
+          "select a.id from actions a join incidents i on i.id = a.incident_id
+           where a.kind = 'contain' and a.status = 'verified' and i.status = 'contained'
+           and not exists (select 1 from actions r where r.incident_id = i.id and r.kind = 'revert')"
+    }
+    containment_id=$(read_verified_containment)
+    case "$containment_id" in *[!0-9]*|'') exit 1;; esac
+    docker exec "$server" nft "get element inet noid_lab blocked_v4 { $target_ip }" >/dev/null
+    expect_target_blocked
+    docker exec -i "$server" python - <<'PY'
+import json
+import subprocess
+from time import monotonic, sleep
+
+deadline = monotonic() + 50
+while True:
+    state = json.loads(subprocess.check_output(
+        ["nft", "-j", "list", "set", "inet", "noid_lab", "blocked_v4"],
+    ))
+    blocked, = [obj["set"] for obj in state["nftables"] if "set" in obj]
+    if not blocked.get("elem"):
+        break
+    assert monotonic() < deadline, blocked
+    sleep(0.5)
+PY
+    probe "$target"
+    probe "$neighbor"
+    docker exec "$server" sh -c '! kill -0 "$(cat /tmp/noid-worker.pid)" 2>/dev/null'
+    test "$(read_verified_containment)" = "$containment_id"
+    docker exec "$server" test ! -e /tmp/noid-kernel-delete-calls
+    printf '%s\n' 'While Noid was stopped: kernel rule expired and both clients reached the service; PostgreSQL still recorded verified containment.'
+    docker exec -d "$server" /tmp/noid-launch 1
+else
 docker exec -d "$server" /tmp/noid-launch 1
 containment_id=$(docker exec -i "$server" python - "$incident" "$target_ip" <<'PY'
 import json
@@ -1189,11 +1230,13 @@ PY
 expect_target_blocked
 probe "$neighbor"
 printf '%s\n' 'Paused: the same verified rule still blocks only the target.'
+fi
 
 docker exec -i "$server" python - "$incident" "$containment_id" <<'PY'
 import json
 import sys
 from time import monotonic, sleep
+from urllib.error import URLError
 from urllib.request import Request, urlopen
 
 headers = {"Authorization": "Bearer test-operator-token-for-qa"}
@@ -1203,6 +1246,16 @@ def get(path):
         return json.load(response)
 
 incident_id, containment_id = map(int, sys.argv[1:])
+ready_deadline = monotonic() + 10
+while True:
+    try:
+        state = get("/api/connector/state")
+        break
+    except URLError:
+        assert monotonic() < ready_deadline, "paused API did not become ready"
+        sleep(0.1)
+assert not state["simulated"] and state["containment_paused"] is True, state
+
 deadline = monotonic() + 55
 while True:
     detail = get(f"/api/incidents/{incident_id}")
