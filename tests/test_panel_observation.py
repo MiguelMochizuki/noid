@@ -103,6 +103,8 @@ def test_panel_http_login_is_limited_to_loopback(secured_app):
     token = ACCESS["operator"]["operator-01"]
     with TestClient(secured_app(), base_url="http://noid.example",
                     client=("192.0.2.20", 12345)) as client:
+        page = client.get("/")
+        assert page.status_code == 403 and "/panel/login" not in page.text
         response = client.post("/panel/login", data={"token": token},
                                headers={"Origin": str(client.base_url)})
         assert response.status_code == 403

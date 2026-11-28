@@ -296,6 +296,11 @@ def create_app(engine: Engine) -> FastAPI:
                     return response
                 panel_sessions.pop(session_id, None)
                 if (request.method, path) == ("GET", "/"):
+                    if not panel_transport_allowed(request):
+                        return HTMLResponse(
+                            "<p>Use HTTPS para acessar o painel fora do laboratório local.</p>",
+                            status_code=403, headers={"Cache-Control": "no-store"},
+                        )
                     return panel_login_page()
             role = {
                 ("POST", "/api/events/suricata"): "suricata",
