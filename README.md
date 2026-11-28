@@ -1,6 +1,6 @@
-# Xeque
+# Noid
 
-Xeque no golpe antes do mate na sua conta.
+Agente autônomo de resposta defensiva: do alerta à contenção aprovada, com evidência e reversão.
 
 [Leia a RFC do Noid](docs/rfc-noid.md)
 
