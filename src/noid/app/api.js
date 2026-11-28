@@ -1,17 +1,8 @@
 // API client, operator identity, labels and small UI helpers shared by every view.
 
-const TOKEN_KEY = 'noid.operator-token';
-let operatorToken = readToken();
+let operatorToken = '';
 let tokenPrompt = null;
-
-function readToken() {
-  try { return sessionStorage.getItem(TOKEN_KEY) || ''; } catch { return ''; }
-}
-
-function clearToken() {
-  operatorToken = '';
-  try { sessionStorage.removeItem(TOKEN_KEY); } catch { /* storage blocked */ }
-}
+try { sessionStorage.removeItem('noid.operator-token'); } catch { /* storage unavailable */ }
 
 function requestOperatorToken(reason) {
   if (tokenPrompt) return tokenPrompt;
@@ -26,12 +17,12 @@ function requestOperatorToken(reason) {
   const prompt = new Promise((resolve, reject) => {
     dialog.addEventListener('close', () => {
       const value = input.value.trim();
+      input.value = '';
       if (dialog.returnValue !== 'connect' || !value) {
         reject(new Error('Autenticação cancelada.'));
         return;
       }
       operatorToken = value;
-      try { sessionStorage.setItem(TOKEN_KEY, value); } catch { /* keep it in memory for this page */ }
       resolve(value);
     }, { once: true });
   });
@@ -55,17 +46,19 @@ async function send(path, body, token) {
 }
 
 export async function api(path, body) {
-  let response = await send(path, body, operatorToken);
+  const initialToken = operatorToken;
+  let token = initialToken;
+  let response = await send(path, body, initialToken);
   if (response.status === 401 || response.status === 403) {
-    clearToken();
-    const token = await requestOperatorToken(response.status === 403
+    if (operatorToken === initialToken) operatorToken = '';
+    token = operatorToken || await requestOperatorToken(response.status === 403
       ? 'A credencial não tem papel de operador'
       : 'Conectar à API');
     response = await send(path, body, token);
   }
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    if (response.status === 401 || response.status === 403) clearToken();
+    if ((response.status === 401 || response.status === 403) && operatorToken === token) operatorToken = '';
     const detail = typeof data.detail === 'string' ? data.detail : `API indisponível (${response.status})`;
     throw Object.assign(new Error(detail), { status: response.status, data });
   }
@@ -81,6 +74,12 @@ export const getDevices = () => api('/api/devices');
 export const getActions = (params = '') => api(`/api/actions?limit=1000${params}`);
 export const getAudit = (params = '') => api(`/api/audit?limit=500${params}`);
 export const getConnector = () => api('/api/connector/state');
+export function approvalUnavailable(state) {
+  if (!state) return 'Estado do conector indisponível.';
+  if (state.containment_paused) return 'Contenção pausada.';
+  if (state.simulated !== true) return 'A contenção nativa exige uma política configurada.';
+  return '';
+}
 export const getEvents = (params = '') => api(`/api/events?limit=500${params}`);
 
 // Write endpoints. The operator name is the author in lab mode.

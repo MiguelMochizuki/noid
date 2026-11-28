@@ -2,7 +2,7 @@
 // why the agent acted or stopped, what it recommends, what was executed and what the
 // operator can do next. Evidence and the unified timeline sit below.
 import {
-  getIncident, getInvestigation, getTimeline, approve, revert, resolve, triage, parseTriage,
+  getIncident, getInvestigation, getTimeline, getConnector, approvalUnavailable, approve, revert, resolve, triage, parseTriage,
   INCIDENT_STATUS, ACTION_STATUS, PRIORITY, TRIAGE_STATUS, tag, esc, formatDate, toast, confirmAction, changes,
 } from './api.js';
 
@@ -83,10 +83,10 @@ function actionsSection(actions) {
   return `<section class="inc-section"><h3>O que foi executado</h3><ul class="inc-actions">${rows}</ul></section>`;
 }
 
-function controls(incident, latest) {
+function controls(incident, latest, asset, connector) {
   if (incident.status === 'resolved') return '<p class="muted inc-controls-note">Incidente encerrado.</p>';
   const active = latest && (ACTIVE.has(latest.status) || latest.status === 'verified');
-  const canApprove = !incident.needs_review && incident.status === 'open' && !active;
+  const canApprove = !approvalUnavailable(connector) && !asset?.protected && !incident.needs_review && incident.status === 'open' && !active;
   const canRevert = latest?.kind === 'contain' && ['verified', 'applied'].includes(latest.status);
   return `<div class="inc-controls">
     ${canApprove ? `<div class="inc-approve">
@@ -125,7 +125,7 @@ function timelineSection(timeline) {
   return `<section class="inc-section"><h3>Linha do tempo</h3><ol class="inc-timeline">${rows}</ol></section>`;
 }
 
-function render(detail, investigation, timeline) {
+function render(detail, investigation, timeline, connector) {
   const { incident, asset, evidence = [], actions = [] } = detail;
   const latest = actions.at(-1) ?? null;
   return `
@@ -135,7 +135,7 @@ function render(detail, investigation, timeline) {
       <p class="muted mono inc-when">Aberto em ${esc(formatDate(incident.opened_at))}</p>
     </div>
     ${incident.needs_review ? `<div class="inc-review" role="note"><strong>Revisão de identidade necessária</strong><p>${esc(incident.review_reason)}</p><small>A contenção fica bloqueada até a máquina ser confirmada.</small></div>` : ''}
-    ${controls(incident, latest)}
+    ${controls(incident, latest, asset, connector)}
     ${machineSection(incident, asset)}
     <section class="inc-section"><h3>Por que</h3><p>${esc(incident.reason)}</p></section>
     ${recommendationSection(investigation)}
@@ -154,10 +154,11 @@ export function openIncidentPanel(id, shell) {
     async function load() {
       const n = ++request;
       try {
-        const [detail, investigation, timeline] = await Promise.all([
+        const [detail, investigation, timeline, connector] = await Promise.all([
           getIncident(id),
           getInvestigation(id).catch((error) => (error.status === 404 ? null : Promise.reject(error))),
           getTimeline(id).catch(() => []),
+          getConnector().catch(() => null),
         ]);
         if (n !== request) return;
         if (detail.error || !detail.incident) {
@@ -170,7 +171,7 @@ export function openIncidentPanel(id, shell) {
         const note = body.querySelector('#inc-note')?.value ?? '';
         const ttl = body.querySelector('#inc-ttl')?.value;
         const scroll = body.scrollTop;
-        body.innerHTML = render(detail, investigation, timeline);
+        body.innerHTML = render(detail, investigation, timeline, connector);
         if (resolveOpen) body.querySelector('.inc-resolve')?.setAttribute('open', '');
         if (body.querySelector('#inc-note')) body.querySelector('#inc-note').value = note;
         if (ttl && body.querySelector('#inc-ttl')) body.querySelector('#inc-ttl').value = ttl;
