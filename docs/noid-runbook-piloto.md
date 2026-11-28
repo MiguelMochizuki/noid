@@ -129,26 +129,34 @@ completa, **nenhuma** ação de contenção registrada e conectividade dos
 dois clientes estável do início ao fim. Qualquer divergência →
 interrompa e registre o estado observado antes de retomar.
 
-### Pendências do operador do cliente (antes do ensaio de campo)
+### Pendências do operador do cliente
+
+**Obrigatórias para o ensaio de observação** (bloqueiam o início):
+
+- Autorizar os **feeds** (suricata e DHCP) com tokens por papel e o site
+  correto; confirmar quem detém cada token (sem registrar os valores).
+- Definir **janela, segmento e alvo** autorizados para a observação.
+- Confirmar o **caminho do tráfego** alvo→serviço com sondas autorizadas
+  e registrar o baseline TCP dos dois clientes.
+- Prover **instância e PostgreSQL dedicados** e concordar com os
+  critérios de interrupção da ficha.
+
+**Somente para habilitar a contenção** (critérios da etapa seguinte;
+**não bloqueiam** a observação com conector simulado):
 
 - Identificar e autorizar o **ponto de controle** (host/appliance onde o
   firewall dedicado viveria) e confirmar acesso de leitura ao ruleset.
 - Confirmar o **IP que o firewall vê** para alvo e vizinho; se NAT ou
   proxy compartilhar o IP observado, o recorte atual (IPv4 de origem em
-  uma porta) conteria os dois — **interromper a preparação**.
+  uma porta) conteria os dois — **interromper a preparação da
+  contenção**.
 - Preencher os **campos de topologia** da ficha: namespace, interface/
   segmento efetivo, hook, prioridades, regras e precedências do caminho;
   confirmar que o tráfego passa pelo hook `input` e que o destino é
   local ao namespace.
-- Confirmar o **caminho do tráfego** alvo→serviço com sondas autorizadas
-  e registrar o baseline TCP dos dois clientes.
-- Autorizar os **feeds** (suricata e DHCP) com tokens por papel e o site
-  correto; confirmar quem detém cada token (sem registrar os valores).
-- Definir **janela, segmento e alvo** autorizados e aprovar
-  explicitamente o comportamento atual: ação `pending` pode executar no
-  reinício do worker.
-- Confirmar que um operador tem acesso à **reversão autenticada** e
-  concordância sobre os critérios de interrupção da ficha.
+- Confirmar que um operador tem acesso à **reversão autenticada**.
+- Aprovar explicitamente o comportamento atual: ação `pending` pode
+  executar no reinício do worker.
 - Escolher o conector da etapa de contenção (`nftables` nativo ou
   appliance — OPNsense segue candidato, não validado).
 - Aprovar a política pré-autorizada (um dispositivo, uma assinatura, um
@@ -248,14 +256,22 @@ regra ou elemento fora do escopo dedicado; divergência banco/kernel sem
 explicação; reversão incerta; ausência de conectividade após a reversão;
 fim da janela do piloto ou mudança de topologia.
 
-**Como parar.** Desativar a automação (`NOID_AUTO_REMEDIATE` ≠ 1 com
-reinício, ou revogar os tokens de ingestão) **impede novas autorizações —
-e só isso**. Não há endpoint de cancelamento de fila nem suspensão
-imediata de escritas:
+**Como parar.** `NOID_AUTO_REMEDIATE=0` sozinho **impede novas
+autorizações — e só isso**: ações já autorizadas seguem elegíveis.
+Revogar os tokens de ingestão também só corta novos eventos. Não há
+endpoint de cancelamento de fila nem suspensão imediata de escritas —
+a configuração é lida no processo; não conte com recarga a quente:
 
-- Uma **ação já autorizada** (`pending`) pode **executar no reinício** —
-  o worker retoma pendências. Esse comportamento atual precisa ser
-  aprovado explicitamente para o piloto.
+- Para impedir que **contenções pendentes gerem novos creates**, pare o
+  serviço e reinicie com `NOID_PAUSE_CONTAINMENT=1`. Em pausa, o worker
+  não executa `contain` pendente e a reconciliação manual respeita a
+  mesma pausa.
+- Uma **ação já autorizada** (`pending`) pode **executar no reinício**
+  fora de pausa — o worker retoma pendências. Esse comportamento atual
+  precisa ser aprovado explicitamente para o piloto.
+- Uma **regra já aplicada permanece** na pausa: a pausa não desfaz
+  contenção ativa. A **reversão manual autenticada** e a remoção por
+  **expiração** continuam disponíveis durante a pausa.
 - A reconciliação (`POST /api/reconcile`) continua ativa e pode reverter
   contenções expiradas; não resolve todo `indeterminate`.
 - A API de reversão exige o serviço em execução — subi-lo também reativa
