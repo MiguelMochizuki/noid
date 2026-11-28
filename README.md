@@ -12,6 +12,28 @@ Investiga sozinho, prova com evidência, executa só com o seu aval — e desfaz
 
 [Agente de resposta: Jev + Devin sobre o tráfego ao vivo](docs/agente-noid.md)
 
+## Testar a demo online
+
+A demo está publicada em https://noid-production-cafe8e9a.up.railway.app. Não precisa instalar nada.
+
+1. Abra https://noid-production-cafe8e9a.up.railway.app/app.
+2. Quando o app pedir a credencial de operador, cole:
+
+   ```
+   ubNGwj5obl7uj4d_jfyn1d5cKlqoHQnm
+   ```
+
+3. Abra um incidente. O detalhe mostra a decisão do agente, cada ferramenta que ele chamou e o BO (registro da ocorrência) com recomendações e próximos passos. O primeiro passo traz o link da sessão do Devin que decidiu o caso.
+
+A mesma credencial abre o painel em `/` e a fila de operação em `/operacao`.
+
+O que saber antes de testar:
+
+- **Contenção simulada.** O conector é o simulador (`NOID_CONNECTOR=sim`). "Contido" significa que a regra foi aplicada no estado simulado. Nenhum tráfego real é bloqueado.
+- **Dados sintéticos.** Os incidentes vêm do dataset de tráfego deste repositório. Não envie dados reais.
+- **O agente age em incidentes novos.** Os incidentes da demo online já foram decididos. Para ver o agente decidir ao vivo, rode a demo local da próxima seção.
+- **Credencial pública e temporária.** Ela dá acesso de operador só a esta demo e será revogada depois do Hack IA Brasil.
+
 ## Testar em um comando
 
 Requer Python 3.12. Não precisa de login, chave de API nem banco externo.
