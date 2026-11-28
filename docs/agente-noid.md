@@ -57,6 +57,16 @@ Com o cérebro `devin`, o Noid cria uma sessão na API v3 (`POST /v3/organizatio
 - `registrar_bo` recusa IDs de evidência de outro incidente e uma decisão incoerente com a ação real (`contido` só quando a contenção foi aceita). Também filtra códigos MITRE inválidos.
 - O replay remove as colunas do gabarito (`label`, `classe`, `anomaly_type`, `evidencia`, `app_guess` etc.).
 
+## Pedido de decisão no Slack
+
+Quando a decisão é `sinalizado` ou `revisao_humana`, o agente não age e pede a decisão de uma pessoa. O cérebro (Devin, Qwen no Featherless ou outro LLM) escreve esse pedido em `mensagem_slack`, no próprio `registrar_bo`. O backend recusa o BO sem a mensagem, e o roteiro por regras gera uma mensagem fixa.
+
+Com `NOID_SLACK_ENABLED=1`, `NOID_SLACK_CHANNEL` e `NOID_SLACK_BOT_TOKEN` (as mesmas variáveis de [runbook-slack-notifications.md](runbook-slack-notifications.md)), o Noid envia a mensagem ao canal assim que o BO é gravado. Se `NOID_AGENT_URL` estiver definida, a mensagem leva o link do BO.
+
+A mensagem vai **como o modelo escreveu, com IP e nome do dispositivo**. Isso é diferente do cartão de incidente novo, que é sanitizado. Use um canal privado do SOC.
+
+O desfecho fica em `bo.slack.status` (`sent`, `failed`, `indeterminate`, `retry`, `nao_configurado` ou `erro_config`) e na auditoria (`agent_slack_*`). Cada pedido tem uma tentativa. Se o processo cair entre gravar o BO e enviar, o agente reenvia o pedido na próxima partida; nesse caso pode sair uma mensagem duplicada.
+
 ## Jev
 
 `NOID_AGENT_JEV=1` liga o Simple Jev (demo pública da Featherless, até 2 req/s). Com `FEATHERLESS_API_KEY` e `SIMPLE_JEV_URL`, usa o plano pago. Cada chamada leva um exemplo rotulado por categoria, de `fixtures/jev-examples.json`. Os exemplos vêm da primeira metade do dia, a mesma separação temporal da integração em lote. Ao contrário do lote, ransomware, túnel DNS e beaconing também têm exemplo. No roteiro por regras, o Jev só veta a contenção quando classifica o fluxo como `normal`.

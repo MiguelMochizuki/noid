@@ -17,6 +17,7 @@ Sem LLM configurado (ou se ele falhar), o mesmo roteiro roda por regras.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import time
@@ -43,6 +44,8 @@ from .flowio import _parse_ts
 
 ACTOR = "noid:agent"
 DECISIONS = ("contido", "sinalizado", "monitorar", "revisao_humana")
+# Decisões em que o agente não age e pede a decisão de uma pessoa pelo Slack.
+HUMAN_DECISIONS = ("sinalizado", "revisao_humana")
 MAX_TURNS = 12
 JEV_BUDGET = 3
 FLOW_MARGIN = timedelta(minutes=30)
@@ -141,7 +144,10 @@ nesse caso não insista, registre a recusa.
 evidência retornados por `consultar_incidente`. A decisão precisa refletir o que aconteceu: \
 `contido` só se a contenção foi aceita.
 5. Recomendações e próximos passos devem ser concretos para a equipe de cibersegurança. \
-Use `consultar_playbook` para o tipo de anomalia."""
+Use `consultar_playbook` para o tipo de anomalia.
+6. Se a decisão for `sinalizado` ou `revisao_humana`, preencha `mensagem_slack`: a mensagem que \
+vai para o canal do SOC no Slack pedindo a decisão humana. Diga o que aconteceu, o dispositivo \
+(nome, IP, segmento), por que o agente não agiu e qual decisão é pedida, em poucas linhas."""
 
 TOOLS = [
     {"type": "function", "function": {
@@ -183,7 +189,10 @@ TOOLS = [
             "mitre": {"type": "array", "items": {"type": "string"}},
             "evidencias": {"type": "array", "items": {"type": "integer"}},
             "recomendacoes": {"type": "array", "items": {"type": "string"}},
-            "proximos_passos": {"type": "array", "items": {"type": "string"}}},
+            "proximos_passos": {"type": "array", "items": {"type": "string"}},
+            "mensagem_slack": {"type": "string", "description":
+                "Obrigatória em sinalizado e revisao_humana: mensagem ao SOC no Slack "
+                "pedindo a decisão humana."}},
             "required": ["decisao", "natureza", "resumo", "evidencias",
                          "recomendacoes", "proximos_passos"]}}},
 ]
@@ -535,7 +544,7 @@ class Run:
         return self.containment
 
     def registrar_bo(self, decisao, natureza, resumo, evidencias, recomendacoes,
-                     proximos_passos, mitre=None) -> dict:
+                     proximos_passos, mitre=None, mensagem_slack=None) -> dict:
         """Ferramenta: registra o BO e encerra o trabalho do cérebro.
 
         Args:
@@ -546,13 +555,16 @@ class Run:
             recomendacoes: Ações concretas para a equipe (até 10).
             proximos_passos: Passos de acompanhamento (até 10).
             mitre: Técnicas ATT&CK; códigos inválidos são descartados.
+            mensagem_slack: Pedido de decisão para o SOC; obrigatória quando a
+                decisão é uma de `HUMAN_DECISIONS`.
 
         Returns:
             `{"ok": True}`.
 
         Raises:
             ToolError: Se o BO já existe, a decisão contradiz a ação real, uma
-                evidência é de outro incidente ou as listas estão vazias.
+                evidência é de outro incidente, as listas estão vazias ou falta a
+                mensagem do Slack numa decisão humana.
         """
         if self.bo is not None:
             raise ToolError("BO já registrado")
@@ -571,12 +583,18 @@ class Run:
         if not texts or not steps:
             raise ToolError("recomendacoes e proximos_passos não podem ser vazios")
         mitre = [m for m in (mitre or []) if isinstance(m, str) and MITRE_RE.match(m.strip())]
+        slack = str(mensagem_slack or "").strip()
+        if decisao in HUMAN_DECISIONS and len(slack) < 20:
+            raise ToolError("mensagem_slack é obrigatória em sinalizado e revisao_humana "
+                            "(mínimo de 20 caracteres): escreva o pedido de decisão para o SOC")
         self.bo = {
             "decisao": decisao, "natureza": str(natureza)[:120], "resumo": str(resumo)[:2000],
             "mitre": mitre[:8], "evidencias": sorted(cited),
             "recomendacoes": [t[:400] for t in texts[:10]],
             "proximos_passos": [t[:400] for t in steps[:10]],
         }
+        if decisao in HUMAN_DECISIONS:
+            self.bo["mensagem_slack"] = slack[:2500]
         return {"ok": True}
 
     def call(self, name: str, args: dict) -> dict:
@@ -923,7 +941,10 @@ def run_rules(run: Run) -> None:
                   f"{info['total_evidencias']} alerta(s) e {fluxos['total_fluxos']} fluxo(s) na janela. "
                   f"Decisão: {decisao} — {why}.",
         "evidencias": [e["id"] for e in info["untrusted_evidence"]],
-        "recomendacoes": book["recomendacoes"], "proximos_passos": NEXT_STEPS[decisao]})
+        "recomendacoes": book["recomendacoes"], "proximos_passos": NEXT_STEPS[decisao],
+        "mensagem_slack": f"Decisão humana necessária no incidente #{run.incident_id}: "
+                          f"{inc.get('assinatura')} em {alvo} ({inc.get('ip')}, {inc.get('segmento')}). "
+                          f"O agente não agiu: {why}. {NEXT_STEPS[decisao][0]}"})
     if run.bo is None:
         raise RuntimeError(f"BO por regras rejeitado: {run.steps[-1]['resultado']}")
 
@@ -1048,7 +1069,87 @@ def process_one(engine: Engine, lock: Lock, connector=SimConnector) -> int | Non
             error=error, updated_at=utcnow()))
         audit(conn, ACTOR, "agent_bo_registered", "incident", incident_id,
               f"{bo['numero']} decisao={bo['decisao']} modo={mode}")
+    if bo.get("mensagem_slack"):
+        try:  # o BO já está gravado: falha no aviso não pode derrubar o lote
+            notify_human(engine, lock, bo)
+        except Exception:
+            logging.getLogger(__name__).exception("Noid agent Slack notification failed")
     return incident_id
+
+
+def resend_pending_slack(engine: Engine, lock: Lock) -> int:
+    """Reenvia pedidos de decisão sem desfecho no Slack (queda entre o BO e o envio).
+
+    Um pedido perdido deixa ninguém decidindo; por isso reenviar é preferível,
+    mesmo que uma queda logo após o POST gere mensagem duplicada.
+
+    Args:
+        engine: Banco do Noid.
+        lock: Lock de ingresso.
+
+    Returns:
+        Quantos pedidos foram reenviados.
+    """
+    with lock, engine.connect() as conn:
+        rows = conn.execute(select(agent_runs.c.bo_json).where(
+            agent_runs.c.status == "done",
+            agent_runs.c.bo_json.like('%"mensagem_slack"%'))).scalars().all()
+    pending = [bo for bo in map(json.loads, rows) if bo.get("mensagem_slack") and "slack" not in bo]
+    for bo in pending:
+        notify_human(engine, lock, bo)
+    return len(pending)
+
+
+def _slack_client() -> httpx.Client:
+    return httpx.Client(timeout=10.0, trust_env=False)
+
+
+def notify_human(engine: Engine, lock: Lock, bo: dict) -> str:
+    """Envia ao Slack configurado a mensagem que o cérebro escreveu para o SOC.
+
+    Vai em texto integral, com IP e nome do dispositivo, ao contrário do
+    cartão sanitizado de `slack.py`: use um canal privado do SOC. O HTTP roda
+    fora do lock e o desfecho fica em `bo_json["slack"]` e na auditoria.
+
+    Args:
+        engine: Banco do Noid.
+        lock: Lock de ingresso.
+        bo: BO já gravado, com `mensagem_slack`.
+
+    Returns:
+        O desfecho: `nao_configurado`, `erro_config` ou o `kind` do envio
+        (`sent`, `retry`, `failed`, `indeterminate`).
+    """
+    from .slack import SlackNotifier, send_card
+
+    try:
+        notifier = SlackNotifier.from_env()
+    except ValueError as exc:
+        notifier, outcome = None, {"status": "erro_config", "detalhe": str(exc)}
+    else:
+        outcome = {"status": "nao_configurado"}
+    if notifier is not None:
+        # Texto do modelo (influenciável pela evidência): escapa o mrkdwn para não virar
+        # menção (<!channel>) nem link disfarçado (<url|texto>).
+        msg = bo["mensagem_slack"].replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        text = f":large_orange_circle: *Noid · decisão humana · {bo['numero']}*\n{msg}"
+        base = os.getenv("NOID_AGENT_URL", "").rstrip("/")
+        if base:
+            text += f"\nBO: {base}/incidents/{bo['incidente_id']}/bo"
+        card = {"channel": notifier.channel, "text": text,
+                "unfurl_links": False, "unfurl_media": False}
+        # Uma tentativa só: sem fila de reenvio; quem lê `slack.status` decide repetir.
+        with _slack_client() as client:
+            sent = send_card(notifier, client, card)
+        outcome = {"status": sent.kind, "detalhe": sent.detail, "ts": sent.ts}
+    with lock, session(engine) as conn:
+        bo = {**bo, "slack": outcome}
+        conn.execute(agent_runs.update().where(agent_runs.c.incident_id == bo["incidente_id"])
+                     .values(bo_json=json.dumps(bo, ensure_ascii=False, default=str)))
+        if outcome["status"] != "nao_configurado":
+            audit(conn, ACTOR, f"agent_slack_{outcome['status']}", "incident",
+                  bo["incidente_id"], outcome.get("detalhe") or "")
+    return outcome["status"]
 
 
 def process_pending(engine: Engine, lock: Lock, connector=SimConnector) -> list[int]:
@@ -1071,7 +1172,8 @@ def process_pending(engine: Engine, lock: Lock, connector=SimConnector) -> list[
 def run_agent(engine: Engine, lock: Lock, connector, stop: Event) -> None:
     """Loop da thread do agente no `noid serve` até `stop` ser sinalizado.
 
-    Na partida, apaga execuções `running` interrompidas para que recomecem.
+    Na partida, apaga execuções `running` interrompidas para que recomecem e
+    reenvia pedidos de decisão que ficaram sem desfecho no Slack.
 
     Args:
         engine: Banco do Noid.
@@ -1079,11 +1181,13 @@ def run_agent(engine: Engine, lock: Lock, connector, stop: Event) -> None:
         connector: Conector escolhido no startup.
         stop: Evento de parada do lifespan.
     """
-    import logging
-
     log = logging.getLogger(__name__)
     with lock, session(engine) as conn:  # execuções interrompidas recomeçam
         conn.execute(agent_runs.delete().where(agent_runs.c.status == "running"))
+    try:
+        resend_pending_slack(engine, lock)
+    except Exception:
+        log.exception("Noid agent Slack resend failed")
     while not stop.is_set():
         try:
             if process_one(engine, lock, connector) is not None:
@@ -1128,6 +1232,7 @@ def render_bo(bo: dict) -> str:
 <h2>Ação tomada</h2>{table(bo.get('acao') or bo.get('contencao'))}
 <h2>Recomendações</h2><ol>{items(bo['recomendacoes'])}</ol>
 <h2>Próximos passos para a equipe</h2><ol>{items(bo['proximos_passos'])}</ol>
+{"<h2>Pedido de decisão (Slack)</h2><p>" + escape(bo['mensagem_slack']) + " · " + escape(str((bo.get('slack') or {}).get('status', 'pendente'))) + "</p>" if bo.get('mensagem_slack') else ""}
 <h2>Referências</h2><p>MITRE ATT&amp;CK: {escape(', '.join(bo.get('mitre') or []) or '—')}</p>
 <p>Evidências (IDs de observação): {escape(', '.join(map(str, bo['evidencias'])))}</p>
 <h2>Parecer do Jev</h2><ul>{jev or '<li>sem consulta</li>'}</ul>
