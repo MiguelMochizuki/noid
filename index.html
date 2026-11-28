@@ -214,13 +214,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     max-width: calc(100% - 48px);
     text-align: center;
   }
-  h1 { font-size: clamp(76px, 12vw, 172px); font-weight: 500; line-height: 1; letter-spacing: -.055em; }
-  .headline-prefix { display: block; margin-bottom: 22px; font-size: .38em; line-height: 1.15; letter-spacing: -.04em; }
-  .headline-keyword { position: relative; display: inline-grid; justify-items: center; line-height: 1.1; }
+  /* One line: the keyword slot reserves the wider "a gente" so the swap never shifts the line. */
+  h1 { font-size: clamp(22px, 7.2vw, 112px); font-weight: 500; line-height: 1.1; letter-spacing: -.055em; white-space: nowrap; }
+  .headline-keyword { position: relative; display: inline-grid; justify-items: start; }
   .headline-keyword > span { grid-area: 1 / 1; white-space: nowrap; }
   .word-spaced { word-spacing: .18em; }
   .word-joined { opacity: 0; }
-  .type-fragments { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; pointer-events: none; }
   .scroll-cue {
     position: absolute;
     z-index: 1;
@@ -254,8 +253,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     .nav-link { display: none; }
     .nav-cta { min-height: 42px; padding: 0 17px; gap: 16px; }
     .hero { min-height: 640px; max-height: 900px; }
-    h1 { font-size: clamp(70px, 16vw, 96px); letter-spacing: -.05em; }
-    .headline-prefix { margin-bottom: 16px; font-size: .4em; line-height: 1.2; letter-spacing: -.035em; }
     .sub { font-size: 16px; }
     .content { width: calc(100% - 40px); padding: 70px 0 48px; }
     .workflow { grid-template-columns: 1fr; gap: 30px; margin-top: 48px; }
@@ -284,7 +281,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
 <main>
   <section class="hero" id="inicio" aria-labelledby="hero-title">
-    <div class="stage" id="stage" role="img" aria-label="Uma rede de anéis em ASCII mostra uma tentativa de ataque em laranja. Um pulso verde parte do Noid, intercepta o sinal e deixa os dispositivos protegidos.">
+    <div class="stage" id="stage" role="img" aria-label="Sobre uma malha ASCII escura, uma rede de anéis mostra uma tentativa de ataque em laranja. Um pulso verde parte do Noid, intercepta o sinal e deixa os dispositivos protegidos.">
       <canvas aria-hidden="true"></canvas>
     </div>
     <div class="hero-copy">
@@ -293,7 +290,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         <span class="headline-keyword" aria-hidden="true"><span class="word-spaced">a gente</span><span class="word-joined">agente</span></span>
       </h1>
     </div>
-    <canvas class="type-fragments" aria-hidden="true"></canvas>
     <a class="scroll-cue" href="#sobre">conheça o agente <span aria-hidden="true">↓</span></a>
   </section>
 
@@ -325,17 +321,15 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   const canvas = stage.querySelector("canvas");
   const copy = document.querySelector(".hero-copy");
   const ctx = canvas.getContext("2d");
-  const fragmentsCanvas = document.querySelector(".type-fragments");
-  const fragmentsCtx = fragmentsCanvas.getContext("2d");
-  const spacedWord = document.querySelector(".word-spaced");
-  const joinedWord = document.querySelector(".word-joined");
+  const words = { a: document.querySelector(".word-spaced"), b: document.querySelector(".word-joined") };
   if (!ctx) return;
 
-  const TAU = Math.PI * 2, LOOP_MS = 12000, FRAME_MS = 1000 / 30;
+  const TAU = Math.PI * 2, LOOP_MS = 12000, WORD_LOOP_MS = 24000, FRAME_MS = 1000 / 30;
   const RAMP = " .:-=+*#%@";
   const RESPONSE_START = 3, EDGE_SECONDS = 1.1, ATTACK_START = 1.8;
   // The orange packet and green response meet before the packet reaches Noid.
   const INTERCEPT = (1 + ATTACK_START / 2 + RESPONSE_START / 2.2) / (1 / 2 + 1 / 2.2);
+  const THREAT = [255, 142, 55], SHIELD = [0, 255, 65];
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
   const rawSeek = new URLSearchParams(location.search).get("t");
   const seek = rawSeek !== null && Number.isFinite(Number(rawSeek)) ? Math.max(0, Number(rawSeek)) : null;
@@ -354,13 +348,13 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           0.15 * sv, cv * cu, cv * su, sv);
       }
     }
-    return { samples: new Float32Array(samples), index };
+    return { samples: new Float32Array(samples), index, radius };
   });
 
-  let width, height, cols, rows, cellW, cellH, scale;
-  let depth, brightness, accents, glyphs, quiet, currentTime = seek ?? 0;
-  let centers = [], meshSamples = [], edgeSamples = [], route = [];
-  let orbitPhase = 0, orbitCos = 1, orbitSin = 0, orbitA = 1, orbitB = 1, typeParticles = [], prefixClip;
+  let width, height, cols, rows, cellW, cellH, scale, gridSize;
+  let depth, brightness, accents, glyphs, cellNoise, copyFade, quiet, currentTime = seek ?? 0;
+  let centers = [], edgeSamples = [], route = [], masks = { a: null, b: null };
+  let orbitPhase = 0, orbitCos = 1, orbitSin = 0, orbitA = 1, orbitB = 1;
   // Elliptical translation in 3D; ring surfaces keep their own rigid axial rotation.
   function orbit(point) {
     const x = point[0] / orbitA, y = point[1] / orbitB;
@@ -405,26 +399,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       return [Math.cos(angle) * width * 0.47 * (10 - z) / scale,
         Math.sin(angle) * height * 0.43 * (10 - z) / scale, z];
     });
-    const meshPoint = (index, band) => {
-      const [x, y] = project(centers[index]);
-      const z = centers[index][2] - 1, distance = 10 - z;
-      return [(x - width / 2) * band * distance / scale,
-        (height * 0.53 - y) * band * distance / scale, z];
-    };
-    const inner = centers.map((_, i) => meshPoint(i, 0.84));
-    const outer = centers.map((_, i) => meshPoint(i, 1.16));
-    const mesh = [];
-    for (let i = 0; i < 8; i++) {
-      const next = (i + 1) % 8;
-      mesh.push([inner[i], inner[next]], [outer[i], outer[next]],
-        [inner[i], outer[i]], [inner[i], outer[next]]);
-    }
-    meshSamples = [];
-    for (const [a, b] of mesh) {
-      const [ax, ay] = project(a), [bx, by] = project(b);
-      const steps = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / (cellW * 1.25)));
-      for (let n = 0; n <= steps; n++) meshSamples.push(mix(a, b, n / steps));
-    }
     edgeSamples = [];
     for (let i = 0; i < 8; i++) {
       const next = (i + 1) % 8;
@@ -469,6 +443,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     ctx.textBaseline = "top";
     cellW = ctx.measureText("M").width; cellH = fontSize * 1.15;
     cols = Math.floor(width / cellW); rows = Math.floor(height / cellH);
+    gridSize = width < 600 ? 20 : 26;
     scale = (width < 1000 ? width * 0.08 : Math.min(width * 0.11, height * 0.105)) * 14.5;
     orbitA = width * 0.47 * 10 / scale;
     orbitB = height * 0.43 * 10 / scale;
@@ -479,9 +454,59 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const stageRect = stage.getBoundingClientRect(), copyRect = copy.getBoundingClientRect();
     quiet = { left: copyRect.left - stageRect.left - 18, right: copyRect.right - stageRect.left + 18,
       top: copyRect.top - stageRect.top - 14, bottom: copyRect.bottom - stageRect.top + 14 };
+    // Static per-cell data: dissolve grain and the falloff that keeps the headline clear.
+    cellNoise = new Float32Array(cols * rows);
+    copyFade = new Float32Array(cols * rows);
+    for (let row = 0; row < rows; row++) for (let col = 0; col < cols; col++) {
+      const index = row * cols + col;
+      let h = Math.imul(index ^ 0x9e3779b9, 0x85ebca6b); h ^= h >>> 13;
+      h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16;
+      const clump = 0.5 + 0.5 * Math.sin(col * 0.37) * Math.sin(row * 0.61);
+      cellNoise[index] = (h >>> 0) / 4294967296 * 0.7 + clump * 0.3;
+      const px = col * cellW, py = row * cellH;
+      copyFade[index] = smooth(Math.hypot(Math.max(quiet.left - px, 0, px - quiet.right),
+        Math.max(quiet.top - py, 0, py - quiet.bottom)) / 45);
+    }
     prepareScene();
     prepareTypography();
     frame(currentTime);
+  }
+
+  // Background mesh: a dark, continuous grid in screen space. Rings press into it,
+  // and every wave in the scene (threat, defense, interception, packets) ripples through it.
+  function meshAt(px, py, time, ringScreen, screenWaves) {
+    const drift = time * 0.001;
+    let dx = Math.sin(py * 0.012 + drift * 0.35) * 5, dy = Math.cos(px * 0.009 - drift * 0.28) * 4;
+    let glow = 0, tint = 0;
+    for (const ring of ringScreen) {
+      const rx = px - ring.x, ry = py - ring.y, r2 = rx * rx + ry * ry, reach = ring.r * 1.8;
+      if (r2 > reach * reach * 6.25) continue;
+      const f = Math.exp(-r2 / (reach * reach));
+      dx += rx * f * 0.32; dy += ry * f * 0.32;
+      const rim = Math.sqrt(r2) - ring.r * 1.12;
+      const halo = Math.exp(-(rim * rim) / (ring.r * ring.r * 0.12));
+      glow += halo * 0.12; tint += halo * ring.accent * 0.5;
+    }
+    for (const wave of screenWaves) {
+      const wx = px - wave.x, wy = py - wave.y, distance = Math.sqrt(wx * wx + wy * wy);
+      const front = (distance - wave.r) / wave.band;
+      if (front > 3 || front < -3) continue;
+      const energy = Math.exp(-front * front) * wave.strength;
+      const push = Math.sin(front * 2) * energy * 9 / (distance || 1);
+      dx += wx * push; dy += wy * push;
+      glow += energy; tint += energy * wave.tone;
+    }
+    const u = (px - dx) / gridSize, v = (py - dy) / gridSize;
+    const fu = (u - Math.round(u)) * gridSize, fv = (v - Math.round(v)) * gridSize;
+    const vertical = Math.exp(-(fu * fu) / (cellW * cellW * 0.36));
+    const horizontal = Math.exp(-(fv * fv) / (cellH * cellH * 0.18));
+    const line = Math.max(vertical, horizontal), cross = vertical * horizontal;
+    const breathe = 0.7 + 0.3 * Math.sin(u * 0.55 + v * 0.4 + drift * 0.5);
+    const energy = Math.min(1, glow);
+    const value = line * (0.075 * breathe + energy * 0.17) + cross * 0.035;
+    const char = cross > 0.4 ? "+" : line < 0.4 ? "." : horizontal >= vertical
+      ? (energy > 0.45 ? "=" : "-") : (energy > 0.45 ? "|" : ":");
+    return { value, char, accent: Math.max(-1, Math.min(1, tint * 0.9)), energy };
   }
 
   function frame(time) {
@@ -496,7 +521,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     ctx.clearRect(0, 0, width, height);
     depth.fill(Infinity); brightness.fill(0); accents.fill(0); glyphs.fill("");
 
-    // Local reverberation: orange enters the lattice; green overtakes it from the defense.
+    // Local reverberation: orange enters the network; green overtakes it from the defense.
     const waves = [];
     const emit = (origin, start, tone, strength = 1, ambient = false) => {
       const age = seconds - start;
@@ -513,7 +538,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const impactPoint = impact < 0.5 ? mix(centers[4], centers[3], impact * 2)
       : mix(centers[3], centers[2], (impact - 0.5) * 2);
     emit(impactPoint, INTERCEPT, 1, 1.5);
-    // Low-energy traveling echoes keep the lattice alive between the narrative beats.
+    // Low-energy traveling echoes keep the mesh alive between the narrative beats.
     for (let i = 0; i < 8; i++) {
       const age = (seconds - i * 1.5 + 12) % 12;
       emit(centers[i], seconds - age, 1, 0.28, true);
@@ -535,14 +560,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       const energy = clamp(Math.max(orange, green));
       // Green wins at the interception, rather than blending into an ambiguous third hue.
       return { energy, accent: green > orange * 0.65 ? clamp(green) : -clamp(orange), dx, dy };
-    }
-    for (const base of meshSamples) {
-      const field = response(base);
-      const point = [base[0] + field.dx, base[1] + field.dy, base[2]];
-      const [x, y] = project(orbit(point));
-      if (x > quiet.left && x < quiet.right && y > quiet.top && y < quiet.bottom) continue;
-      scenePlot(point, 0.035 + field.energy * 0.55, field.accent,
-        field.energy > 0.55 ? "+" : field.energy > 0.2 ? ":" : ".");
     }
 
     for (const { point, arrival } of edgeSamples) {
@@ -587,12 +604,15 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       }
     }
 
+    const ringScreen = [];
     for (const ring of rings) {
       const i = ring.index, center = orbit(centers[i]);
       const m = matrix(0.5 + Math.sin(orbitPhase + i) * 0.3,
         orbitPhase * (i % 2 ? -2 : 2) + i * 0.55, Math.sin(i * 1.3) * 0.35 + orbitPhase);
       const secure = i === 2 ? Math.max(0.35, greenAt(i)) : greenAt(i);
       const accent = i === 4 && alert > secure ? -alert : secure;
+      const [sx, sy, sd] = project(center);
+      ringScreen.push({ x: sx, y: sy, r: (ring.radius + 0.15) * scale / sd, accent });
       const resonance = response(centers[i]);
       const breathing = 1 + resonance.energy * Math.sin(phase * 16) * 0.018;
       const samples = ring.samples;
@@ -609,114 +629,136 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           m[3]*x + m[4]*y + m[5]*z + center[1],
           m[6]*x + m[7]*y + m[8]*z + center[2]], value, accent);
       }
-
     }
 
+    const screenWaves = [];
+    for (const wave of waves) {
+      if (wave.strength < 0.004) continue;
+      const [x, y, distance] = project(orbit(wave.origin)), k = scale / distance;
+      screenWaves.push({ x, y, r: wave.radius * k, band: 0.65 * k, strength: wave.strength, tone: wave.tone });
+    }
+    const letters = typography(time);
+
+    // Composite: headline letters (during the swap) > scene > background mesh.
+    // Cells are batched by color so each fillStyle is set once per frame.
+    const buckets = new Map();
+    const draw = (index, char, ink, light, accent) => {
+      const amount = Math.abs(accent), target = accent < 0 ? THREAT : SHIELD;
+      const r = Math.round(ink * (1 - amount) + target[0] * light * amount) >> 2;
+      const g = Math.round(ink * (1 - amount) + target[1] * light * amount) >> 2;
+      const b = Math.round(ink * (1 - amount) + target[2] * light * amount) >> 2;
+      const key = (r << 12) | (g << 6) | b;
+      let list = buckets.get(key);
+      if (!list) buckets.set(key, list = []);
+      list.push(index, char);
+    };
     for (let y = 0; y < rows; y++) {
+      const py = (y + 0.5) * cellH;
       for (let x = 0; x < cols; x++) {
-        const index = y * cols + x;
-        if (!Number.isFinite(depth[index])) continue;
-        const px = x * cellW, py = y * cellH;
-        const distanceFromCopy = Math.hypot(Math.max(quiet.left - px, 0, px - quiet.right),
-          Math.max(quiet.top - py, 0, py - quiet.bottom));
-        const foreground = 0.24 + smooth(distanceFromCopy / 45) * 0.76;
-        const value = brightness[index] * foreground, accent = accents[index];
-        const ink = Math.round(35 + value * 220), amount = Math.abs(accent);
-        const color = accent < 0 ? [255, 142, 55] : [0, 255, 65];
-        ctx.fillStyle = `rgb(${color.map(channel => Math.round(ink * (1 - amount) + channel * value * amount)).join(", ")})`;
-        ctx.fillText(glyphs[index] || RAMP[Math.max(1, Math.round(value * (RAMP.length - 1)))], x * cellW, y * cellH);
+        const index = y * cols + x, px = (x + 0.5) * cellW, fade = copyFade[index];
+        let letter = 0;
+        if (letters) for (const word of letters) {
+          const coverage = word.mask[index];
+          if (coverage > 0.03) letter += coverage * word.weight(cellNoise[index]);
+        }
+        if (letter > 0.12) {
+          // Uniform glyphs by coverage keep the letterforms readable while they are ASCII.
+          const value = 0.1 + Math.min(1, letter) * 0.3;
+          draw(index, letter > 0.62 ? "#" : letter > 0.34 ? "+" : ":", 35 + value * 220, value, 0);
+        } else if (Number.isFinite(depth[index])) {
+          const value = brightness[index] * (0.24 + fade * 0.76);
+          draw(index, glyphs[index] || RAMP[Math.max(1, Math.round(value * (RAMP.length - 1)))],
+            35 + value * 220, value, accents[index]);
+        } else {
+          const mesh = meshAt(px, py, time, ringScreen, screenWaves);
+          const value = mesh.value * (0.45 + fade * 0.55);
+          if (value < 0.016) continue;
+          draw(index, mesh.char, 14 + value * 230, Math.min(1, 0.06 + value * 1.3), mesh.accent);
+        }
       }
     }
-    renderTypography(time);
-
+    for (const [key, list] of buckets) {
+      ctx.fillStyle = `rgb(${(key >> 12) * 4}, ${((key >> 6) & 63) * 4}, ${(key & 63) * 4})`;
+      for (let n = 0; n < list.length; n += 2) {
+        const index = list[n];
+        ctx.fillText(list[n + 1], (index % cols) * cellW, Math.floor(index / cols) * cellH);
+      }
+    }
   }
 
-  function prepareTypography() {
-    if (!fragmentsCtx) return;
-    const dpr = Math.min(devicePixelRatio || 1, 2);
-    fragmentsCanvas.width = Math.round(width * dpr);
-    fragmentsCanvas.height = Math.round(height * dpr);
-    fragmentsCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    fragmentsCtx.textBaseline = "middle";
-    fragmentsCtx.font = `${width < 600 ? 8 : 10}px "SFMono-Regular", Consolas, monospace`;
+  // Per-cell coverage of each headline word, rendered with the page font at its real position.
+  function wordMask(element) {
+    const out = new Float32Array(cols * rows);
+    const style = getComputedStyle(element), rect = element.getBoundingClientRect();
     const stageRect = stage.getBoundingClientRect();
-    const prefixRect = document.querySelector(".headline-prefix").getBoundingClientRect();
-    prefixClip = { left: prefixRect.left - stageRect.left - 8, right: prefixRect.right - stageRect.left + 8,
-      top: prefixRect.top - stageRect.top - 8, bottom: prefixRect.bottom - stageRect.top + 8 };
-    function sampleWord(element) {
-      const style = getComputedStyle(element), rect = element.getBoundingClientRect();
-      const fontSize = parseFloat(style.fontSize), tracking = parseFloat(style.letterSpacing) || 0;
-      const wordSpace = parseFloat(style.wordSpacing) || 0;
-      const mask = document.createElement("canvas");
-      mask.width = Math.ceil(rect.width + 20); mask.height = Math.ceil(fontSize * 1.5);
-      const paint = mask.getContext("2d", { willReadFrequently: true });
-      if (!paint) return [];
-      paint.font = `${style.fontWeight} ${fontSize}px ${style.fontFamily}`;
-      paint.textBaseline = "alphabetic"; paint.fillStyle = "white";
-      const text = element.textContent;
-      // Kerning-aware manual spacing also works where canvas letterSpacing is unavailable.
-      let x = 10;
-      const measured = paint.measureText(text);
-      const ascent = measured.actualBoundingBoxAscent || fontSize * 0.8;
-      const descent = measured.actualBoundingBoxDescent || fontSize * 0.2;
-      const baseline = (mask.height - ascent - descent) / 2 + ascent;
-      for (let i = 0; i < text.length; i++) {
-        paint.fillText(text[i], x, baseline);
-        const pair = i + 1 < text.length ? paint.measureText(text[i] + text[i + 1]).width - paint.measureText(text[i + 1]).width : paint.measureText(text[i]).width;
-        x += pair + tracking + (text[i] === " " ? wordSpace : 0);
-      }
-      const pixels = paint.getImageData(0, 0, mask.width, mask.height).data, points = [];
-      const step = width < 600 ? 4 : 6;
-      for (let y = 0; y < mask.height; y += step) for (let x = 0; x < mask.width; x += step) {
-        if (pixels[(y * mask.width + x) * 4 + 3] < 100) continue;
-        points.push([rect.left - stageRect.left + x - 10,
-          rect.top - stageRect.top + (rect.height - mask.height) / 2 + y]);
-      }
-      return points;
+    const fontSize = parseFloat(style.fontSize), tracking = parseFloat(style.letterSpacing) || 0;
+    const wordSpace = parseFloat(style.wordSpacing) || 0;
+    const w = Math.ceil(cols * cellW), h = Math.ceil(rows * cellH);
+    if (!w || !h || !rect.width) return out;
+    const mask = document.createElement("canvas");
+    mask.width = w; mask.height = h;
+    const paint = mask.getContext("2d", { willReadFrequently: true });
+    if (!paint) return out;
+    paint.font = `${style.fontWeight} ${fontSize}px ${style.fontFamily}`;
+    paint.textBaseline = "alphabetic"; paint.fillStyle = "#fff";
+    const text = element.textContent, metrics = paint.measureText(text);
+    const ascent = metrics.fontBoundingBoxAscent || fontSize * 0.9;
+    const descent = metrics.fontBoundingBoxDescent || fontSize * 0.25;
+    const baseline = rect.top - stageRect.top + (rect.height - ascent - descent) / 2 + ascent;
+    // Kerning-aware manual spacing also works where canvas letterSpacing is unavailable.
+    let x = rect.left - stageRect.left;
+    for (let i = 0; i < text.length; i++) {
+      paint.fillText(text[i], x, baseline);
+      const pair = i + 1 < text.length ? paint.measureText(text[i] + text[i + 1]).width - paint.measureText(text[i + 1]).width : paint.measureText(text[i]).width;
+      x += pair + tracking + (text[i] === " " ? wordSpace : 0);
     }
-    const a = sampleWord(spacedWord), b = sampleWord(joinedWord);
-    const count = Math.min(1100, Math.max(a.length, b.length));
-    typeParticles = [];
-    if (!a.length || !b.length) return;
-    for (let i = 0; i < count; i++) {
-      const hash = ((i + 17) * 2654435761) >>> 0;
-      typeParticles.push({ a: a[Math.floor(i * a.length / count)], b: b[Math.floor(i * b.length / count)],
-        meshIndex: hash % meshSamples.length, seed: (hash % 997) / 997, char: RAMP[2 + hash % (RAMP.length - 2)] });
+    const data = paint.getImageData(0, 0, w, h).data;
+    const colStart = Math.max(0, Math.floor((rect.left - stageRect.left - fontSize) / cellW));
+    const colEnd = Math.min(cols, Math.ceil((rect.right - stageRect.left + fontSize) / cellW));
+    const rowStart = Math.max(0, Math.floor((rect.top - stageRect.top - fontSize) / cellH));
+    const rowEnd = Math.min(rows, Math.ceil((rect.bottom - stageRect.top + fontSize) / cellH));
+    for (let row = rowStart; row < rowEnd; row++) for (let col = colStart; col < colEnd; col++) {
+      const x0 = Math.floor(col * cellW), x1 = Math.floor((col + 1) * cellW);
+      const y0 = Math.floor(row * cellH), y1 = Math.floor((row + 1) * cellH);
+      let sum = 0, count = 0;
+      for (let py = y0; py < y1; py++) for (let px = x0; px < x1; px++) { sum += data[(py * w + px) * 4 + 3]; count++; }
+      out[row * cols + col] = count ? sum / count / 255 : 0;
     }
+    return out;
+  }
+  function prepareTypography() {
+    masks = { a: wordMask(words.a), b: wordMask(words.b) };
   }
 
-  function renderTypography(time) {
-    if (!fragmentsCtx) return;
-    fragmentsCtx.clearRect(0, 0, width, height);
-    const t = (time % 24000) / 1000;
-    let from = "a", to = "b", out = 0, back = 0, stage = "hold-a";
-    if (motion.matches) stage = "hold-b";
-    else if (t >= 3 && t < 4.4) { stage = "out"; out = (t - 3) / 1.4; }
-    else if (t >= 4.4 && t < 4.8) { stage = "scatter"; out = 1; }
-    else if (t >= 4.8 && t < 6.4) { stage = "in"; back = (t - 4.8) / 1.6; }
-    else if (t >= 6.4 && t < 18) stage = "hold-b";
-    else if (t >= 18 && t < 19.4) { stage = "out"; from = "b"; out = (t - 18) / 1.4; }
-    else if (t >= 19.4 && t < 19.8) { stage = "scatter"; out = 1; }
-    else if (t >= 19.8 && t < 21.4) { stage = "in"; to = "a"; back = (t - 19.8) / 1.6; }
-    let a = stage === "hold-a" ? 1 : 0, b = stage === "hold-b" ? 1 : 0;
-    if (stage === "out") { const opacity = 1 - smooth(out / 0.32); if (from === "a") a = opacity; else b = opacity; }
-    if (stage === "in") { const opacity = smooth((back - 0.7) / 0.3); if (to === "a") a = opacity; else b = opacity; }
-    spacedWord.style.opacity = a; joinedWord.style.opacity = b;
-    if (stage === "hold-a" || stage === "hold-b") return;
-    for (const particle of typeParticles) {
-      const [mx, my] = project(orbit(meshSamples[particle.meshIndex]));
-      const origin = stage === "in" ? particle[to] : particle[from];
-      const progress = stage === "in" ? 1 - back : out;
-      const amount = smooth((progress - particle.seed * 0.12) / 0.88);
-      const x = origin[0] + (mx - origin[0]) * amount;
-      const y = origin[1] + (my - origin[1]) * amount;
-      if (x > prefixClip.left && x < prefixClip.right && y > prefixClip.top && y < prefixClip.bottom) continue;
-      const opacity = stage === "in" ? (0.2 + smooth(back / 0.25) * 0.8) * (1 - smooth((back - 0.72) / 0.28))
-        : smooth(out / 0.25) * (1 - smooth((out - 0.6) / 0.4) * 0.8);
-      const green = stage === "in" ? smooth(back) * 0.55 : smooth(out) * 0.65;
-      fragmentsCtx.fillStyle = `rgba(${Math.round(255 * (1 - green))}, 255, ${Math.round(255 - green * 190)}, ${opacity})`;
-      fragmentsCtx.fillText(particle.char, x, y);
+  // 24s clock: hold "a gente", let it darken and sink into the mesh, then the mesh
+  // gives back "agente"; hold, and mirror the swap. Returns the letter layers to draw.
+  const grain = (k, n) => smooth((k - n * 0.55) / 0.45);
+  function setWord(word, level, opacity) {
+    const shade = Math.round(56 + 199 * level);
+    words[word].style.color = `rgb(${shade}, ${shade}, ${shade})`;
+    words[word].style.opacity = opacity;
+  }
+  function typography(time) {
+    const t = (time % WORD_LOOP_MS) / 1000;
+    let from = null, u = 0;
+    if (!motion.matches) {
+      if (t >= 3 && t < 8.4) { from = "a"; u = t - 3; }
+      else if (t >= 18 && t < 23.4) { from = "b"; u = t - 18; }
     }
+    if (!from) {
+      const held = motion.matches || (t >= 8.4 && t < 18) ? "b" : "a";
+      setWord(held, 1, 1); setWord(held === "a" ? "b" : "a", 1, 0);
+      return null;
+    }
+    const to = from === "a" ? "b" : "a";
+    setWord(from, 1 - smooth(u / 1.3), 1 - smooth((u - 0.8) / 0.7));
+    setWord(to, smooth((u - 4.3) / 1.0), smooth((u - 4.1) / 0.6));
+    const sinkIn = smooth((u - 0.4) / 0.7), sinkK = (u - 1.5) / 1.4;
+    const riseK = (u - 3.2) / 1.2, riseOut = smooth((u - 4.6) / 0.8);
+    return [
+      { mask: masks[from], weight: n => sinkIn * (1 - grain(sinkK, n)) },
+      { mask: masks[to], weight: n => grain(riseK, n) * (1 - riseOut) },
+    ];
   }
 
   let animationId = 0, last = -Infinity, visible = true, previousTimestamp = null;
