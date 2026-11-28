@@ -86,7 +86,7 @@ const res = await fetch(`/api/incidents/${id}/approve`, {
 const result = await res.json();  // {approval_id, ok, action_id, status, detail}
 ```
 
-`ttl_seconds` aceita 1–86400 (padrão 1800) e `idempotency_key` é opcional — sem ela, a chave default é `api-{incident_id}-{operator}`, então um duplo clique do mesmo operador não duplica a aprovação. Reutilizar uma chave de outro incidente retorna 409. Se a política recusar (ativo protegido, identidade que mudou, contenção pausada), a resposta é 409 com o motivo e o evento `approval_refused` vai para a auditoria. O formulário `/incidents/{id}/approve` continua existindo para o painel HTML e responde 303 em vez de JSON — prefira o endpoint `/api/` no front.
+`ttl_seconds` aceita 1–86400 (padrão 1800) e `idempotency_key` é opcional — sem ela, a chave default é `api-{incident_id}-{operator}`, então um duplo clique do mesmo operador não duplica a aprovação. Reutilizar uma chave de outro incidente retorna 409. Uma recusa da aprovação (por exemplo, ativo protegido ou contenção pausada) retorna 409 com o motivo e registra `approval_refused` na auditoria. Se a identidade mudar e a execução for bloqueada após a aprovação, a resposta é 200 com `ok: false` e `status: "blocked"`. O formulário `/incidents/{id}/approve` continua existindo para o painel HTML e responde 303 em vez de JSON — prefira o endpoint `/api/` no front.
 
 ### Aviso de simulação
 
