@@ -7,6 +7,15 @@ case "$safe_pause" in 0|1) ;; *) exit 2 ;; esac
 recovery="${NOID_TEST_POSTGRES_RECOVERY:-0}"
 crash_before_create="${NOID_TEST_POSTGRES_CRASH_BEFORE_CREATE:-0}"
 case "$crash_before_create" in 0|1) ;; *) exit 2 ;; esac
+pause_after_create="${NOID_TEST_POSTGRES_PAUSE_AFTER_CREATE:-0}"
+case "$pause_after_create" in 0|1) ;; *) exit 2 ;; esac
+if [ "$pause_after_create" = 1 ]; then
+    if [ "$safe_pause$recovery$crash_before_create" != 000 ]; then
+        echo 'Paused recovery after create already includes the post-create crash.' >&2
+        exit 2
+    fi
+    recovery=1
+fi
 if [ "$safe_pause" = 1 ]; then
     if [ "$recovery$crash_before_create" != 00 ]; then
         echo 'Safe pause already includes the pre-create crash.' >&2
@@ -518,8 +527,8 @@ PY
     printf '%s\n' 'Paused: PostgreSQL action stayed pending; worker and manual reconcile made no nftables writes.'
     stop_noid
 fi
-docker exec -d "$server" /tmp/noid-launch
-incident=$(docker exec -i "$server" python - "$event_id" "$action_id" <<'PY'
+docker exec -d "$server" /tmp/noid-launch "$pause_after_create"
+incident=$(docker exec -i "$server" python - "$event_id" "$action_id" "$pause_after_create" <<'PY'
 import json
 import sys
 from time import monotonic, sleep
@@ -545,6 +554,10 @@ while monotonic() < deadline:
         state = get("/api/connector/state")
         rule, = state["state"]
         assert not state["simulated"] and rule["rule_id"] == action["connector_rule_id"], state
+        assert state["containment_paused"] == (sys.argv[3] == "1"), state
+        if sys.argv[3] == "1":
+            assert detail["incident"]["status"] == "contained", detail
+            assert action["attempts"] == 0, detail
         print(event["incident_id"])
         break
     sleep(0.1)
@@ -716,7 +729,7 @@ deletes=$(docker exec "$server" sh -c 'wc -l < /tmp/noid-kernel-deletes')
 test "$deletes" -eq 1
 printf '%s\n' 'Recovery: the same PostgreSQL reversal completed with one native delete.'
 else
-docker exec -i "$server" python - "$incident" "$first_reversal_id" <<'PY'
+docker exec -i "$server" python - "$incident" "$first_reversal_id" "$pause_after_create" <<'PY'
 import json
 import sys
 from urllib.request import Request, urlopen
@@ -732,6 +745,8 @@ if sys.argv[2]:
 with urlopen(Request(base + "/api/connector/state", headers=headers), timeout=5) as response:
     state = json.load(response)
 assert state["simulated"] is False and state["state"] == [], state
+if sys.argv[3] == "1":
+    assert state["containment_paused"] is True, state
 PY
 fi
 
@@ -748,5 +763,8 @@ probe "$target"
 probe "$neighbor"
 if [ "$safe_pause" = 1 ]; then
     printf '%s\n' 'PASS: pending action survived pause, resumed once, and authenticated manual reversal restored access while paused.'
+fi
+if [ "$pause_after_create" = 1 ]; then
+    printf '%s\n' 'PASS: while paused, the worker recovered the existing native rule without creating it again, and authenticated reversal restored access.'
 fi
 printf '%s\n' 'PASS: native nftables containment blocked the target, preserved the neighbor, and authenticated reversal restored target access on a new connection.'

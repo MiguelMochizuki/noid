@@ -1,14 +1,57 @@
 """End-to-end sensor ingestion and simulated remediation via HTTP."""
 
+import re
+from collections import Counter
+from html.parser import HTMLParser
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from noid.api import create_app
+from noid.connector import set_knob
 from noid.db import bindings, session
 from noid.ingest import load_inventory
 
 from conftest import FIXTURES
+
+
+class OfflineDossier(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.ids = Counter()
+        self.links = []
+        self.in_style = False
+
+    def handle_starttag(self, tag, attrs):
+        attributes = dict(attrs)
+        assert tag not in {"base", "embed", "form", "frame", "iframe", "link",
+                           "object", "script"}, f"Unexpected <{tag}> in offline HTML"
+        assert not attributes.keys() & {
+            "action", "background", "data", "formaction", "ping", "poster",
+            "src", "srcset", "xlink:href",
+        }, f"Resource reference on <{tag}>"
+        assert (attributes.get("http-equiv") or "").lower() != "refresh"
+        self.check_css(attributes.get("style") or "")
+        self.in_style = tag == "style"
+        if "id" in attributes:
+            self.ids[attributes["id"]] += 1
+        if "href" in attributes:
+            href = attributes["href"] or ""
+            assert tag == "a" and href.startswith("#") and len(href) > 1, href
+            self.links.append(href[1:])
+
+    def handle_endtag(self, tag):
+        if tag == "style":
+            self.in_style = False
+
+    def handle_data(self, data):
+        if self.in_style:
+            self.check_css(data)
+
+    @staticmethod
+    def check_css(css):
+        assert not re.search(r"@import\b|\burl\s*\(", css, re.IGNORECASE)
 
 
 @pytest.fixture
@@ -104,6 +147,67 @@ def test_default_ingests_lease_and_opens_incident_without_containment(
     assert evidence["signature"] == alert["alert"]["signature"]
     assert detail["actions"] == []
     assert connector_rules(client) == []
+
+
+def test_panel_opens_and_downloads_dossier_after_revert(client, engine, lease, alert):
+    post_lease(client, lease)
+    assert client.post("/api/events/suricata", json=alert).status_code == 201
+    incident_id = incident_detail(client)["incident"]["id"]
+    path = f"/incidents/{incident_id}"
+    dossier = f"{path}/dossier"
+    assert dossier not in client.get("/").text
+    assert client.get(dossier).status_code == 409
+    assert client.get("/incidents/0/dossier").status_code == 404
+
+    panel = client.post(f"{path}/approve", data={"operator": "ana"})
+    assert panel.status_code == 200
+    assert dossier not in panel.text
+    assert client.get(dossier).status_code == 409
+
+    panel = client.post(f"{path}/revert", data={"operator": "ana"})
+    assert panel.status_code == 200
+    assert f"href='{dossier}'" in panel.text
+    assert f"href='{dossier}?download=1'" in panel.text
+
+    opened = client.get(dossier)
+    downloaded = client.get(dossier, params={"download": 1})
+    assert opened.status_code == downloaded.status_code == 200
+    assert opened.headers["content-type"].startswith("text/html")
+    filename = f'filename="noid-incidente-{incident_id}.html"'
+    assert opened.headers["content-disposition"] == f"inline; {filename}"
+    assert downloaded.headers["content-disposition"] == f"attachment; {filename}"
+    assert opened.content == downloaded.content
+    assert "<td>verified</td>" in opened.text
+    assert "<td>reverted</td>" in opened.text
+    assert "A.5.26" in opened.text
+
+    offline = OfflineDossier()
+    offline.feed(downloaded.text)
+    offline.close()
+    assert "obs-1" in offline.links
+    assert {"timeline", "acao-1", "acao-2"} <= set(offline.links)
+    assert any(target.startswith("log-") for target in offline.links)
+    for target in offline.links:
+        assert offline.ids[target] == 1, f"Missing or ambiguous target: #{target}"
+
+    with session(engine) as conn:
+        set_knob(conn, "fail_next", 1)
+    panel = client.post(f"{path}/approve", data={"operator": "bia"})
+    assert panel.status_code == 200
+    assert incident_detail(client)["actions"][-1]["status"] == "failed"
+    assert connector_rules(client) == []
+    assert f"href='{dossier}'" in panel.text
+    assert f"href='{dossier}?download=1'" in panel.text
+    assert client.get(dossier).status_code == 200
+    assert client.get(dossier, params={"download": 1}).status_code == 200
+
+    panel = client.post(f"{path}/approve", data={"operator": "caio"})
+    assert panel.status_code == 200
+    assert incident_detail(client)["actions"][-1]["status"] == "verified"
+    assert len(connector_rules(client)) == 1
+    assert dossier not in panel.text
+    assert client.get(dossier).status_code == 409
+    assert client.get(dossier, params={"download": 1}).status_code == 409
 
 
 def test_invalid_dhcp_leaves_no_binding_or_incident(client, engine, lease):

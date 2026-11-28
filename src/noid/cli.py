@@ -248,6 +248,28 @@ def cmd_serve(args) -> int:
     return 0
 
 
+def cmd_dossier(args) -> int:
+    from .api import detail_payload
+    from .dossier import render_dossier
+
+    engine = _engine()
+    try:
+        with engine.connect() as conn:
+            payload = detail_payload(conn, args.incident)
+            if "error" in payload:
+                print(f"Incidente #{args.incident} inexistente", file=sys.stderr)
+                return 2
+            report = render_dossier(conn, payload)
+        args.out.write_text(report, encoding="utf-8")
+    except OSError as exc:
+        print(f"Falha ao gravar dossiê: {exc}", file=sys.stderr)
+        return 1
+    finally:
+        engine.dispose()
+    print(f"Dossiê gravado em {args.out}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="noid", description="Noid — demo de laboratorio")
@@ -281,6 +303,11 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("incident", type=int)
     p.add_argument("--operator", required=True)
     p.set_defaults(fn=cmd_revert)
+
+    p = sub.add_parser("dossier", help="exporta o dossiê HTML do simulador")
+    p.add_argument("incident", type=int)
+    p.add_argument("--out", type=Path, required=True)
+    p.set_defaults(fn=cmd_dossier)
 
     p = sub.add_parser("simctl", help="conector simulado")
     p.add_argument("simctl_cmd",
@@ -332,7 +359,7 @@ def main(argv: list[str] | None = None) -> int:
     p.set_defaults(fn=cmd_serve)
 
     args = parser.parse_args(argv)
-    if args.cmd in {"approve", "revert", "reconcile", "simctl"}:
+    if args.cmd in {"approve", "revert", "reconcile", "simctl", "dossier"}:
         from .db import connector_deployment
 
         engine = _engine()
