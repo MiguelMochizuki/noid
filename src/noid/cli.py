@@ -274,6 +274,41 @@ def cmd_dossier(args) -> int:
     return 0
 
 
+def cmd_pilot_evidence(args) -> int:
+    from .api import detail_payload
+    from .dossier import dossier_audit
+    from .pilot_collection import collection_evidence
+    from .pilot_report import render_pilot_report
+    from .pilot_response import response_evidence
+
+    engine = _engine()
+    try:
+        with engine.connect() as conn:
+            payload = detail_payload(conn, args.incident)
+            if "error" in payload:
+                print(f"Incidente #{args.incident} inexistente", file=sys.stderr)
+                return 2
+            payload["audit"] = [dict(row) for row in dossier_audit(
+                conn, args.incident, payload["approvals"], payload["actions"],
+            )]
+            incident = payload["incident"]
+            report = render_pilot_report(
+                collection_evidence(payload), response_evidence(payload),
+                incident_id=args.incident,
+                site=next((row["site"] for row in payload["evidence"]), "lab"),
+                segment=incident["segment"], environment="synthetic",
+            )
+        with args.out.open("x", encoding="utf-8") as output:
+            output.write(report)
+    except OSError as exc:
+        print(f"Falha ao gravar evidências: {exc}", file=sys.stderr)
+        return 1
+    finally:
+        engine.dispose()
+    print(f"Evidências gravadas em {args.out}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="noid", description="Noid — demo de laboratorio")
@@ -312,6 +347,13 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("incident", type=int)
     p.add_argument("--out", type=Path, required=True)
     p.set_defaults(fn=cmd_dossier)
+
+    p = sub.add_parser("pilot-evidence", help="exporta HTML de um piloto sintético")
+    p.add_argument("incident", type=int)
+    p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--synthetic", action="store_true", required=True,
+                   help="confirma que o banco contém registros sintéticos de laboratório")
+    p.set_defaults(fn=cmd_pilot_evidence)
 
     p = sub.add_parser("simctl", help="conector simulado")
     p.add_argument("simctl_cmd",
@@ -363,7 +405,7 @@ def main(argv: list[str] | None = None) -> int:
     p.set_defaults(fn=cmd_serve)
 
     args = parser.parse_args(argv)
-    if args.cmd in {"approve", "revert", "reconcile", "simctl", "dossier"}:
+    if args.cmd in {"approve", "revert", "reconcile", "simctl", "dossier", "pilot-evidence"}:
         from .db import connector_deployment
 
         engine = _engine()
