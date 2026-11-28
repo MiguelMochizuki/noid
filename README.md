@@ -41,6 +41,26 @@ export NOID_DATABASE_URL="postgresql+psycopg://noid:noid@localhost:54329/noid"
 uv pip install -e ".[dev,postgres]"   # driver psycopg
 ```
 
+### App do operador
+
+Com o servidor no ar, abra `http://localhost:8080/app`. É uma página estática
+(ES modules e CSS, sem build) em `src/noid/app/`, servida pelo FastAPI e
+alimentada pela API JSON:
+
+- **Home:** chat com sugestões. As respostas são montadas a partir dos
+  incidentes, investigações, dispositivos, ações e auditoria; não há chamada
+  a modelo. Incidentes novos chegam como mensagens.
+- **Tasks:** kanban dos incidentes pelo estado da API. Arrastar um cartão
+  aprova, reverte ou encerra, sempre com confirmação; cartões em revisão de
+  identidade não podem ser contidos. Os cursores mostram em qual incidente
+  cada agente está trabalhando.
+- **Agents:** atividade de cada agente a partir da auditoria.
+- **Logs:** estatísticas por dispositivo e ações por dispositivo.
+
+O nome do operador fica nas configurações (rodapé do menu lateral) e é o
+autor das ações no modo laboratório. Com `NOID_ACCESS_JSON` o app não
+funciona no navegador, porque as rotas exigem `Authorization: Bearer`.
+
 ### O que o replay mostra
 
 `fixtures/` produz 8 incidentes cobrindo os casos de borda:

@@ -57,6 +57,7 @@ from .operations import register_operations
 from .remediation import LabRemediationPolicy
 from .slack import SlackNotifier, run_slack_sender
 from .dhcp_api import register_dhcp_routes
+from .operator_app import register_operator_app
 from .post_incident_demo import register_demo
 from .triage import triage_incident
 from .worker import run_worker
@@ -218,6 +219,7 @@ def create_app(engine: Engine) -> FastAPI:
     register_dhcp_routes(app, engine, ingress_lock)
     register_agent_routes(app, engine, ingress_lock)
     demo_enabled = register_demo(app)
+    register_operator_app(app)
     if simulated:
         register_demo_scenarios(app)
 

@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#000000">
+  <title>Noid</title>
+  <link rel="icon" type="image/svg+xml" href="/app/assets/noid-ring.svg">
+  <link rel="stylesheet" href="/app/assets/tokens.css">
+  <link rel="stylesheet" href="/app/assets/shell.css">
+  <link rel="stylesheet" href="/app/assets/home.css">
+  <link rel="stylesheet" href="/app/assets/tasks.css">
+  <link rel="stylesheet" href="/app/assets/incident.css">
+  <link rel="stylesheet" href="/app/assets/tables.css">
+  <script type="module" src="/app/assets/app.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#view">Pular para o conteúdo</a>
+
+  <aside class="drawer" aria-label="Navegação">
+    <nav class="drawer-nav" aria-label="Abas principais">
+      <a class="nav-item" href="#tasks" data-nav="tasks"><span class="nav-icon" data-icon="tasks"></span><span class="nav-label">Tasks</span></a>
+      <a class="nav-item" href="#agents" data-nav="agents"><span class="nav-icon" data-icon="agents"></span><span class="nav-label">Agents</span></a>
+      <a class="nav-item" href="#logs" data-nav="logs"><span class="nav-icon" data-icon="logs"></span><span class="nav-label">Logs</span></a>
+    </nav>
+    <div class="account">
+      <span class="avatar" id="account-initials" aria-hidden="true">OP</span>
+      <span class="account-text"><strong id="account-name">operador</strong><small>Operador</small></span>
+      <button class="icon-button settings-button" id="settings-open" type="button" aria-label="Configurações" title="Configurações"><span data-icon="settings"></span></button>
+    </div>
+  </aside>
+
+  <div class="workspace">
+    <header class="topbar">
+      <a class="topbar-home" href="#home" data-nav="home"><span data-icon="home"></span><span>Home</span></a>
+      <span class="wordmark" role="img" aria-label="Noid">n<span class="wordmark-o">o</span>id</span>
+    </header>
+    <p class="sim-banner" id="sim-banner" role="note" hidden></p>
+    <main id="view" class="view" tabindex="-1"></main>
+  </div>
+
+  <aside id="panel" class="panel" aria-labelledby="panel-title" hidden>
+    <header class="panel-head">
+      <h2 id="panel-title"></h2>
+      <button id="panel-close" class="icon-button" type="button" aria-label="Fechar painel"><span data-icon="close"></span></button>
+    </header>
+    <div id="panel-body" class="panel-body"></div>
+  </aside>
+
+  <dialog id="settings" class="dialog" aria-labelledby="settings-title">
+    <form method="dialog" id="settings-form">
+      <h2 id="settings-title">Configurações</h2>
+      <label class="field">
+        <span>Nome do operador</span>
+        <input id="settings-operator" name="operator" maxlength="80" autocomplete="off" required>
+        <small>Usado como autor de aprovações, reversões e encerramentos no modo laboratório.</small>
+      </label>
+      <div class="dialog-actions">
+        <button class="button button-quiet" value="cancel" formnovalidate>Cancelar</button>
+        <button class="button button-primary" value="save">Salvar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="confirm" class="dialog" aria-labelledby="confirm-title">
+    <form method="dialog">
+      <h2 id="confirm-title"></h2>
+      <p id="confirm-body" class="muted"></p>
+      <div class="dialog-actions">
+        <button class="button button-quiet" value="cancel">Cancelar</button>
+        <button class="button button-primary" id="confirm-ok" value="ok">Confirmar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
