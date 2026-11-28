@@ -5,11 +5,11 @@ from importlib.resources import files
 from fastapi import HTTPException, Query, Request
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import String, cast, func, literal, select
 from sqlalchemy.exc import IntegrityError
 
 from .problem_types import LABELS, ProblemType, classify
-from .db import action_reviews, actions, approvals, audit, incidents, session
+from .db import action_reviews, actions, approvals, audit, audit_log, incidents, session
 
 
 class Review(BaseModel):
@@ -30,11 +30,17 @@ def register_operations(app, engine, lock, simulated, policy, access):
         latest = select(actions.c.incident_id, func.max(actions.c.id).label("id")).group_by(
             actions.c.incident_id
         ).subquery()
-        # Uma reversão não tem aprovação própria: o responsável é quem aprovou
-        # a contenção que ela reverte.
+        # Uma reversão não tem aprovação própria: o responsável é quem a pediu,
+        # registrado em `revert_requested` (operador ou `noid:expiry`). Sem esse
+        # registro, cai para quem aprovou a contenção revertida.
+        requester = select(audit_log.c.actor).where(
+            audit_log.c.event == "revert_requested", audit_log.c.entity == "incident",
+            audit_log.c.entity_id == cast(incidents.c.id, String),
+            audit_log.c.detail == literal("acao ") + cast(actions.c.reverts_action_id, String),
+        ).order_by(audit_log.c.id.desc()).limit(1).correlate(incidents, actions).scalar_subquery()
         reverted = actions.alias("reverted")
         reverted_approval = approvals.alias("reverted_approval")
-        actor = func.coalesce(approvals.c.operator, reverted_approval.c.operator)
+        actor = func.coalesce(approvals.c.operator, requester, reverted_approval.c.operator)
         query = select(incidents, actions.c.id.label("action_id"),
                        actions.c.status.label("action_status"), actor.label("action_actor"),
                        action_reviews.c.operator).outerjoin(

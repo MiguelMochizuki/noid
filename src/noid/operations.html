@@ -169,7 +169,7 @@ function laneIndex(c){
  return eligible(c)?1:0;
 }
 function agentName(c){
- return c.action_actor==='noid:auto-remediation'?'Noid · remediação':c.action_actor||'Sem responsável registrado';
+ return {'noid:auto-remediation':'Noid · remediação','noid:expiry':'Noid · expiração','noid:agent':'Noid · agente'}[c.action_actor]||c.action_actor||'Sem responsável registrado';
 }
 function facet(key,label,values){
  return `<select data-facet="${key}" aria-label="${label}"><option value="">${label}</option>${[...new Set(values)].sort().map(v=>`<option value="${esc(v)}" ${v===view[key]?'selected':''}>${esc(v)}</option>`).join('')}</select>`;
