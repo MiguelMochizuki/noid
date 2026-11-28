@@ -19,6 +19,19 @@
 | **30–45 s** | Aprove a contenção. Mostre o estado da câmera e o de um segundo dispositivo. | “Eu aprovo. O Noid aplica a quarentena no firewall e verifica o estado. A câmera vizinha segue com o estado normal.” |
 | **45–60 s** | Reverta a ação e mostre a linha do tempo. | “Agora eu peço a reversão. O agente libera a câmera e registra quem aprovou, qual evidência orientou a decisão e o resultado de cada ação.” |
 
+## Pós-incidente · 30 segundos
+
+Abra a [demo pós-incidente](http://127.0.0.1:8092/demo/post-incident) e deixe a [captura do ensaio](noid-demo-pos-incidente-fallback.html) em outra aba. Antes do bloco, inicie o servidor na porta 8092 seguindo o runbook, com `NOID_DEVIN_BIN="$PWD/scripts/demo-devin-retry.sh"`. Reproduza o incidente e acione **Preparar correção com Devin** para deixar a rejeição em tela. A rejeição é induzida; o Jev e a nova tentativa do Devin rodam ao vivo. [Runbook da demo](demo-pos-incidente.md).
+
+| Tempo | O que mostrar | O que falar |
+|---|---|---|
+| **0–5 s** | Aponte **Patch rejeitado** e o campo fora do escopo no diff. | “O teste passou, mas o patch mexeu em outro campo. O Noid bloqueou.” |
+| **5–10 s** | Mostre o parecer do Jev e clique em **Tentar novamente com Devin**. | “O Jev viu diagnóstico inesperado no tráfego. O Devin recebe esse parecer junto com o motivo da rejeição.” |
+| **10–25 s** | Mostre a nova tentativa em andamento. Assim que sair **Patch aceito**, aponte o novo diff. | “O Noid repete os mesmos critérios de aceite. O patch só passa se o teste aprovar e os demais campos forem preservados.” |
+| **25–30 s** | Mostre o diff correto e **FAIL** antes, **OK** depois. Se ainda não houver resultado, abra a captura do ensaio. | “O diagnóstico agora vem desligado, e o perfil de fábrica foi preservado.” |
+
+Se o parecer não aparecer até **10 s** ou o aceite não aparecer até **25 s**, abra a captura do ensaio na hora e diga: “Este é o resultado do ensaio anterior.” Mostre o parecer na primeira coluna e o diff aceito e os testes na segunda. O arquivo abre offline.
+
 ## Fechamento · 10 segundos
 
 > O Noid encurta o caminho entre o primeiro alerta e uma ação que a equipe consegue justificar, verificar e reverter. No piloto, vamos medir quanto tempo isso economiza em relação à triagem manual.
