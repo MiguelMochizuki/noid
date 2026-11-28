@@ -1,0 +1,212 @@
+"""End-to-end sensor ingestion and simulated remediation via HTTP."""
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+
+from noid.api import create_app
+from noid.db import bindings, session
+from noid.ingest import load_inventory
+
+from conftest import FIXTURES
+
+
+@pytest.fixture
+def make_client(engine, monkeypatch):
+    for key in (
+        "NOID_AUTO_REMEDIATE",
+        "NOID_AUTO_REMEDIATE_DEVICE",
+        "NOID_AUTO_REMEDIATE_SIGNATURE",
+    ):
+        monkeypatch.delenv(key, raising=False)
+    with session(engine) as conn:
+        load_inventory(conn, FIXTURES / "inventory.json")
+
+    def create(device=None, signature=None):
+        if device is not None:
+            monkeypatch.setenv("NOID_AUTO_REMEDIATE", "1")
+            monkeypatch.setenv("NOID_AUTO_REMEDIATE_DEVICE", device)
+            monkeypatch.setenv("NOID_AUTO_REMEDIATE_SIGNATURE", signature)
+        return TestClient(create_app(engine))
+
+    return create
+
+
+@pytest.fixture
+def client(make_client):
+    with make_client() as test_client:
+        yield test_client
+
+
+@pytest.fixture
+def lease():
+    return {
+        "asset": "cam-01",
+        "mac": "02:00:5e:10:00:41",
+        "segment": "iot-cam",
+        "ip": "10.20.30.41",
+        "valid_from": "2020-01-01T08:00:00Z",
+    }
+
+
+@pytest.fixture
+def alert(lease):
+    return {
+        "event_type": "alert",
+        "site": "lab",
+        "segment": lease["segment"],
+        "src_ip": lease["ip"],
+        "dest_ip": "203.0.113.9",
+        "timestamp": "2020-01-01T09:00:00Z",
+        "flow_id": 9001,
+        "alert": {
+            "signature": "Synthetic containment lifecycle",
+            "signature_id": 990001,
+            "severity": 1,
+        },
+    }
+
+
+def post_lease(client, lease):
+    response = client.post("/api/device-observations/dhcp", json=lease)
+    assert response.status_code == 201, response.text
+
+
+def connector_rules(client):
+    response = client.get("/api/connector/state")
+    assert response.status_code == 200, response.text
+    state = response.json()
+    assert state["simulated"] is True
+    return state["state"]
+
+
+def incident_detail(client):
+    response = client.get("/api/incidents")
+    assert response.status_code == 200, response.text
+    incident, = response.json()
+    response = client.get(f"/api/incidents/{incident['id']}")
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def test_default_ingests_lease_and_opens_incident_without_containment(
+    client, lease, alert
+):
+    post_lease(client, lease)
+    response = client.post("/api/events/suricata", json=alert)
+    assert response.status_code == 201, response.text
+
+    detail = incident_detail(client)
+    assert detail["incident"]["status"] == "open"
+    assert detail["asset"]["name"] == lease["asset"]
+    assert detail["incident"]["src_ip"] == lease["ip"]
+    evidence, = detail["evidence"]
+    assert evidence["signature"] == alert["alert"]["signature"]
+    assert detail["actions"] == []
+    assert connector_rules(client) == []
+
+
+def test_invalid_dhcp_leaves_no_binding_or_incident(client, engine, lease):
+    with engine.connect() as conn:
+        before = conn.execute(select(bindings).order_by(bindings.c.id)).all()
+
+    response = client.post(
+        "/api/device-observations/dhcp", json={**lease, "ip": "invalid-ip"}
+    )
+    assert response.status_code == 422, response.text
+
+    with engine.connect() as conn:
+        assert conn.execute(select(bindings).order_by(bindings.c.id)).all() == before
+    assert client.get("/api/incidents").json() == []
+    assert connector_rules(client) == []
+
+
+def test_policy_contains_once_then_reverts_with_audit(make_client, lease, alert):
+    with make_client(lease["asset"], alert["alert"]["signature"]) as client:
+        post_lease(client, lease)
+        response = client.post("/api/events/suricata", json=alert)
+        assert response.status_code == 201, response.text
+
+        detail = incident_detail(client)
+        incident_id = detail["incident"]["id"]
+        assert detail["incident"]["status"] == "contained"
+        contain, = detail["actions"]
+        assert contain["kind"] == "contain"
+        assert contain["status"] == "verified"
+        rule, = connector_rules(client)
+        assert rule["rule_id"] == contain["connector_rule_id"]
+        assert rule["ip"] == lease["ip"]
+        assert rule["segment"] == lease["segment"]
+
+        response = client.post("/api/events/suricata", json=alert)
+        assert response.status_code == 200, response.text
+        assert response.json()["status"] == "duplicate"
+        assert incident_detail(client) == detail
+        assert connector_rules(client) == [rule]
+
+        operator = "qa-operator"
+        response = client.post(
+            f"/api/incidents/{incident_id}/revert", json={"operator": operator}
+        )
+        assert response.status_code == 200, response.text
+        assert response.json()["status"] == "reverted"
+        assert connector_rules(client) == []
+
+        detail = incident_detail(client)
+        assert detail["incident"]["status"] == "open"
+        contain, revert = detail["actions"]
+        assert contain["status"] == "reverted"
+        assert revert["kind"] == "revert"
+        assert revert["status"] == "reverted"
+        assert revert["reverts_action_id"] == contain["id"]
+        assert any(
+            event["action_id"] == revert["id"] and event["event"] == "reverted"
+            for event in detail["action_events"]
+        )
+
+        response = client.get("/api/audit")
+        assert response.status_code == 200, response.text
+        audit = {
+            (event["actor"], event["event"], event["entity"], event["entity_id"])
+            for event in response.json()
+        }
+        assert (
+            "noid:auto-remediation", "approved", "approval", str(contain["approval_id"])
+        ) in audit
+        assert (operator, "revert_requested", "incident", str(incident_id)) in audit
+
+        response = client.post("/api/events/suricata", json=alert)
+        assert response.status_code == 200, response.text
+        assert response.json()["status"] == "duplicate"
+        assert incident_detail(client) == detail
+        assert connector_rules(client) == []
+
+
+@pytest.mark.parametrize("identity", ["ambiguous", "protected"])
+def test_policy_refuses_unsafe_identity(make_client, lease, alert, identity):
+    alert["timestamp"] = "2026-11-28T09:00:00Z"
+    if identity == "ambiguous":
+        lease["ip"] = "10.20.30.55"  # Also assigned to tablet-01 in inventory.
+        alert["src_ip"] = lease["ip"]
+        device = lease["asset"]
+    else:
+        device = "plc-01"
+        alert.update(src_ip="172.16.0.10", segment="ot-line")
+
+    with make_client(device, alert["alert"]["signature"]) as client:
+        if identity == "ambiguous":
+            post_lease(client, lease)
+        response = client.post("/api/events/suricata", json=alert)
+        assert response.status_code == 201, response.text
+        assert response.json()["remediation"]["status"] == "skipped"
+
+        detail = incident_detail(client)
+        assert detail["incident"]["status"] == "open"
+        assert detail["actions"] == []
+        if identity == "ambiguous":
+            assert detail["asset"] is None
+            assert detail["incident"]["needs_review"] is True
+        else:
+            assert detail["asset"]["name"] == device
+            assert detail["asset"]["protected"] is True
+        assert connector_rules(client) == []

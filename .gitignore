@@ -1,2 +1,8 @@
 .jev_work/
 .env
+.venv/
+__pycache__/
+*.egg-info/
+noid-lab.db
+.serena/
+.pytest_cache/

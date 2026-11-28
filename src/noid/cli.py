@@ -1,0 +1,207 @@
+"""CLI do Noid: replay, painel, aprovacao/reversao, simctl e reconciliador."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import uuid
+from pathlib import Path
+
+from sqlalchemy import select
+
+from . import actions as act
+from .connector import SimConnector, get_knobs, set_knob
+from .correlate import correlate_pending
+from .db import (
+    actions,
+    incidents,
+    init_db,
+    make_engine,
+    session,
+)
+from .ingest import load_dhcp, load_eve, load_inventory
+from .triage import triage_incident
+
+
+def _engine():
+    engine = make_engine()
+    init_db(engine)
+    return engine
+
+
+def cmd_init(_args) -> int:
+    engine = _engine()
+    print("schema pronto")
+    return 0
+
+
+def cmd_replay(args) -> int:
+    engine = _engine()
+    fixtures = Path(args.dir)
+    with session(engine) as conn:
+        n_assets = load_inventory(conn, fixtures / "inventory.json")
+        n_dhcp = load_dhcp(conn, fixtures / "dhcp-leases.jsonl")
+        result = load_eve(conn, fixtures / "eve-replay.jsonl")
+        n_inc = correlate_pending(conn)
+        print(f"inventario: {n_assets} ativos · dhcp: {n_dhcp} bindings")
+        print(f"eve: {result.ingested} observacoes · "
+              f"{result.deduplicated} duplicadas · "
+              f"{result.skipped} ignoradas")
+        print(f"{n_inc} observacoes correlacionadas")
+        for inc in conn.execute(
+                select(incidents).order_by(incidents.c.id)).all():
+            review = f" REVISAO({inc.review_reason})" if inc.needs_review else ""
+            print(f"  incidente #{inc.id} [{inc.priority}] "
+                  f"{inc.src_ip}/{inc.segment} ativo={inc.asset_id} "
+                  f"{inc.signature}{review}")
+        if args.triage:
+            for inc in conn.execute(
+                    select(incidents.c.id)
+                    .where(incidents.c.needs_review.is_(False))).all():
+                r = triage_incident(conn, inc.id)
+                print(f"  triagem incidente #{inc.id}: {r.status}"
+                      + (f" ({r.error})" if r.error else ""))
+    return 0
+
+
+def cmd_incidents(_args) -> int:
+    engine = _engine()
+    with engine.connect() as conn:
+        for inc in conn.execute(
+                select(incidents).order_by(incidents.c.id)).all():
+            print(json.dumps(dict(inc._mapping), default=str))
+    return 0
+
+
+def cmd_approve(args) -> int:
+    engine = _engine()
+    with session(engine) as conn:
+        try:
+            approval_id = act.approve(
+                conn, args.incident, args.operator, args.ttl,
+                idempotency_key=args.key or f"cli-{uuid.uuid4().hex[:8]}")
+            action_id = conn.execute(
+                select(actions.c.id).where(
+                    actions.c.approval_id == approval_id)).scalar_one()
+            out = act.execute_contain(conn, action_id, SimConnector(conn))
+            print(f"acao {out.action_id}: {out.status}"
+                  + (f" — {out.detail}" if out.detail else ""))
+            return 0 if out.ok else 1
+        except act.PolicyError as exc:
+            print(f"aprovacao recusada: {exc}")
+            return 2
+
+
+def cmd_revert(args) -> int:
+    engine = _engine()
+    with session(engine) as conn:
+        try:
+            out = act.revert(conn, args.incident, args.operator,
+                             SimConnector(conn))
+            print(f"reversao {out.action_id}: {out.status}"
+                  + (f" — {out.detail}" if out.detail else ""))
+            return 0 if out.ok else 1
+        except act.PolicyError as exc:
+            print(f"reversao recusada: {exc}")
+            return 2
+
+
+def cmd_simctl(args) -> int:
+    engine = _engine()
+    with session(engine) as conn:
+        sim = SimConnector(conn)
+        if args.simctl_cmd == "state":
+            rows = sim.all_state()
+            if not rows:
+                print("estado simulado vazio")
+            for r in rows:
+                print(json.dumps(r, default=str))
+        elif args.simctl_cmd == "reset":
+            sim.reset()
+            print("estado simulado limpo")
+        elif args.simctl_cmd == "chaos":
+            set_knob(conn, args.key, args.value)
+            print(f"{args.key} = {args.value}")
+        elif args.simctl_cmd == "knobs":
+            print(json.dumps(get_knobs(conn)))
+    return 0
+
+
+def cmd_reconcile(_args) -> int:
+    engine = _engine()
+    with session(engine) as conn:
+        report = act.reconcile(conn, SimConnector(conn))
+        print(json.dumps(report))
+    return 0
+
+
+def cmd_serve(args) -> int:
+    import uvicorn
+
+    from .api import create_app
+    engine = _engine()
+    app = create_app(engine)
+    print(f"painel em http://localhost:{args.port}")
+    uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="warning")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="noid", description="Noid — demo de laboratorio")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("init", help="cria o schema").set_defaults(fn=cmd_init)
+
+    p = sub.add_parser("replay", help="ingere fixtures e correlaciona")
+    p.add_argument("--dir", default="fixtures", help="diretorio de fixtures")
+    p.add_argument("--triage", action="store_true",
+                   help="tenta triagem pelo modelo local")
+    p.set_defaults(fn=cmd_replay)
+
+    sub.add_parser("incidents", help="lista incidentes (JSON)") \
+        .set_defaults(fn=cmd_incidents)
+
+    p = sub.add_parser("approve", help="aprova e executa contencao")
+    p.add_argument("incident", type=int)
+    p.add_argument("--operator", required=True)
+    p.add_argument("--ttl", type=int, default=1800, help="segundos")
+    p.add_argument("--key", default=None, help="chave de idempotencia")
+    p.set_defaults(fn=cmd_approve)
+
+    p = sub.add_parser("revert", help="reverte contencao")
+    p.add_argument("incident", type=int)
+    p.add_argument("--operator", required=True)
+    p.set_defaults(fn=cmd_revert)
+
+    p = sub.add_parser("simctl", help="conector simulado")
+    p.add_argument("simctl_cmd",
+                   choices=["state", "reset", "chaos", "knobs"])
+    p.add_argument("key", nargs="?")
+    p.add_argument("value", nargs="?")
+    p.set_defaults(fn=cmd_simctl)
+
+    sub.add_parser("reconcile", help="retoma pendencias e vence expiradas") \
+        .set_defaults(fn=cmd_reconcile)
+
+    p = sub.add_parser("serve", help="sobe o painel")
+    p.add_argument("--port", type=int, default=8080)
+    p.set_defaults(fn=cmd_serve)
+
+    args = parser.parse_args(argv)
+    if args.cmd in {"approve", "revert", "reconcile", "simctl"}:
+        from .db import connector_deployment
+
+        engine = _engine()
+        try:
+            with engine.connect() as conn:
+                if conn.scalar(select(connector_deployment.c.mode)) is not None:
+                    parser.error("Use the authenticated API for a native firewall database")
+        finally:
+            engine.dispose()
+    return args.fn(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

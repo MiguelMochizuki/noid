@@ -1,3 +1,237 @@
 # Xeque
 
 Xeque no golpe antes do mate na sua conta.
+
+[Leia a RFC do Noid](docs/rfc-noid.md)
+
+[Respostas do guia do Hack IA Brasil](docs/noid-guia-hack-ia-brasil.md)
+
+[Roteiro do pitch do Noid](docs/noid-roteiro-pitch.md)
+
+[Avaliação adversarial](docs/avaliacao-adversarial-noid.md)
+## Demo de laboratório
+
+Primeira fatia local e reproduzível do fluxo da RFC: replay de alertas
+Suricata (EVE JSON) + observações DHCP sintéticas → correlação temporal
+IP→ativo → incidente com evidências → aprovação explícita → contenção via
+**conector simulado** → verificação por leitura de estado → reversão.
+
+> **O conector é simulado.** O estado exibido no painel e em `simctl state`
+> é mantido pelo próprio Noid e **não reflete tráfego real**. A comprovação
+> de efeito no tráfego fica para o laboratório isolado (OPNsense, ver RFC).
+
+### Subir a demo
+
+```bash
+uv venv .venv && uv pip install -e ".[dev]"
+# ou: python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
+
+.venv/bin/noid replay          # ingere fixtures/ e correlaciona
+.venv/bin/noid serve           # painel em http://localhost:8080
+```
+
+O banco padrão é SQLite (`noid-lab.db`), sem dependência externa. O caminho
+do piloto usa PostgreSQL (RFC):
+
+```bash
+docker compose up -d db
+export NOID_DATABASE_URL="postgresql+psycopg://noid:noid@localhost:54329/noid"
+uv pip install -e ".[dev,postgres]"   # driver psycopg
+```
+
+### O que o replay mostra
+
+`fixtures/` produz 8 incidentes cobrindo os casos de borda:
+
+| Caso | Fixture | Resultado |
+|---|---|---|
+| Evento duplicado | `flow_id` 1001 repetido | deduplicado por `(source, event_id)` |
+| IP reutilizado | `10.20.30.42` 09:30 e 11:00 | printer-01 e cam-02, incidentes distintos |
+| IP em 2 segmentos | `10.0.50.7` iot-cam + corp-user | cam-07 e ws-07, um incidente cada |
+| Ativo protegido | plc-01 (`protected`) | incidente abre; aprovação é recusada |
+| Identidade ambígua | `10.20.30.55` (inventário vs DHCP) | vai para revisão, sem ativo |
+| IP desconhecido | `10.20.30.77` | vai para revisão, sem ativo |
+| Modelo indisponível | sem `NOID_MODEL_URL` | `model_unavailable`; incidente segue triável |
+
+### Ciclo da ação (CLI — o painel faz o mesmo)
+
+```bash
+.venv/bin/noid approve 1 --operator ana --ttl 1800   # aprova + executa
+.venv/bin/noid simctl state                        # estado simulado
+.venv/bin/noid revert 1 --operator ana             # reverte e confere
+```
+
+Cada aprovação registra operador, alvo, escopo e validade; a identidade
+IP→ativo é **revalidada** antes de executar. Toda transição entra na trilha
+de auditoria (`/api/audit`).
+
+### Atraso/timeout do conector
+
+```bash
+.venv/bin/noid simctl chaos timeout_next 1    # timeout sem aplicar
+.venv/bin/noid approve 3 --operator ana       # fica pendente
+.venv/bin/noid reconcile                      # consulta estado e reaplica
+
+.venv/bin/noid simctl chaos timeout_after_write 1  # timeout após aplicar
+.venv/bin/noid approve 4 --operator ana       # verifica via consulta
+.venv/bin/noid simctl chaos latency_ms 800    # atrasa toda chamada
+```
+
+No timeout, o estado é **consultado antes de repetir** — se a regra já
+consta, a ação é reconciliada sem reaplicar.
+
+### Expiração
+
+```bash
+.venv/bin/noid approve 1 --operator ana --ttl 45
+sleep 50 && .venv/bin/noid reconcile          # reverte a expirada
+```
+
+### Triagem com modelo local (opcional)
+
+```bash
+ollama pull qwen2.5:3b && ollama serve
+export NOID_MODEL_URL=http://localhost:11434
+.venv/bin/noid replay --triage                # ou botão no painel
+```
+
+O modelo responde em esquema validado (resumo, motivo, evidências,
+recomendação). Indisponível ou resposta inválida: o incidente permanece
+aberto para triagem humana.
+
+### Testes
+
+```bash
+.venv/bin/python -m pytest
+```
+
+26 testes cobrem correlação (dedup, IP reutilizado, IP entre segmentos,
+ambiguidade) e o ciclo da ação (aprovação idempotente, revalidação, timeout,
+ativo protegido, expiração, reversão).
+
+### Limites desta fatia
+
+- Conector simulado: "verificado" = regra presente no estado mantido pelo
+  Noid, não efeito no tráfego. Sessões abertas e cobertura do sensor
+  dependem de topologia real.
+- Autenticação do operador é um campo de nome; autorização e papéis ficam
+  para a API do piloto.
+- Um operador por vez; o reconciliador não roda em daemon (`noid reconcile`
+  é manual ou via `POST /api/reconcile`).
+
+## Layout
+
+```
+src/noid/
+  ingest.py      replay EVE JSON + DHCP + inventário (dedup)
+  correlate.py   identidade temporal IP+segmento→ativo, incidentes
+  triage.py      regras + modelo local opcional (esquema validado)
+  actions.py     aprovação, revalidação, execução, reversão, auditoria
+  connector.py   conector simulado (estado consultável + knobs de caos)
+  api.py         painel do operador + API JSON
+  cli.py         noid replay/serve/approve/revert/simctl/reconcile
+fixtures/        inventário, leases DHCP e replay EVE sintéticos
+tests/           correlação + ciclo da ação
+```
+
+## API de remediação simulada
+
+A API de laboratório recebe leases em `POST /api/device-observations/dhcp`
+e alertas EVE JSON em `POST /api/events/suricata`. O lease requer IP,
+segmento, início com fuso horário e um ativo conhecido ou MAC. Aplique o
+lease antes de enviar o alerta e use uma janela ativa no relógio do
+laboratório. O replay de arquivo continua disponível.
+
+Para habilitar o fluxo automático em uma instância de laboratório:
+
+```bash
+export NOID_AUTO_REMEDIATE=1
+export NOID_AUTO_REMEDIATE_DEVICE=cam-01
+export NOID_AUTO_REMEDIATE_SIGNATURE='Synthetic lab alert'
+.venv/bin/noid serve
+```
+
+Um alerta elegível é correlacionado e contido pelo simulador na mesma
+requisição. Consulte `GET /api/connector/state` para confirmar o estado.
+Para reverter, envie `{"operator":"ana"}` a
+`POST /api/incidents/{id}/revert`. A auditoria está em `GET /api/audit`.
+O modo automático começa desativado. Identidade ambígua e ativos
+protegidos ficam para revisão. Use apenas em ambiente local com dados
+sintéticos. O estado verificado representa o simulador.
+
+A suíte `python -m pytest` inclui testes HTTP de ponta a ponta com
+banco temporário.
+
+## API autenticada com fila persistente
+
+Use uma instância e um banco PostgreSQL por site, com um único processo
+FastAPI. O comando `noid serve` inicializa as tabelas e escuta no loopback.
+Configure `NOID_DATABASE_URL` sem publicar as credenciais do banco.
+
+Defina `NOID_ACCESS_JSON` com a seguinte estrutura. Substitua cada
+placeholder por um token aleatório, exclusivo e com pelo menos 24
+caracteres ASCII. Envie o token em `Authorization: Bearer <token>`.
+
+```json
+{
+  "site": "lab",
+  "suricata": {"sensor-01": "<token exclusivo do sensor>"},
+  "dhcp": {"dhcp-01": "<token exclusivo do feed>"},
+  "operator": {"ana": "<token exclusivo da operadora>"}
+}
+```
+
+- O feed DHCP recebe um `receipt_id` estável para reenvios. O sensor
+  Suricata recebe um `event_id` depois do commit que grava alerta e
+  trabalho pendente. O worker inicia com o serviço e retoma a fila.
+- O operador acompanha o trabalho em `GET /api/events/{event_id}`.
+  A resposta indica `pending`, `processed` ou `failed`. Quando há
+  incidente, consulte as evidências e ações em `GET /api/incidents/{id}`.
+- A reversão HTTP usa o nome associado ao token. Com credenciais
+  habilitadas, o nome enviado no JSON não determina autoria.
+- A política automática continua desativada por padrão. Ative-a apenas
+  com os seletores do simulador. Estado verificado significa consulta
+  bem-sucedida ao simulador. Resultados incertos aparecem na ação.
+- O banco fica vinculado ao site na primeira inicialização autenticada.
+  Para um novo site, inicialize outro banco. Para manter a demo anterior,
+  use um banco de laboratório separado sem `NOID_ACCESS_JSON`.
+
+### Aceite em rede de laboratório
+
+O teste de tráfego requer um ponto de controle isolado e dois dispositivos
+de teste. Comece em observação e registre a conectividade de ambos.
+Habilite a política para um único alvo, registre o tempo do alerta à
+interrupção confirmada e verifique que o segundo dispositivo mantém a
+conectividade. Após a reversão autenticada, confirme a retomada do tráfego
+e compare com a trilha do incidente. A consulta do simulador, sozinha,
+comprova apenas o estado simulado.
+
+
+## Conector nftables nativo · laboratório Linux
+
+O conector nativo é opt-in. Use um banco novo, a API autenticada, uma
+instância dedicada e um namespace Linux descartável. Configure
+`NOID_CONNECTOR=nftables`, `NOID_NFT_SEGMENT` e `NOID_NFT_PORT`. A
+política de remediação continua desativada até que o operador configure
+explicitamente o ativo e a assinatura autorizados.
+
+O Noid verifica a topologia pré-provisionada e gerencia apenas elementos
+IPv4 temporários em `inet noid_lab/blocked_v4`. O teste prepara uma
+regra de entrada para uma porta TCP. O Noid não cria a tabela, o set nem a
+chain. Mantenha o set exclusivo desta instância. Cada elemento carrega a
+identidade da ação, e a expiração ocorre também no kernel.
+
+O worker grava a aprovação e a ação pendente antes de chamar nftables.
+A verificação consulta o estado do kernel. A reversão autenticada remove o
+elemento da ação e consulta o estado novamente. A verificação de tráfego
+é feita por sondagens independentes.
+
+```sh
+./scripts/test-nft-lab.sh
+```
+
+O teste cria uma rede Docker interna, dois clientes e um servidor
+descartável. Apenas o servidor recebe `NET_ADMIN` para o namespace dele.
+O teste verifica a interrupção do alvo, a continuidade do controle e a
+restauração do alvo. O escopo do conector é entrada IPv4 em uma porta do
+laboratório. Outras topologias e firewalls exigem validação própria.

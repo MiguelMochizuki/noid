@@ -1,0 +1,603 @@
+"""Painel minimo do operador + API JSON.
+
+Aviso permanente na UI: o conector e SIMULADO — o estado exibido e mantido
+pelo proprio Noid e nao reflete trafego real.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import html
+import json
+from contextlib import asynccontextmanager
+from hashlib import sha256
+from dataclasses import asdict
+from datetime import datetime
+from ipaddress import ip_address
+from threading import Event, Lock, Thread
+from typing import Literal
+
+from fastapi import FastAPI, Form, HTTPException, Request
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+from sqlalchemy import select
+from sqlalchemy.engine import Connection, Engine
+from sqlalchemy.exc import IntegrityError
+
+from . import actions as act
+from .access import Access
+from .connector import ConnectorError, SimConnector, connector_factory, get_knobs
+from .correlate import attach_observation
+from .db import (
+    action_events,
+    actions,
+    assets,
+    deployment,
+    connector_deployment,
+    event_jobs,
+    audit,
+    audit_log,
+    incident_evidence,
+    incidents,
+    observations,
+    session,
+)
+from .ingest import _event_key, eve_already_ingested, insert_eve_alert
+from .remediation import LabRemediationPolicy
+from .dhcp_api import register_dhcp_routes
+from .triage import triage_incident
+from .worker import run_worker
+
+SIM_BANNER = (
+    "CONECTOR SIMULADO — o estado abaixo e mantido pelo proprio Noid. "
+    "Nao reflete trafego real; comprovacao de efeito fica para o "
+    "laboratorio isolado."
+)
+
+STATUS_LABEL = {
+    "open": "aberto", "contained": "contido", "resolved": "resolvido",
+    "pending": "pendente", "applied": "aplicada", "verified": "verificada",
+    "reverting": "em reversao", "reverted": "revertida",
+    "indeterminate": "indeterminada", "blocked": "bloqueada",
+    "failed": "falhou",
+}
+TRIAGE_LABEL = {
+    "pending": "pendente", "ok": "modelo respondeu",
+    "model_unavailable": "modelo indisponivel (triagem por regras)",
+    "rules_only": "somente regras", "failed": "resposta invalida do modelo",
+}
+
+
+class AlertDetails(BaseModel):
+    model_config = ConfigDict(extra="allow", strict=True)
+
+    signature: str = Field(min_length=1, max_length=255, pattern=r"\S")
+    signature_id: int | str | None = None
+    severity: int | None = Field(default=None, ge=1, le=2_147_483_647)
+
+    @field_validator("signature_id")
+    @classmethod
+    def limit_signature_id(cls, value: int | str | None) -> int | str | None:
+        if value is not None and len(str(value)) > 40:
+            raise ValueError("signature_id deve ter no maximo 40 caracteres")
+        return value
+
+
+class SuricataAlert(BaseModel):
+    model_config = ConfigDict(extra="allow", strict=True)
+
+    event_type: Literal["alert"]
+    timestamp: str
+    site: str = Field(default="lab", min_length=1, max_length=60, pattern=r"\S")
+    segment: str = Field(min_length=1, max_length=60, pattern=r"\S")
+    src_ip: str = Field(max_length=45)
+    dest_ip: str | None = Field(default=None, max_length=45)
+    dest_port: int | None = Field(default=None, ge=0, le=65535)
+    proto: str | None = Field(default=None, max_length=10)
+    flow_id: int | None = Field(default=None, ge=0, le=18_446_744_073_709_551_615)
+    alert: AlertDetails
+
+    @field_validator("timestamp")
+    @classmethod
+    def require_timezone(cls, value: str) -> str:
+        timestamp = datetime.fromisoformat(value)
+        if timestamp.utcoffset() is None:
+            raise ValueError("timestamp deve incluir fuso horario")
+        return value
+
+    @field_validator("src_ip", "dest_ip")
+    @classmethod
+    def validate_ip(cls, value: str | None) -> str | None:
+        if value is not None:
+            ip_address(value)
+        return value
+
+
+class RevertRequest(BaseModel):
+    operator: str | None = Field(default=None, min_length=1, max_length=80, pattern=r"\S")
+
+
+def create_app(engine: Engine) -> FastAPI:
+    access = Access.from_env()
+    mode, connector = connector_factory(authenticated=access is not None)
+    simulated = mode == "sim"
+    notice = SIM_BANNER if simulated else "nftables: estado do filtro Linux neste namespace."
+    ingress_lock = Lock()
+    auto_remediation = LabRemediationPolicy.from_env(access.site if access else "lab")
+    connector_identity = mode
+    if not simulated:
+        native = connector(None)
+        connector_identity = f"{mode}:{native.segment}:{native.port}"
+    with session(engine) as conn:
+        stored_mode = conn.scalar(select(connector_deployment.c.mode).where(
+            connector_deployment.c.id == 1,
+        ))
+        if stored_mode is not None and stored_mode != connector_identity:
+            raise ValueError("Database is bound to another connector")
+        if not simulated and stored_mode is None:
+            if conn.scalar(select(actions.c.id).limit(1)) is not None:
+                raise ValueError("Use a fresh database for nftables")
+            if native.all_state():
+                raise ValueError("A new native deployment requires an empty nftables set")
+            conn.execute(connector_deployment.insert().values(
+                id=1, mode=connector_identity,
+            ))
+        site = conn.scalar(select(deployment.c.site).where(deployment.c.id == 1))
+        if site is not None and (access is None or site != access.site):
+            raise ValueError("Database is bound to a secured Noid site")
+        if site is None and access is not None:
+            if access.site != "lab" and conn.scalar(select(assets.c.id).limit(1)) is not None:
+                raise ValueError("Use a fresh database for the new site")
+            conn.execute(deployment.insert().values(id=1, site=access.site))
+
+    @asynccontextmanager
+    async def lifespan(_app):
+        stop = Event()
+        thread = None
+        if access is not None:
+            thread = Thread(target=run_worker, daemon=True,
+                            args=(engine, ingress_lock, auto_remediation, stop, connector))
+            thread.start()
+        try:
+            yield
+        finally:
+            stop.set()
+            if thread is not None:
+                await asyncio.to_thread(thread.join, 5)
+
+    app = FastAPI(title="Noid — painel de laboratorio", lifespan=lifespan)
+    register_dhcp_routes(app, engine, ingress_lock)
+
+    @app.middleware("http")
+    async def authorize(request: Request, call_next):
+        if access is not None:
+            role = {
+                ("POST", "/api/events/suricata"): "suricata",
+                ("POST", "/api/device-observations/dhcp"): "dhcp",
+            }.get((request.method, request.url.path), "operator")
+            try:
+                request.state.actor = access.require(request, role)
+            except HTTPException as exc:
+                return JSONResponse({"detail": exc.detail}, status_code=exc.status_code,
+                                    headers=exc.headers)
+        return await call_next(request)
+
+    @app.get("/", response_class=HTMLResponse)
+    def panel(request: Request):
+        with ingress_lock, engine.connect() as conn:
+            return render_panel(conn, request, connector(conn), notice)
+
+    @app.get("/api/devices")
+    def list_devices():
+        with ingress_lock, engine.connect() as conn:
+            rows = conn.execute(select(assets).order_by(assets.c.id)).mappings()
+            return [dict(row) for row in rows]
+
+    @app.post(
+        "/api/events/suricata", status_code=201,
+        responses={200: {"description": "Alerta ja ingerido"}},
+    )
+    def ingest_suricata(alert: SuricataAlert, request: Request):
+        eve = alert.model_dump(exclude_unset=True)
+        if access is not None:
+            if "site" in eve and eve["site"] != access.site:
+                raise HTTPException(403, "Alert site does not match credential")
+            eve["site"] = access.site
+            source = "eve:" + sha256(request.state.actor.encode()).hexdigest()[:36]
+            with ingress_lock, session(engine) as conn:
+                existing = conn.execute(
+                    select(event_jobs).join(observations).where(
+                        observations.c.source == source,
+                        observations.c.source_event_id == _event_key(eve, exact=True),
+                    )
+                ).first()
+                if existing is not None:
+                    return JSONResponse({
+                        "status": "duplicate", "event_id": existing.observation_id,
+                    }, status_code=200)
+                event_id = insert_eve_alert(conn, eve, exact=True, source=source)
+                conn.execute(event_jobs.insert().values(observation_id=event_id))
+            return {"status": "ingested", "event_id": event_id}
+        with ingress_lock:
+            try:
+                with session(engine) as conn:
+                    if eve_already_ingested(conn, eve):
+                        return JSONResponse({"status": "duplicate"}, status_code=200)
+                    observation_id = insert_eve_alert(conn, eve, exact=True)
+                    observation = conn.execute(select(observations).where(
+                        observations.c.id == observation_id,
+                    )).one()
+                    incident_id = attach_observation(conn, observation)
+                    result = {"status": "ingested", "incident_id": incident_id}
+                    if auto_remediation is not None:
+                        result["remediation"] = auto_remediation.evaluate(
+                            conn, incident_id, observation,
+                        )
+            except IntegrityError:
+                with engine.connect() as conn:
+                    if not eve_already_ingested(conn, eve):
+                        raise
+                return JSONResponse({"status": "duplicate"}, status_code=200)
+        return result
+
+    @app.get("/api/events/{event_id}")
+    def event_status(event_id: int):
+        with ingress_lock, engine.connect() as conn:
+            job = conn.execute(select(event_jobs).where(
+                event_jobs.c.observation_id == event_id,
+            )).first()
+        if job is None:
+            raise HTTPException(404, "Event not found")
+        return {"event_id": event_id, "incident_id": job.incident_id,
+                "status": "failed" if job.failed else ("processed" if job.completed_at else "pending")}
+
+    @app.get("/api/incidents")
+    def list_incidents():
+        with ingress_lock, engine.connect() as conn:
+            rows = conn.execute(
+                select(incidents).order_by(incidents.c.id.desc())).all()
+            return [dict(r._mapping) for r in rows]
+
+    @app.get("/api/incidents/{incident_id}")
+    def incident_detail(incident_id: int):
+        with ingress_lock, engine.connect() as conn:
+            return detail_payload(conn, incident_id)
+
+    @app.post("/incidents/{incident_id}/approve")
+    def approve_form(incident_id: int, request: Request, operator: str = Form(...),
+                     ttl_seconds: int = Form(1800)):
+        if not simulated:
+            raise HTTPException(409, "Native containment requires the configured policy")
+        actor = getattr(request.state, "actor", operator)
+        with ingress_lock, session(engine) as conn:
+            try:
+                approval_id = act.approve(
+                    conn, incident_id, actor, ttl_seconds,
+                    idempotency_key=f"ui-{incident_id}-{actor}")
+                action_id = conn.execute(
+                    select(actions.c.id).where(
+                        actions.c.approval_id == approval_id)).scalar_one()
+                act.execute_contain(conn, action_id, connector(conn))
+            except act.PolicyError as exc:
+                audit(conn, actor, "approval_refused",
+                      "incident", incident_id, str(exc))
+        return RedirectResponse("/", status_code=303)
+
+    @app.post("/api/incidents/{incident_id}/revert")
+    def revert_incident(incident_id: int, request: Request, payload: RevertRequest | None = None):
+        actor = getattr(request.state, "actor", payload.operator if payload else None)
+        if actor is None:
+            raise HTTPException(422, "Operator required")
+        with ingress_lock, session(engine) as conn:
+            if conn.execute(select(incidents.c.id).where(
+                incidents.c.id == incident_id,
+            )).scalar_one_or_none() is None:
+                raise HTTPException(status_code=404, detail="incidente inexistente")
+            try:
+                outcome = act.revert(conn, incident_id, actor, connector(conn))
+            except act.PolicyError as exc:
+                raise HTTPException(status_code=409, detail=str(exc)) from exc
+            return asdict(outcome)
+
+    @app.post("/incidents/{incident_id}/revert")
+    def revert_form(incident_id: int, request: Request, operator: str = Form(...)):
+        with ingress_lock, session(engine) as conn:
+            try:
+                act.revert(conn, incident_id, getattr(request.state, "actor", operator), connector(conn))
+            except act.PolicyError:
+                pass
+        return RedirectResponse("/", status_code=303)
+
+    @app.post("/incidents/{incident_id}/triage")
+    def triage_form(incident_id: int):
+        with ingress_lock, session(engine) as conn:
+            try:
+                triage_incident(conn, incident_id)
+            except KeyError:
+                pass
+        return RedirectResponse("/", status_code=303)
+
+    @app.post("/api/reconcile")
+    def reconcile_endpoint():
+        with ingress_lock, session(engine) as conn:
+            return act.reconcile(conn, connector(conn))
+
+    @app.get("/api/connector/state")
+    def connector_state_endpoint():
+        with ingress_lock, engine.connect() as conn:
+            try:
+                state = connector(conn).all_state()
+            except ConnectorError as exc:
+                raise HTTPException(503, "Firewall state unavailable") from exc
+            return {"simulated": simulated, "connector": mode, "notice": notice,
+                    "knobs": get_knobs(conn) if simulated else {}, "state": state}
+
+    @app.get("/api/audit")
+    def audit_endpoint():
+        with ingress_lock, engine.connect() as conn:
+            rows = conn.execute(
+                select(audit_log).order_by(audit_log.c.id.desc())
+                .limit(200)).all()
+            return [dict(r._mapping) for r in rows]
+
+    return app
+
+
+def detail_payload(conn: Connection, incident_id: int) -> dict:
+    inc = conn.execute(
+        select(incidents).where(incidents.c.id == incident_id)).first()
+    if inc is None:
+        return {"error": "incidente inexistente"}
+    evidence = conn.execute(
+        select(observations)
+        .join(incident_evidence,
+              incident_evidence.c.observation_id == observations.c.id)
+        .where(incident_evidence.c.incident_id == incident_id)
+        .order_by(observations.c.observed_at)).all()
+    acts = conn.execute(
+        select(actions).where(actions.c.incident_id == incident_id)
+        .order_by(actions.c.id)).all()
+    events = conn.execute(
+        select(action_events)
+        .join(actions, action_events.c.action_id == actions.c.id)
+        .where(actions.c.incident_id == incident_id)
+        .order_by(action_events.c.id)).all()
+    asset = None
+    if inc.asset_id is not None:
+        row = conn.execute(
+            select(assets).where(assets.c.id == inc.asset_id)).first()
+        asset = dict(row._mapping) if row else None
+    return {
+        "incident": dict(inc._mapping), "asset": asset,
+        "evidence": [dict(e._mapping) for e in evidence],
+        "actions": [dict(a._mapping) for a in acts],
+        "action_events": [dict(e._mapping) for e in events],
+    }
+
+
+# --------------------------------------------------------------------------
+# HTML
+# --------------------------------------------------------------------------
+
+CSS = """
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+body { font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  background: #0d1117; color: #c9d1d9; margin: 0; font-size: 13px; }
+header { padding: 14px 20px; border-bottom: 1px solid #21262d; }
+h1 { font-size: 16px; margin: 0; }
+.banner { background: #3d2c00; border: 1px solid #9e6a03; color: #f0c040;
+  padding: 8px 20px; font-size: 12px; }
+main { display: grid; grid-template-columns: 2fr 1fr; gap: 16px;
+  padding: 16px 20px; }
+.card { border: 1px solid #21262d; border-radius: 6px; padding: 12px;
+  margin-bottom: 12px; background: #161b22; }
+.card h2 { font-size: 13px; margin: 0 0 8px; }
+.tag { display: inline-block; padding: 1px 6px; border-radius: 4px;
+  font-size: 11px; border: 1px solid #30363d; margin-right: 4px; }
+.tag.high { color: #ff7b72; border-color: #ff7b72; }
+.tag.medium { color: #f0c040; border-color: #9e6a03; }
+.tag.low { color: #7ee787; border-color: #238636; }
+.tag.review { color: #d2a8ff; border-color: #8957e5; }
+table { width: 100%; border-collapse: collapse; font-size: 12px; }
+th, td { text-align: left; padding: 4px 6px; border-bottom: 1px solid
+  #21262d; vertical-align: top; }
+th { color: #8b949e; font-weight: normal; }
+form { display: inline; }
+input, select, button { background: #0d1117; color: #c9d1d9;
+  border: 1px solid #30363d; border-radius: 4px; padding: 3px 8px;
+  font: inherit; font-size: 12px; }
+button { cursor: pointer; background: #21262d; }
+button:hover { border-color: #8b949e; }
+.muted { color: #8b949e; }
+.ev { font-size: 11px; }
+ul.timeline { margin: 6px 0; padding-left: 16px; }
+"""
+
+STATUS_TAGS = {
+    "high": "high", "medium": "medium", "low": "low",
+    "contained": "low", "verified": "low", "blocked": "high",
+    "failed": "high", "indeterminate": "medium", "open": "medium",
+    "pending": "medium", "applied": "medium", "reverted": "low",
+    "reverting": "medium", "resolved": "low",
+}
+
+
+def esc(v) -> str:
+    return html.escape("" if v is None else str(v))
+
+
+def tag(text: str, cls: str = "") -> str:
+    return f'<span class="tag {cls}">{esc(text)}</span>'
+
+
+def render_panel(conn: Connection, request: Request, connector=None, notice=SIM_BANNER) -> str:
+    incs = conn.execute(
+        select(incidents).order_by(incidents.c.id.desc())).all()
+    state = (connector or SimConnector(conn)).all_state()
+    simulated = connector is None or isinstance(connector, SimConnector)
+    knobs = get_knobs(conn) if simulated else {}
+    audits = conn.execute(
+        select(audit_log).order_by(audit_log.c.id.desc()).limit(30)).all()
+    flash = request.query_params.get("msg", "")
+
+    parts = [
+        "<!doctype html><html><head><meta charset='utf-8'>",
+        "<title>Noid · laboratorio</title>",
+        f"<style>{CSS}</style></head><body>",
+        "<header><h1>Noid · painel de laboratorio</h1></header>",
+        f"<div class='banner'>&#9888; {esc(notice)}</div>",
+        "<main><section>",
+    ]
+    if flash:
+        parts.append(f"<div class='card'>{esc(flash)}</div>")
+    if not incs:
+        parts.append("<div class='card'><h2>Nenhum incidente</h2>"
+                     "<p class='muted'>Rode <code>noid replay</code>.</p></div>")
+
+    for inc in incs:
+        parts.append(render_incident_card(conn, inc))
+
+    parts.append("</section><aside>")
+    label = "simulado" if simulated else "nftables"
+    parts.append(f"<div class='card'><h2>Estado do conector ({label})</h2>")
+    if state:
+        parts.append("<table><tr><th>regra</th><th>alvo</th>"
+                     "<th>acao</th><th>ate</th></tr>")
+        for s in state:
+            parts.append(
+                f"<tr><td>{esc(s['rule_id'])}</td>"
+                f"<td>{esc(s['ip'])} / {esc(s['segment'])}</td>"
+                f"<td>{esc(s['action'])}</td>"
+                f"<td>{esc(s['valid_until'])}</td></tr>")
+        parts.append("</table>")
+    else:
+        parts.append("<p class='muted'>nenhuma regra aplicada.</p>")
+    if simulated:
+        parts.append(f"<p class='muted ev'>knobs: {esc(json.dumps(knobs))}</p>")
+    parts.append("</div>")
+
+    parts.append("<div class='card'><h2>Trilha de auditoria</h2>"
+                 "<ul class='timeline ev'>")
+    for a in audits:
+        parts.append(
+            f"<li>{esc(a.at)} · {esc(a.actor)} · {esc(a.event)} "
+            f"{esc(a.entity)}/{esc(a.entity_id)}"
+            + (f" — {esc(a.detail)}" if a.detail else "") + "</li>")
+    parts.append("</ul></div></aside></main></body></html>")
+    return "".join(parts)
+
+
+def render_incident_card(conn: Connection, inc) -> str:
+    asset = None
+    if inc.asset_id is not None:
+        row = conn.execute(
+            select(assets).where(assets.c.id == inc.asset_id)).first()
+        asset = dict(row._mapping) if row else None
+
+    evidence = conn.execute(
+        select(observations)
+        .join(incident_evidence,
+              incident_evidence.c.observation_id == observations.c.id)
+        .where(incident_evidence.c.incident_id == inc.id)
+        .order_by(observations.c.observed_at)).all()
+    acts = conn.execute(
+        select(actions).where(actions.c.incident_id == inc.id)
+        .order_by(actions.c.id)).all()
+    events = conn.execute(
+        select(action_events)
+        .join(actions, action_events.c.action_id == actions.c.id)
+        .where(actions.c.incident_id == inc.id)
+        .order_by(action_events.c.id)).all()
+
+    p = ["<div class='card'>"]
+    p.append(f"<h2>Incidente #{inc.id} · {esc(inc.signature)}</h2>")
+
+    if asset:
+        protected = " · PROTEGIDO" if asset["protected"] else ""
+        p.append(
+            f"<p>Ativo: <b>#{asset['id']} {esc(asset['name'])}</b> "
+            f"({esc(asset['asset_type'])}, criticidade "
+            f"{esc(asset['criticality'])}{protected}) · "
+            f"Segmento: {esc(inc.segment)} · Origem: {esc(inc.src_ip)}</p>")
+    else:
+        p.append(f"<p>Ativo: <b>nao identificado</b> · "
+                 f"Segmento: {esc(inc.segment)} · "
+                 f"Origem: {esc(inc.src_ip)}</p>")
+
+    p.append(
+        f"<p>{tag('prioridade ' + inc.priority, inc.priority)} "
+        f"{tag(STATUS_LABEL.get(inc.status, inc.status), inc.status)} "
+        f"{tag(TRIAGE_LABEL.get(inc.triage_status, inc.triage_status))}")
+    if inc.needs_review:
+        p.append(tag(f"revisao: {inc.review_reason}", "review"))
+    p.append("</p>")
+
+    p.append(f"<p><b>Motivo da suspeita:</b> {esc(inc.reason)}</p>")
+    p.append(f"<p class='muted'>Janela {esc(inc.window_start)} → "
+             f"{esc(inc.window_end)} · regra {esc(inc.rule_version)}</p>")
+
+    p.append("<h2>Evidencias</h2><table>"
+             "<tr><th>obs</th><th>instante</th><th>origem</th>"
+             "<th>destino</th><th>proto</th></tr>")
+    for e in evidence:
+        p.append(
+            f"<tr><td>#{e.id}</td><td>{esc(e.observed_at)}</td>"
+            f"<td>{esc(e.src_ip)}</td>"
+            f"<td>{esc(e.dest_ip)}:{esc(e.dest_port)}</td>"
+            f"<td>{esc(e.proto)}</td></tr>")
+    p.append("</table>")
+
+    if acts:
+        p.append("<h2>Acoes</h2><table><tr><th>id</th><th>tipo</th>"
+                 "<th>estado</th><th>tent.</th><th>regra</th>"
+                 "<th>erro</th></tr>")
+        for a in acts:
+            label = STATUS_LABEL.get(a.status, a.status)
+            p.append(
+                f"<tr><td>#{a.id}</td><td>{esc(a.kind)}</td>"
+                f"<td>{tag(label, STATUS_TAGS.get(a.status, ''))}</td>"
+                f"<td>{a.attempts}</td>"
+                f"<td>{esc(a.connector_rule_id)}</td>"
+                f"<td class='muted'>{esc(a.last_error)}</td></tr>")
+        p.append("</table>")
+        p.append("<ul class='timeline ev'>")
+        for ev in events:
+            p.append(f"<li>{esc(ev.at)} · {esc(ev.event)}"
+                     + (f" — {esc(ev.detail)}" if ev.detail else "")
+                     + "</li>")
+        p.append("</ul>")
+
+    triage = json.loads(inc.triage_json) if inc.triage_json else None
+    if triage:
+        p.append("<h2>Triagem do modelo</h2>"
+                 f"<p class='ev'>{esc(triage.get('summary'))}<br>"
+                 f"{esc(triage.get('suspicion_reason'))}<br>"
+                 f"recomendacao: {esc(triage.get('recommendation'))}</p>")
+
+    if inc.status in ("open", "contained"):
+        p.append("<p>")
+        if not inc.needs_review and inc.status == "open":
+            p.append(
+                f"<form method='post' action='/incidents/{inc.id}/approve'>"
+                "<input name='operator' placeholder='operador' required> "
+                "<select name='ttl_seconds'>"
+                "<option value='900'>15 min</option>"
+                "<option value='1800' selected>30 min</option>"
+                "<option value='3600'>1 h</option>"
+                "<option value='45'>45 s (expira na demo)</option>"
+                "</select> "
+                "<button type='submit'>Aprovar contencao</button></form> ")
+        if inc.status == "contained":
+            p.append(
+                f"<form method='post' action='/incidents/{inc.id}/revert'>"
+                "<input name='operator' placeholder='operador' required> "
+                "<button type='submit'>Reverter contencao</button></form> ")
+        if inc.triage_status != "ok":
+            p.append(
+                f"<form method='post' action='/incidents/{inc.id}/triage'>"
+                "<button type='submit'>Rodar triagem (modelo)</button>"
+                "</form>")
+        p.append("</p>")
+    p.append("</div>")
+    return "".join(p)

@@ -1,0 +1,16 @@
+# Caminho do piloto (RFC): PostgreSQL para ativos, evidencias, incidentes
+# e acoes. A demo tambem roda em SQLite sem este arquivo.
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: noid
+      POSTGRES_PASSWORD: noid
+      POSTGRES_DB: noid
+    ports:
+      - "54329:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U noid"]
+      interval: 2s
+      timeout: 3s
+      retries: 10
