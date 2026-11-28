@@ -555,6 +555,9 @@ while monotonic() < deadline:
         rule, = state["state"]
         assert not state["simulated"] and rule["rule_id"] == action["connector_rule_id"], state
         assert state["containment_paused"] == (sys.argv[3] == "1"), state
+        if sys.argv[3] == "1":
+            assert detail["incident"]["status"] == "contained", detail
+            assert action["attempts"] == 0, detail
         print(event["incident_id"])
         break
     sleep(0.1)
