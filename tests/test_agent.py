@@ -25,7 +25,8 @@ DATA = Path(__file__).parent.parent / "data"
 def rules_brain(monkeypatch):
     """Isola cada teste do ambiente: cérebro por regras, sem Jev, LLM ou Devin."""
     for name in ("NOID_AGENT_LLM_URL", "NOID_MODEL_URL", "NOID_AGENT_JEV", "DEVIN_API_KEY",
-                 "DEVIN_ORG_ID", "NOID_ACCESS_JSON", "NOID_AUTO_REMEDIATE"):
+                 "DEVIN_ORG_ID", "NOID_ACCESS_JSON", "NOID_AUTO_REMEDIATE",
+                 "NOID_SLACK_ENABLED", "NOID_AGENT_URL"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("NOID_AGENT_BRAIN", "regras")
 
@@ -100,6 +101,10 @@ def test_every_bo_cites_only_its_own_evidence_and_matches_the_action(processed):
             assert set(bo["evidencias"]) <= own and bo["evidencias"]
             assert bo["recomendacoes"] and bo["proximos_passos"]
             assert (bo["decisao"] == "contido") == bool(bo["acao"])
+            human = bo["decisao"] in agent.HUMAN_DECISIONS
+            assert ("mensagem_slack" in bo) == human
+            if human:
+                assert bo["slack"] == {"status": "nao_configurado"}
             if bo["acao"]:
                 assert bo["acao"]["status"] == "verified"
 
@@ -179,6 +184,49 @@ def test_llm_agent_is_held_to_backend_guardrails(replayed, monkeypatch):
     bo_doc = json.loads(run.bo_json)
     assert (run.mode, run.decision) == ("llm", "contido")
     assert bo_doc["mitre"] == ["T1071.001"]
+
+
+def test_human_decision_message_written_by_the_model_goes_to_slack(replayed, monkeypatch):
+    from noid.db import audit_log
+
+    monkeypatch.setenv("NOID_AGENT_BRAIN", "llm")
+    monkeypatch.setenv("NOID_AGENT_LLM_URL", "http://llm.test/v1")
+    monkeypatch.setenv("NOID_SLACK_ENABLED", "1")
+    monkeypatch.setenv("NOID_SLACK_CHANNEL", "C0TEST")
+    monkeypatch.setenv("NOID_SLACK_BOT_TOKEN", "xoxb-test-token")
+    monkeypatch.setenv("NOID_AGENT_URL", "https://noid.example/")
+    seen, posted = {}, []
+    message = "Câmera cam-01 (10.20.30.41) com C2. Não contive: confirmar identidade e decidir."
+
+    def bo(**extra):
+        return ("registrar_bo", {"decisao": "revisao_humana", "natureza": "C2", "resumo": "dúvida",
+                                 "evidencias": seen["ids"], "recomendacoes": ["Conferir"],
+                                 "proximos_passos": ["Decidir"], **extra})
+
+    script = [
+        lambda m: [("consultar_incidente", {})],
+        lambda m: seen.update(ids=[e["id"] for e in last_tool(m)["untrusted_evidence"]]) or [bo()],
+        lambda m: seen.update(err=last_tool(m)) or [bo(mensagem_slack=message)],
+    ]
+    monkeypatch.setattr(agent.httpx, "post", scripted_llm(script))
+
+    def slack(request):
+        posted.append((request.headers["Authorization"], json.loads(request.content)))
+        return httpx.Response(200, json={"ok": True, "channel": "C0TEST", "ts": "1700000000.000100"})
+    monkeypatch.setattr(agent, "_slack_client",
+                        lambda: httpx.Client(transport=httpx.MockTransport(slack)))
+
+    assert agent.process_one(replayed, Lock()) == 1
+    assert "mensagem_slack" in seen["err"]["erro"]
+    (auth, card), = posted
+    assert auth == "Bearer xoxb-test-token" and card["channel"] == "C0TEST"
+    assert message in card["text"] and "https://noid.example/incidents/1/bo" in card["text"]
+    with replayed.connect() as conn:
+        bo_doc = json.loads(conn.execute(select(agent_runs.c.bo_json)).scalar_one())
+        actions_logged = {r.event for r in conn.execute(select(audit_log))}
+    assert bo_doc["mensagem_slack"] == message
+    assert bo_doc["slack"]["status"] == "sent" and bo_doc["slack"]["ts"] == "1700000000.000100"
+    assert "agent_slack_sent" in actions_logged
 
 
 def test_llm_failure_falls_back_to_rules(replayed, monkeypatch):
