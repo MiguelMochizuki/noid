@@ -280,7 +280,10 @@ banco temporário.
 
 Use uma instância e um banco PostgreSQL por site, com um único processo
 FastAPI. O comando `noid serve` inicializa as tabelas e escuta no loopback.
+Em contêiner ou plataforma de deploy, defina `NOID_HOST=0.0.0.0` e a porta
+em `NOID_PORT`; `PORT`, se a plataforma injetar, também vale.
 Configure `NOID_DATABASE_URL` sem publicar as credenciais do banco.
+[`.env.example`](.env.example) lista todas as variáveis com o padrão de cada uma.
 
 Defina `NOID_ACCESS_JSON` com a seguinte estrutura. Substitua cada
 placeholder por um token aleatório, exclusivo e com pelo menos 24

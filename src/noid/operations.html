@@ -154,7 +154,7 @@ tokenDialog.addEventListener('close',()=>{const value=tokenDialog.querySelector(
 async function api(path,data){
  const headers={...(token?{Authorization:'Bearer '+token}:{}),...(data?{'Content-Type':'application/json'}:{})};
  const response=await fetch(path,{cache:'no-store',headers,...(data?{method:'POST',body:JSON.stringify(data)}:{})});
- if(response.status===401){token='';try{sessionStorage.removeItem(TOKEN_KEY)}catch{}askToken();throw Error('Informe a credencial de operador.')}
+ if(response.status===401||response.status===403){token='';try{sessionStorage.removeItem(TOKEN_KEY)}catch{}askToken();throw Error('Informe a credencial de operador.')}
  if(!response.ok){const body=await response.json().catch(()=>({}));throw Error(typeof body.detail==='string'?body.detail:'API indisponível ('+response.status+')')}
  return response.json();
 }
@@ -261,11 +261,11 @@ app.addEventListener('click',e=>{
  repaintBoard();
 });
 function detail(d,c,origin){
- if(!d.incident||!c)return '<p>Incidente não encontrado.</p>';
+ if(!d.incident)return '<p>Incidente não encontrado.</p>';
  const i=d.incident;
  const events=[...d.evidence.map(e=>[e.observed_at,e.signature,e.src_ip+' · '+e.segment]),...d.action_events.map(e=>[e.at,eventNames[e.event]||e.event,e.detail])].sort((a,b)=>a[0].localeCompare(b[0]));
  const latest=d.actions.at(-1), review=d.reviews.find(r=>r.action_id===latest?.id);
- return `<a class="back" href="#${origin}">← Voltar</a><p class="kicker card-kind">${symbol(c.problem_type)}Incidente #${i.id} · ${esc(labels[i.status]||i.status)}</p><div class="heading"><h1>${esc(i.signature)}</h1></div><div class="split"><section class="box"><h2>Decisão e evidências</h2><p>${esc(i.review_reason||i.reason)}</p>${events.map(([at,title,body])=>`<div class="record"><small>${date(at)}</small><h3>${esc(title)}</h3><p>${esc(body)}</p></div>`).join('')}</section><aside><section class="box"><h2>Máquina</h2>${d.asset?`<a class="textlink" href="#maquina/${d.asset.id}">${esc(d.asset.name)}</a>`:'Identidade a confirmar'}<p>${esc(i.src_ip)} · ${esc(i.segment)}</p></section><section class="box"><h2>Resultado da ação</h2>${latest?`<p>${latest.kind==='contain'?'Contenção':'Reversão'} · ${esc(labels[latest.status]||latest.status)}</p><p>${esc(latest.last_error||'')}</p>`:'<p>Nenhuma ação registrada.</p>'}${review?`<p>Revisado por ${esc(review.operator)} em ${date(review.at)}.</p>`:latest&&['verified','reverted'].includes(latest.status)?`<button class="btn" id="review" data-action="${latest.id}" data-incident="${i.id}">Concluir revisão</button>`:''}</section></aside></div>`;
+ return `<a class="back" href="#${origin}">← Voltar</a><p class="kicker card-kind">${symbol(c?.problem_type)}Incidente #${i.id} · ${esc(labels[i.status]||i.status)}</p><div class="heading"><h1>${esc(i.signature)}</h1></div><div class="split"><section class="box"><h2>Decisão e evidências</h2><p>${esc(i.review_reason||i.reason)}</p>${events.map(([at,title,body])=>`<div class="record"><small>${date(at)}</small><h3>${esc(title)}</h3><p>${esc(body)}</p></div>`).join('')}</section><aside><section class="box"><h2>Máquina</h2>${d.asset?`<a class="textlink" href="#maquina/${d.asset.id}">${esc(d.asset.name)}</a>`:'Identidade a confirmar'}<p>${esc(i.src_ip)} · ${esc(i.segment)}</p></section><section class="box"><h2>Resultado da ação</h2>${latest?`<p>${latest.kind==='contain'?'Contenção':'Reversão'} · ${esc(labels[latest.status]||latest.status)}</p><p>${esc(latest.last_error||'')}</p>`:'<p>Nenhuma ação registrada.</p>'}${review?`<p>Revisado por ${esc(review.operator)} em ${date(review.at)}.</p>`:latest&&['verified','reverted'].includes(latest.status)?`<button class="btn" id="review" data-action="${latest.id}" data-incident="${i.id}">Concluir revisão</button>`:''}</section></aside></div>`;
 }
 let recentCases=[];
 function renderRecents(){

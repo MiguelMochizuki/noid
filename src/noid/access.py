@@ -22,7 +22,7 @@ class Access:
 
     @classmethod
     def from_env(cls):
-        if "NOID_ACCESS_JSON" not in environ:
+        if not environ.get("NOID_ACCESS_JSON", "").strip():  # vazia = demo aberta
             return None
         try:
             config = json.loads(environ["NOID_ACCESS_JSON"])

@@ -1,4 +1,5 @@
 """Operator inbox and acknowledgements of specific action results."""
+import os
 from importlib.resources import files
 
 from fastapi import HTTPException, Query, Request
@@ -22,7 +23,7 @@ def register_operations(app, engine, lock, simulated, policy, access):
         return files("noid").joinpath("operations.html").read_text(encoding="utf8")
 
     @app.get("/api/operations")
-    def inbox(limit: int = Query(default=500, ge=1, le=2000)):
+    def inbox(limit: int = Query(default=int(os.getenv("NOID_OPERATIONS_LIMIT") or 500), ge=1, le=2000)):
         latest = select(actions.c.incident_id, func.max(actions.c.id).label("id")).group_by(
             actions.c.incident_id
         ).subquery()
