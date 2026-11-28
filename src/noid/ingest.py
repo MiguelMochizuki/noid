@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterable
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.engine import Connection
 from sqlalchemy.exc import IntegrityError
 
@@ -89,6 +89,54 @@ def load_inventory(conn: Connection, path: Path) -> int:
     return count
 
 
+def insert_dhcp_observation(
+    conn: Connection, line: dict, *, from_feed: bool = False,
+) -> bool:
+    """Persist a DHCP identity binding for replay or the laboratory feed."""
+    mac = line.get("mac")
+    asset_name = line.get("asset") or (
+        mac if from_feed else line.get("hostname") or mac
+    )
+    if not asset_name:
+        raise ValueError("DHCP observation requires an asset or MAC address")
+
+    row = conn.execute(
+        select(assets.c.id, assets.c.mac).where(assets.c.name == asset_name)
+    ).first()
+    if from_feed and mac:
+        matches = conn.execute(
+            select(assets.c.id, assets.c.mac).where(func.lower(assets.c.mac) == mac)
+        ).all()
+        if len(matches) > 1:
+            raise ValueError("DHCP MAC matches more than one asset")
+        match = matches[0] if matches else None
+        if row and row.mac and row.mac.lower() != mac:
+            raise ValueError("DHCP MAC does not match the named asset")
+        if match and ((row and match.id != row.id) or (not row and line.get("asset"))):
+            raise ValueError("DHCP MAC belongs to a different asset")
+        row = row or match
+
+    if row is None:
+        result = conn.execute(assets.insert().values(
+            name=asset_name,
+            asset_type="unknown" if from_feed else line.get("type", "unknown"),
+            criticality="medium" if from_feed else line.get("criticality", "medium"),
+            mac=mac,
+            hostname=line.get("hostname"),
+        ))
+        asset_id = result.inserted_primary_key[0]
+    else:
+        asset_id = row.id
+
+    return _insert_binding(
+        conn, asset_id, line["segment"], line["ip"],
+        parse_ts(line["valid_from"]),
+        parse_ts(line["valid_to"]) if line.get("valid_to") else None,
+        DHCP_SOURCE if from_feed else line.get("source", DHCP_SOURCE),
+        60 if from_feed else int(line.get("confidence", 60)),
+    )
+
+
 def load_dhcp(conn: Connection, path: Path) -> int:
     """Observacoes DHCP sinteticas viram bindings temporais IP->ativo.
 
@@ -99,27 +147,7 @@ def load_dhcp(conn: Connection, path: Path) -> int:
     count = 0
     for lineno, line in enumerate(_iter_jsonl(path), start=1):
         try:
-            asset_name = line.get("asset") or line.get("hostname") or line["mac"]
-            row = conn.execute(
-                select(assets.c.id).where(assets.c.name == asset_name)
-            ).first()
-            if row is None:
-                res = conn.execute(assets.insert().values(
-                    name=asset_name,
-                    asset_type=line.get("type", "unknown"),
-                    criticality=line.get("criticality", "medium"),
-                    mac=line.get("mac"),
-                    hostname=line.get("hostname"),
-                ))
-                asset_id = res.inserted_primary_key[0]
-            else:
-                asset_id = row[0]
-            if _insert_binding(
-                    conn, asset_id, line["segment"], line["ip"],
-                    parse_ts(line["valid_from"]),
-                    parse_ts(line["valid_to"]) if line.get("valid_to") else None,
-                    line.get("source", DHCP_SOURCE),
-                    int(line.get("confidence", 60))):
+            if insert_dhcp_observation(conn, line):
                 count += 1
         except (KeyError, ValueError) as exc:
             audit(conn, "replay", "dhcp_line_skipped", "dhcp", f"{path}:{lineno}",
@@ -135,13 +163,45 @@ def _iter_jsonl(path: Path) -> Iterable[dict]:
             yield json.loads(raw)
 
 
-def _event_key(eve: dict) -> str:
+def _event_key(eve: dict, *, exact: bool = False) -> str:
     """ID de origem para deduplicar: flow_id + signature_id; fallback = hash."""
     flow = eve.get("flow_id")
     sig = (eve.get("alert") or {}).get("signature_id")
-    if flow is not None and sig is not None:
+    if not exact and flow is not None and sig is not None:
         return f"{flow}:{sig}"
     return hashlib.sha1(json.dumps(eve, sort_keys=True).encode()).hexdigest()
+
+
+def insert_eve_alert(
+    conn: Connection, eve: dict, *, exact: bool = False, source: str = EVE_SOURCE
+) -> int:
+    """Insere um alerta EVE. O chamador controla a transacao."""
+    alert = eve["alert"]
+    result = conn.execute(observations.insert().values(
+        source=source,
+        source_event_id=_event_key(eve, exact=exact),
+        observed_at=parse_ts(eve["timestamp"]),
+        received_at=utcnow(),
+        site=eve.get("site", "lab"),
+        segment=eve.get("segment", "unknown"),
+        src_ip=eve.get("src_ip"),
+        dest_ip=eve.get("dest_ip"),
+        dest_port=eve.get("dest_port"),
+        proto=eve.get("proto"),
+        signature=alert.get("signature", "?"),
+        signature_id=str(alert.get("signature_id", "?")),
+        severity=alert.get("severity"),
+        raw=json.dumps(eve, sort_keys=True),
+    ))
+    return result.inserted_primary_key[0]
+
+
+def eve_already_ingested(conn: Connection, eve: dict) -> bool:
+    return conn.execute(select(observations.c.id).where(
+        observations.c.source == EVE_SOURCE,
+        observations.c.source_event_id.in_([_event_key(eve, exact=True), _event_key(eve)]),
+        observations.c.raw == json.dumps(eve, sort_keys=True),
+    )).first() is not None
 
 
 def load_eve(conn: Connection, path: Path) -> IngestResult:
@@ -153,26 +213,9 @@ def load_eve(conn: Connection, path: Path) -> IngestResult:
             if eve.get("event_type") != "alert":
                 result.skipped += 1
                 continue
-            alert = eve["alert"]
-            # SAVEPOINT: no Postgres, um IntegrityError dentro do bloco
-            # nao aborta a transacao do replay inteiro.
+            # SAVEPOINT: no Postgres, uma duplicata nao aborta o replay.
             with conn.begin_nested():
-                conn.execute(observations.insert().values(
-                    source=EVE_SOURCE,
-                    source_event_id=_event_key(eve),
-                    observed_at=parse_ts(eve["timestamp"]),
-                    received_at=utcnow(),
-                    site=eve.get("site", "lab"),
-                    segment=eve.get("segment", "unknown"),
-                    src_ip=eve.get("src_ip"),
-                    dest_ip=eve.get("dest_ip"),
-                    dest_port=eve.get("dest_port"),
-                    proto=eve.get("proto"),
-                    signature=alert.get("signature", "?"),
-                    signature_id=str(alert.get("signature_id", "?")),
-                    severity=alert.get("severity"),
-                    raw=json.dumps(eve, sort_keys=True),
-                ))
+                insert_eve_alert(conn, eve)
             result.ingested += 1
         except IntegrityError:
             result.deduplicated += 1

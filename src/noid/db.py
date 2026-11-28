@@ -242,3 +242,25 @@ def action_event(conn: Connection, action_id: int, event: str,
         action_id=action_id, at=utcnow(), event=event, detail=detail,
     ))
     audit(conn, "noid", event, "action", action_id, detail)
+
+
+deployment = Table(
+    "deployment", metadata,
+    Column("id", Integer, primary_key=True),
+    Column("site", String(60), nullable=False),
+)
+
+event_jobs = Table(
+    "event_jobs", metadata,
+    Column("observation_id", Integer, ForeignKey("observations.id"), primary_key=True),
+    Column("incident_id", Integer, ForeignKey("incidents.id")),
+    Column("completed_at", DateTime),
+    Column("attempts", Integer, nullable=False, default=0),
+    Column("failed", Boolean, nullable=False, default=False),
+)
+
+dhcp_receipts = Table(
+    "dhcp_receipts", metadata,
+    Column("id", Integer, primary_key=True),
+    Column("key", String(64), nullable=False, unique=True),
+)

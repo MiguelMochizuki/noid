@@ -6,20 +6,34 @@ pelo proprio Noid e nao reflete trafego real.
 
 from __future__ import annotations
 
+import asyncio
 import html
 import json
+from contextlib import asynccontextmanager
+from hashlib import sha256
+from dataclasses import asdict
+from datetime import datetime
+from ipaddress import ip_address
+from threading import Event, Lock, Thread
+from typing import Literal
 
-from fastapi import FastAPI, Form, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi import FastAPI, Form, HTTPException, Request
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.engine import Connection, Engine
+from sqlalchemy.exc import IntegrityError
 
 from . import actions as act
+from .access import Access
 from .connector import SimConnector, get_knobs
+from .correlate import attach_observation
 from .db import (
     action_events,
     actions,
     assets,
+    deployment,
+    event_jobs,
     audit,
     audit_log,
     incident_evidence,
@@ -27,7 +41,11 @@ from .db import (
     observations,
     session,
 )
+from .ingest import _event_key, eve_already_ingested, insert_eve_alert
+from .remediation import LabRemediationPolicy
+from .dhcp_api import register_dhcp_routes
 from .triage import triage_incident
+from .worker import run_worker
 
 SIM_BANNER = (
     "CONECTOR SIMULADO — o estado abaixo e mantido pelo proprio Noid. "
@@ -49,58 +67,230 @@ TRIAGE_LABEL = {
 }
 
 
+class AlertDetails(BaseModel):
+    model_config = ConfigDict(extra="allow", strict=True)
+
+    signature: str = Field(min_length=1, max_length=255, pattern=r"\S")
+    signature_id: int | str | None = None
+    severity: int | None = Field(default=None, ge=1, le=2_147_483_647)
+
+    @field_validator("signature_id")
+    @classmethod
+    def limit_signature_id(cls, value: int | str | None) -> int | str | None:
+        if value is not None and len(str(value)) > 40:
+            raise ValueError("signature_id deve ter no maximo 40 caracteres")
+        return value
+
+
+class SuricataAlert(BaseModel):
+    model_config = ConfigDict(extra="allow", strict=True)
+
+    event_type: Literal["alert"]
+    timestamp: str
+    site: str = Field(default="lab", min_length=1, max_length=60, pattern=r"\S")
+    segment: str = Field(min_length=1, max_length=60, pattern=r"\S")
+    src_ip: str = Field(max_length=45)
+    dest_ip: str | None = Field(default=None, max_length=45)
+    dest_port: int | None = Field(default=None, ge=0, le=65535)
+    proto: str | None = Field(default=None, max_length=10)
+    flow_id: int | None = Field(default=None, ge=0, le=18_446_744_073_709_551_615)
+    alert: AlertDetails
+
+    @field_validator("timestamp")
+    @classmethod
+    def require_timezone(cls, value: str) -> str:
+        timestamp = datetime.fromisoformat(value)
+        if timestamp.utcoffset() is None:
+            raise ValueError("timestamp deve incluir fuso horario")
+        return value
+
+    @field_validator("src_ip", "dest_ip")
+    @classmethod
+    def validate_ip(cls, value: str | None) -> str | None:
+        if value is not None:
+            ip_address(value)
+        return value
+
+
+class RevertRequest(BaseModel):
+    operator: str | None = Field(default=None, min_length=1, max_length=80, pattern=r"\S")
+
+
 def create_app(engine: Engine) -> FastAPI:
-    app = FastAPI(title="Noid — painel de laboratorio")
+    access = Access.from_env()
+    ingress_lock = Lock()
+    auto_remediation = LabRemediationPolicy.from_env(access.site if access else "lab")
+    with session(engine) as conn:
+        site = conn.scalar(select(deployment.c.site).where(deployment.c.id == 1))
+        if site is not None and (access is None or site != access.site):
+            raise ValueError("Database is bound to a secured Noid site")
+        if site is None and access is not None:
+            if access.site != "lab" and conn.scalar(select(assets.c.id).limit(1)) is not None:
+                raise ValueError("Use a fresh database for the new site")
+            conn.execute(deployment.insert().values(id=1, site=access.site))
+
+    @asynccontextmanager
+    async def lifespan(_app):
+        stop = Event()
+        thread = None
+        if access is not None:
+            thread = Thread(target=run_worker, daemon=True,
+                            args=(engine, ingress_lock, auto_remediation, stop))
+            thread.start()
+        try:
+            yield
+        finally:
+            stop.set()
+            if thread is not None:
+                await asyncio.to_thread(thread.join, 5)
+
+    app = FastAPI(title="Noid — painel de laboratorio", lifespan=lifespan)
+    register_dhcp_routes(app, engine, ingress_lock)
+
+    @app.middleware("http")
+    async def authorize(request: Request, call_next):
+        if access is not None:
+            role = {
+                ("POST", "/api/events/suricata"): "suricata",
+                ("POST", "/api/device-observations/dhcp"): "dhcp",
+            }.get((request.method, request.url.path), "operator")
+            try:
+                request.state.actor = access.require(request, role)
+            except HTTPException as exc:
+                return JSONResponse({"detail": exc.detail}, status_code=exc.status_code,
+                                    headers=exc.headers)
+        return await call_next(request)
 
     def connector(conn: Connection) -> SimConnector:
         return SimConnector(conn)
 
     @app.get("/", response_class=HTMLResponse)
     def panel(request: Request):
-        with engine.connect() as conn:
+        with ingress_lock, engine.connect() as conn:
             return render_panel(conn, request)
+
+    @app.get("/api/devices")
+    def list_devices():
+        with ingress_lock, engine.connect() as conn:
+            rows = conn.execute(select(assets).order_by(assets.c.id)).mappings()
+            return [dict(row) for row in rows]
+
+    @app.post(
+        "/api/events/suricata", status_code=201,
+        responses={200: {"description": "Alerta ja ingerido"}},
+    )
+    def ingest_suricata(alert: SuricataAlert, request: Request):
+        eve = alert.model_dump(exclude_unset=True)
+        if access is not None:
+            if "site" in eve and eve["site"] != access.site:
+                raise HTTPException(403, "Alert site does not match credential")
+            eve["site"] = access.site
+            source = "eve:" + sha256(request.state.actor.encode()).hexdigest()[:36]
+            with ingress_lock, session(engine) as conn:
+                existing = conn.execute(
+                    select(event_jobs).join(observations).where(
+                        observations.c.source == source,
+                        observations.c.source_event_id == _event_key(eve, exact=True),
+                    )
+                ).first()
+                if existing is not None:
+                    return JSONResponse({
+                        "status": "duplicate", "event_id": existing.observation_id,
+                    }, status_code=200)
+                event_id = insert_eve_alert(conn, eve, exact=True, source=source)
+                conn.execute(event_jobs.insert().values(observation_id=event_id))
+            return {"status": "ingested", "event_id": event_id}
+        with ingress_lock:
+            try:
+                with session(engine) as conn:
+                    if eve_already_ingested(conn, eve):
+                        return JSONResponse({"status": "duplicate"}, status_code=200)
+                    observation_id = insert_eve_alert(conn, eve, exact=True)
+                    observation = conn.execute(select(observations).where(
+                        observations.c.id == observation_id,
+                    )).one()
+                    incident_id = attach_observation(conn, observation)
+                    result = {"status": "ingested", "incident_id": incident_id}
+                    if auto_remediation is not None:
+                        result["remediation"] = auto_remediation.evaluate(
+                            conn, incident_id, observation,
+                        )
+            except IntegrityError:
+                with engine.connect() as conn:
+                    if not eve_already_ingested(conn, eve):
+                        raise
+                return JSONResponse({"status": "duplicate"}, status_code=200)
+        return result
+
+    @app.get("/api/events/{event_id}")
+    def event_status(event_id: int):
+        with ingress_lock, engine.connect() as conn:
+            job = conn.execute(select(event_jobs).where(
+                event_jobs.c.observation_id == event_id,
+            )).first()
+        if job is None:
+            raise HTTPException(404, "Event not found")
+        return {"event_id": event_id, "incident_id": job.incident_id,
+                "status": "failed" if job.failed else ("processed" if job.completed_at else "pending")}
 
     @app.get("/api/incidents")
     def list_incidents():
-        with engine.connect() as conn:
+        with ingress_lock, engine.connect() as conn:
             rows = conn.execute(
                 select(incidents).order_by(incidents.c.id.desc())).all()
             return [dict(r._mapping) for r in rows]
 
     @app.get("/api/incidents/{incident_id}")
     def incident_detail(incident_id: int):
-        with engine.connect() as conn:
+        with ingress_lock, engine.connect() as conn:
             return detail_payload(conn, incident_id)
 
     @app.post("/incidents/{incident_id}/approve")
-    def approve_form(incident_id: int, operator: str = Form(...),
+    def approve_form(incident_id: int, request: Request, operator: str = Form(...),
                      ttl_seconds: int = Form(1800)):
-        with session(engine) as conn:
+        actor = getattr(request.state, "actor", operator)
+        with ingress_lock, session(engine) as conn:
             try:
                 approval_id = act.approve(
-                    conn, incident_id, operator, ttl_seconds,
-                    idempotency_key=f"ui-{incident_id}-{operator}")
+                    conn, incident_id, actor, ttl_seconds,
+                    idempotency_key=f"ui-{incident_id}-{actor}")
                 action_id = conn.execute(
                     select(actions.c.id).where(
                         actions.c.approval_id == approval_id)).scalar_one()
                 act.execute_contain(conn, action_id, connector(conn))
             except act.PolicyError as exc:
-                audit(conn, operator, "approval_refused",
+                audit(conn, actor, "approval_refused",
                       "incident", incident_id, str(exc))
         return RedirectResponse("/", status_code=303)
 
-    @app.post("/incidents/{incident_id}/revert")
-    def revert_form(incident_id: int, operator: str = Form(...)):
-        with session(engine) as conn:
+    @app.post("/api/incidents/{incident_id}/revert")
+    def revert_incident(incident_id: int, request: Request, payload: RevertRequest | None = None):
+        actor = getattr(request.state, "actor", payload.operator if payload else None)
+        if actor is None:
+            raise HTTPException(422, "Operator required")
+        with ingress_lock, session(engine) as conn:
+            if conn.execute(select(incidents.c.id).where(
+                incidents.c.id == incident_id,
+            )).scalar_one_or_none() is None:
+                raise HTTPException(status_code=404, detail="incidente inexistente")
             try:
-                act.revert(conn, incident_id, operator, connector(conn))
+                outcome = act.revert(conn, incident_id, actor, connector(conn))
+            except act.PolicyError as exc:
+                raise HTTPException(status_code=409, detail=str(exc)) from exc
+            return asdict(outcome)
+
+    @app.post("/incidents/{incident_id}/revert")
+    def revert_form(incident_id: int, request: Request, operator: str = Form(...)):
+        with ingress_lock, session(engine) as conn:
+            try:
+                act.revert(conn, incident_id, getattr(request.state, "actor", operator), connector(conn))
             except act.PolicyError:
                 pass
         return RedirectResponse("/", status_code=303)
 
     @app.post("/incidents/{incident_id}/triage")
     def triage_form(incident_id: int):
-        with session(engine) as conn:
+        with ingress_lock, session(engine) as conn:
             try:
                 triage_incident(conn, incident_id)
             except KeyError:
@@ -109,19 +299,19 @@ def create_app(engine: Engine) -> FastAPI:
 
     @app.post("/api/reconcile")
     def reconcile_endpoint():
-        with session(engine) as conn:
+        with ingress_lock, session(engine) as conn:
             return act.reconcile(conn, connector(conn))
 
     @app.get("/api/connector/state")
     def connector_state_endpoint():
-        with engine.connect() as conn:
+        with ingress_lock, engine.connect() as conn:
             return {"simulated": True, "notice": SIM_BANNER,
                     "knobs": get_knobs(conn),
                     "state": connector(conn).all_state()}
 
     @app.get("/api/audit")
     def audit_endpoint():
-        with engine.connect() as conn:
+        with ingress_lock, engine.connect() as conn:
             rows = conn.execute(
                 select(audit_log).order_by(audit_log.c.id.desc())
                 .limit(200)).all()

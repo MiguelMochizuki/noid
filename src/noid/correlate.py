@@ -16,6 +16,7 @@ from .db import (
     assets,
     audit,
     bindings,
+    event_jobs,
     incident_evidence,
     incidents,
     observations,
@@ -180,7 +181,10 @@ def correlate_pending(conn: Connection) -> int:
     """Correlaciona observacoes ainda nao ligadas a incidente."""
     linked = select(incident_evidence.c.observation_id)
     pending = conn.execute(
-        select(observations).where(observations.c.id.not_in(linked))
+        select(observations).where(
+            observations.c.id.not_in(linked),
+            observations.c.id.not_in(select(event_jobs.c.observation_id)),
+        )
         .order_by(observations.c.observed_at)
     ).all()
     for obs in pending:

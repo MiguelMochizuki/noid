@@ -15,7 +15,6 @@ from .connector import SimConnector, get_knobs, set_knob
 from .correlate import correlate_pending
 from .db import (
     actions,
-    database_url,
     incidents,
     init_db,
     make_engine,
@@ -33,7 +32,7 @@ def _engine():
 
 def cmd_init(_args) -> int:
     engine = _engine()
-    print(f"schema pronto em {database_url()}")
+    print("schema pronto")
     return 0
 
 
@@ -143,8 +142,7 @@ def cmd_serve(args) -> int:
     from .api import create_app
     engine = _engine()
     app = create_app(engine)
-    print(f"painel em http://localhost:{args.port} "
-          f"(banco: {database_url()})")
+    print(f"painel em http://localhost:{args.port}")
     uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="warning")
     return 0
 

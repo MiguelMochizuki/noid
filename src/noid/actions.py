@@ -189,8 +189,9 @@ def execute_contain(conn: Connection, action_id: int,
     # Retentativa: consulta estado antes de aplicar de novo.
     if action.attempts > 0:
         if _query_settles(conn, connector, action, approval):
-            verify(conn, action_id, connector)
-            return Outcome(ok=True, action_id=action_id, status="verified")
+            verified = verify(conn, action_id, connector)
+            return Outcome(ok=verified, action_id=action_id,
+                           status="verified" if verified else "applied")
 
     _set(conn, action.id, attempts=action.attempts + 1)
     try:
@@ -205,8 +206,9 @@ def execute_contain(conn: Connection, action_id: int,
         action_event(conn, action.id, "timeout", str(exc))
         # Timeout: consultar estado antes de repetir (RFC).
         if _query_settles(conn, connector, action, approval):
-            verify(conn, action_id, connector)
-            return Outcome(ok=True, action_id=action_id, status="verified")
+            verified = verify(conn, action_id, connector)
+            return Outcome(ok=verified, action_id=action_id,
+                           status="verified" if verified else "applied")
         if action.attempts + 1 >= MAX_ATTEMPTS:
             _set(conn, action.id, status="indeterminate",
                  last_error=str(exc))
@@ -225,8 +227,9 @@ def execute_contain(conn: Connection, action_id: int,
         return Outcome(ok=False, action_id=action_id, status="failed",
                        detail=str(exc))
 
-    verify(conn, action_id, connector)
-    return Outcome(ok=True, action_id=action_id, status="verified")
+    verified = verify(conn, action_id, connector)
+    return Outcome(ok=verified, action_id=action_id,
+                   status="verified" if verified else "applied")
 
 
 def verify(conn: Connection, action_id: int,

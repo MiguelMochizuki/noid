@@ -128,3 +128,75 @@ src/noid/
 fixtures/        inventário, leases DHCP e replay EVE sintéticos
 tests/           correlação + ciclo da ação
 ```
+
+## API de remediação simulada
+
+A API de laboratório recebe leases em `POST /api/device-observations/dhcp`
+e alertas EVE JSON em `POST /api/events/suricata`. O lease requer IP,
+segmento, início com fuso horário e um ativo conhecido ou MAC. Aplique o
+lease antes de enviar o alerta e use uma janela ativa no relógio do
+laboratório. O replay de arquivo continua disponível.
+
+Para habilitar o fluxo automático em uma instância de laboratório:
+
+```bash
+export NOID_AUTO_REMEDIATE=1
+export NOID_AUTO_REMEDIATE_DEVICE=cam-01
+export NOID_AUTO_REMEDIATE_SIGNATURE='Synthetic lab alert'
+.venv/bin/noid serve
+```
+
+Um alerta elegível é correlacionado e contido pelo simulador na mesma
+requisição. Consulte `GET /api/connector/state` para confirmar o estado.
+Para reverter, envie `{"operator":"ana"}` a
+`POST /api/incidents/{id}/revert`. A auditoria está em `GET /api/audit`.
+O modo automático começa desativado. Identidade ambígua e ativos
+protegidos ficam para revisão. Use apenas em ambiente local com dados
+sintéticos. O estado verificado representa o simulador.
+
+A suíte `python -m pytest` inclui testes HTTP de ponta a ponta com
+banco temporário.
+
+## API autenticada com fila persistente
+
+Use uma instância e um banco PostgreSQL por site, com um único processo
+FastAPI. O comando `noid serve` inicializa as tabelas e escuta no loopback.
+Configure `NOID_DATABASE_URL` sem publicar as credenciais do banco.
+
+Defina `NOID_ACCESS_JSON` com a seguinte estrutura. Substitua cada
+placeholder por um token aleatório, exclusivo e com pelo menos 24
+caracteres ASCII. Envie o token em `Authorization: Bearer <token>`.
+
+```json
+{
+  "site": "lab",
+  "suricata": {"sensor-01": "<token exclusivo do sensor>"},
+  "dhcp": {"dhcp-01": "<token exclusivo do feed>"},
+  "operator": {"ana": "<token exclusivo da operadora>"}
+}
+```
+
+- O feed DHCP recebe um `receipt_id` estável para reenvios. O sensor
+  Suricata recebe um `event_id` depois do commit que grava alerta e
+  trabalho pendente. O worker inicia com o serviço e retoma a fila.
+- O operador acompanha o trabalho em `GET /api/events/{event_id}`.
+  A resposta indica `pending`, `processed` ou `failed`. Quando há
+  incidente, consulte as evidências e ações em `GET /api/incidents/{id}`.
+- A reversão HTTP usa o nome associado ao token. Com credenciais
+  habilitadas, o nome enviado no JSON não determina autoria.
+- A política automática continua desativada por padrão. Ative-a apenas
+  com os seletores do simulador. Estado verificado significa consulta
+  bem-sucedida ao simulador. Resultados incertos aparecem na ação.
+- O banco fica vinculado ao site na primeira inicialização autenticada.
+  Para um novo site, inicialize outro banco. Para manter a demo anterior,
+  use um banco de laboratório separado sem `NOID_ACCESS_JSON`.
+
+### Aceite em rede de laboratório
+
+O teste de tráfego requer um ponto de controle isolado e dois dispositivos
+de teste. Comece em observação e registre a conectividade de ambos.
+Habilite a política para um único alvo, registre o tempo do alerta à
+interrupção confirmada e verifique que o segundo dispositivo mantém a
+conectividade. Após a reversão autenticada, confirme a retomada do tráfego
+e compare com a trilha do incidente. A consulta do simulador, sozinha,
+comprova apenas o estado simulado.
