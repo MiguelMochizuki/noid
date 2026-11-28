@@ -2,7 +2,7 @@
 
 **Working name · Proposta para revisão · 28 de novembro de 2026**
 
-O Noid ajuda uma equipe de segurança a **identificar o dispositivo por trás de um alerta e contê-lo com aprovação e reversão**. A proposta é testar esse fluxo em uma rede de laboratório com dispositivos sem agente, como câmeras e impressoras, e medir quanto tempo ele poupa ao operador.
+O Noid é um **agente autônomo de resposta defensiva**. Um alerta dispara a investigação e a triagem. O agente identifica o dispositivo, reúne evidências e, quando autorizado, aciona o controle de rede, verifica o efeito e permite reverter a contenção. No piloto, o operador autoriza cada ação de rede. A proposta é testar esse fluxo em uma rede de laboratório com dispositivos sem agente, como câmeras e impressoras, e medir quanto tempo ele poupa ao operador.
 
 ## A proposta em três minutos
 
@@ -147,3 +147,5 @@ A CISA documentou ataques contra controladores usados em instalações de água 
 **Onde o Noid poderia atuar.** Com telemetria no trecho relevante da rede industrial, a equipe poderia localizar o controlador e receber um aviso sobre comunicação fora do padrão. A decisão de restringir o acesso a um ativo crítico dependeria da equipe responsável pela operação e do plano de contingência, pois a interrupção pode afetar um serviço essencial.
 
 Para os casos residenciais, de contas e de plataformas de IoT, ver a [base ampliada de incidentes](base-incidentes-seguranca-iot.md).
+
+[Respostas para a trilha Segurança do Hack IA Brasil](noid-guia-hack-ia-brasil.md).
