@@ -386,6 +386,71 @@ def cmd_agent_replay(args) -> int:
     return 0
 
 
+def cmd_demo(args) -> int:
+    """`noid demo`: sobe a demo completa com um comando, sem login nem configuração.
+
+    Recria o banco SQLite, cadastra os dispositivos do dataset, liga o agente,
+    abre o servidor sem autenticação no loopback e envia os fluxos do dia ao
+    próprio servidor com o relógio acelerado. Variáveis do ambiente que
+    mudariam o modo (credenciais, nftables, Slack, pausa) são ignoradas.
+
+    Args:
+        args: Argumentos da CLI (`host`, `port`, `speed`, `db`).
+
+    Returns:
+        Código de saída.
+    """
+    import threading
+    import time
+
+    import httpx
+    import uvicorn
+
+    from .api import create_app
+    from .lab_dataset import replay_flows, seed_devices
+
+    root = Path(__file__).resolve().parents[2]
+    db = Path(args.db).resolve()
+    db.unlink(missing_ok=True)
+    os.environ["NOID_DATABASE_URL"] = f"sqlite:///{db}"
+    for name in ("NOID_ACCESS_JSON", "NOID_CONNECTOR", "NOID_SLACK_ENABLED",
+                 "NOID_PAUSE_CONTAINMENT", "NOID_AUTO_REMEDIATE"):
+        os.environ.pop(name, None)
+    os.environ["NOID_AGENT"] = "1"
+    engine = _engine()
+    with session(engine) as conn:
+        devices = seed_devices(conn, root / "data/devices.csv")
+    app = create_app(engine)
+    base = f"http://127.0.0.1:{args.port}"
+
+    def feed():
+        with httpx.Client(timeout=120) as client:
+            for _ in range(150):  # espera o servidor subir
+                try:
+                    client.get(base + "/api/health").raise_for_status()
+                    break
+                except httpx.HTTPError:
+                    time.sleep(0.2)
+            sent = replay_flows(root / "data/netflow_flows.csv",
+                                lambda chunk: client.post(base + "/api/flows", json={"flows": chunk})
+                                .raise_for_status(), speed=args.speed)
+        print(f"Replay concluído: {sent} fluxos. O agente termina os incidentes em segundos.",
+              flush=True)
+
+    threading.Thread(target=feed, daemon=True).start()
+    page = f"http://localhost:{args.port}"
+    print(f"""Noid · demo pronta ({devices} dispositivos, conector simulado, sem login)
+
+  App do operador ....... {page}/app
+  Fila de incidentes .... {page}/operacao
+  Decisões do agente .... {page}/api/agent
+  BO de um incidente .... {page}/incidents/<id>/bo
+
+O dia de tráfego chega ao vivo ({args.speed:g}x). Ctrl+C encerra.""", flush=True)
+    uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
+    return 0
+
+
 def cmd_agent_run(_args) -> int:
     """`noid agent run`: processa uma vez os incidentes pendentes, sem servidor.
 
@@ -555,6 +620,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("incident", type=int)
     ap.add_argument("--out", type=Path)
     ap.set_defaults(fn=cmd_agent_bo)
+
+    p = sub.add_parser("demo", help="sobe a demo completa (agente + tráfego ao vivo, sem login)")
+    p.add_argument("--host", default="127.0.0.1")
+    p.add_argument("--port", type=int, default=8080)
+    p.add_argument("--speed", type=float, default=720,
+                   help="aceleração do relógio (720 = 24h em 2 min; 0 = tudo de uma vez)")
+    p.add_argument("--db", default="noid-demo.db", help="banco SQLite, recriado a cada execução")
+    p.set_defaults(fn=cmd_demo)
 
     p = sub.add_parser("serve", help="sobe o painel")
     p.add_argument("--host", default=os.environ.get("NOID_HOST") or "127.0.0.1",

@@ -11,6 +11,31 @@ Investiga sozinho, prova com evidência, executa só com o seu aval — e desfaz
 [Avaliação adversarial](docs/avaliacao-adversarial-noid.md)
 
 [Agente de resposta: Jev + Devin sobre o tráfego ao vivo](docs/agente-noid.md)
+
+## Testar em um comando
+
+Requer Python 3.12. Não precisa de login, chave de API nem banco externo.
+
+```bash
+python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
+.venv/bin/noid demo
+```
+
+Abra http://localhost:8080/app. Em cerca de 2 minutos, um dia de tráfego de rede do dataset chega ao vivo. Os detectores abrem incidentes e o agente decide cada um:
+
+- contém o dispositivo comprometido;
+- só sinaliza equipamento clínico protegido;
+- pede revisão humana quando a identidade é incerta;
+- registra um BO com recomendações para a equipe.
+
+Onde ver o resultado:
+
+- **Painel:** `/app`, na aba Tarefas, e a fila em `/operacao`.
+- **Decisões do agente:** `/api/agent`.
+- **BO de um incidente:** `/incidents/9/bo`, a câmera com Mirai.
+
+`noid demo --speed 0` envia o dia inteiro de uma vez. A demo usa o conector simulado, então "contido" significa a regra no estado simulado, sem efeito em tráfego real.
+
 ## Demo de laboratório
 
 Primeira fatia local e reproduzível do fluxo da RFC: replay de alertas
