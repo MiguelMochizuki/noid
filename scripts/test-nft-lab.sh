@@ -536,6 +536,10 @@ PY
 )
 if [ "$restart_after_exhausted_creates" = 1 ]; then
     max_attempts=$(docker exec "$server" python -c 'from noid.actions import MAX_ATTEMPTS; print(MAX_ATTEMPTS)')
+    [ "$max_attempts" -ge 2 ] || {
+        echo 'The create exhaustion scenario requires at least one automatic retry' >&2
+        exit 1
+    }
     read_containment() {
         docker exec "$postgres" psql -U noid -d noid -Atc \
           "select id || ':' || status || ':' || attempts || ':' || coalesce(connector_rule_id, 'none') from actions where kind = 'contain'"
@@ -799,7 +803,7 @@ PY
     )
     max_attempts=$(docker exec "$server" python -c 'from noid.actions import MAX_ATTEMPTS; print(MAX_ATTEMPTS)')
     [ "$max_attempts" -ge 2 ] || {
-        echo 'The expiry scenario requires at least one automatic delete retry' >&2
+        echo 'The delete exhaustion and expiry scenarios require at least one automatic retry' >&2
         exit 1
     }
     read_reversal() {
@@ -954,7 +958,7 @@ PY
 fi
 
 if [ "$reversal_recovery" = 1 ]; then
-timeout_reversal_id=$(docker exec -i "$server" python - "$incident" "$restart_after_timeout" <<'PY'
+timeout_reversal_id=$(docker exec -i "$server" python - "$incident" "$restart_after_delete_timeout" <<'PY'
 import http.client
 import json
 import os
@@ -990,7 +994,7 @@ until docker exec "$server" sh -c 'test -f /tmp/noid-reversal-crash && ! kill -0
     [ "$tries" -lt 40 ] || exit 1
     sleep 0.25
 done
-if [ "$crash_before_delete" = 1 ] || [ "$restart_after_timeout" = 1 ]; then
+if [ "$crash_before_delete" = 1 ] || [ "$restart_after_delete_timeout" = 1 ]; then
     docker exec "$server" nft "get element inet noid_lab blocked_v4 { $target_ip }" >/dev/null
     docker exec "$server" test ! -e /tmp/noid-kernel-deletes
     expect_target_blocked
@@ -1011,10 +1015,10 @@ case "$pending" in
     *) echo "Expected one durable pending reversal, got $pending" >&2; exit 1;;
 esac
 reversal_id=${pending%%:*}
-if [ "$restart_after_timeout" = 1 ]; then
+if [ "$restart_after_delete_timeout" = 1 ]; then
     test "$reversal_id" = "$timeout_reversal_id"
 fi
-if [ "$restart_after_timeout" = 1 ] || [ "$restart_after_completed_delete_timeout" = 1 ]; then
+if [ "$restart_after_delete_timeout" = 1 ] || [ "$restart_after_completed_delete_timeout" = 1 ]; then
     attempt=$(docker exec "$postgres" psql -U noid -d noid -Atc \
       "select attempts from actions where kind = 'revert'")
     test "$attempt" = 1
