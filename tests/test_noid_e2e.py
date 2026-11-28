@@ -314,3 +314,21 @@ def test_policy_refuses_unsafe_identity(make_client, lease, alert, identity):
             assert detail["asset"]["name"] == device
             assert detail["asset"]["protected"] is True
         assert connector_rules(client) == []
+
+
+def test_operator_reviews_latest_verified_action_once(make_client, lease, alert):
+    with make_client(lease["asset"], alert["alert"]["signature"]) as client:
+        post_lease(client, lease)
+        result = client.post("/api/events/suricata", json=alert).json()
+        incident_id = result["incident_id"]
+        row, = client.get("/api/operations").json()["incidents"]
+        assert row["action_status"] == "verified" and row["operator"] is None
+        path = f"/api/incidents/{incident_id}/review"
+        payload = {"action_id": row["action_id"], "operator": "ana"}
+        assert client.post(path, json=payload).json()["operator"] == "ana"
+        assert client.post(path, json=payload).status_code == 200
+        assert len(incident_detail(client)["reviews"]) == 1
+        client.post(f"/api/incidents/{incident_id}/revert", json={"operator": "ana"}).raise_for_status()
+        assert client.post(path, json=payload).status_code == 409
+        row, = client.get("/api/operations").json()["incidents"]
+        assert row["action_status"] == "reverted" and row["operator"] is None
