@@ -12,6 +12,7 @@ def test_panel_session_is_scoped_to_browser_routes(secured_app):
         assert sign_in.status_code == 200
         assert "text/html" in sign_in.headers["content-type"]
         assert "Acesso ao Noid" in sign_in.text
+        assert sign_in.headers["referrer-policy"] == "same-origin"
 
         denied = client.post(
             "/panel/login", data={"token": operator_token},

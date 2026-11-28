@@ -166,7 +166,7 @@ def panel_login_page(status_code: int = 200, error: str = "") -> HTMLResponse:
         "<input id='token' name='token' type='password' required autocomplete='off'> "
         "<button type='submit'>Entrar</button></form></section></main></body></html>",
         status_code=status_code,
-        headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
+        headers={"Cache-Control": "no-store", "Referrer-Policy": "same-origin"},
     )
 
 
