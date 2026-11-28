@@ -13,27 +13,31 @@
 
 ## What was done
 
-- `index.html` is a single self-contained page in Portuguese, with inline CSS and JS and no external assets.
-  - It has a pure black background, white monospace text, and one radiant green circle (`#00ff41`). There are no other colors.
-  - **Top of page:** the "Noid" label, and the headline "Cibersegurança é com a gente" with "a" and "gente" separated. Below it, the positioning line ("Agente autônomo de resposta defensiva para redes corporativas") and a terminal prompt with a blinking cursor.
-  - **ASCII render:** a live text scene drawn into three stacked `<pre>` layers (faint field, diagram, bright foreground) plus the CSS green circle.
-    - Requests from both sides travel along the lines and burst on the circle, and a `bloqueados` counter goes up. The protected corporate assets box sits below.
-    - It runs at about 15 fps and is deterministic: `?t=<ms>` renders one still frame.
-    - `prefers-reduced-motion` gets a static frame.
-  - The ASCII geometric shapes are fixed on the left and right edges.
-  - The full headline "Cibersegurança é com a gente" appears together at the end, before the footer.
-- It was checked in headless Chrome at 1440px and 375px wide, with no horizontal scroll.
+- `index.html` is a self-contained Portuguese page with inline CSS/JS, no external assets, a black background, grayscale ASCII shading and green accents.
+  - **Typography:** Manrope is embedded directly in `index.html` as a 24.5 KB Latin variable WOFF2, with the full SIL OFL notice in an HTML comment. No external font requests or deploy-allowlist changes are needed. Source: https://github.com/google/fonts/tree/main/ofl/manrope.
+    - Manrope covers the wordmark, navigation, headings and body. System monospace remains in ASCII rendering and supporting technical labels/indices. The animation has no visible status caption or node labels.
+    - The headline uses a larger 500-weight display scale with controlled tracking; mobile separates the smaller introductory phrase from the larger `agente`. Paragraphs use 16–17px text, workflow headings 18px, and navigation 13–14px. The explanatory animation caption has since been removed at the user's request.
+    - Checks: embedded font bytes match the downloaded asset; its complete license is included; Portuguese accent coverage and heading/nav fit were measured with CoreText, including 320–1440px heading widths and 280–1440px header widths. Native desktop/mobile typography compositions were visually inspected. These previews are not browser screenshots. The animation script is byte-for-byte unchanged by the typography pass; full browser layout verification remains pending.
+  - **Navigation:** a floating matte-glass capsule with the `noid` wordmark, links to `O agente` / `Como funciona`, and a white pill linking to `Conhecer o Noid`. A separate `::before` layer supplies the semi-translucent matte background with `backdrop-filter: blur(22px) saturate(85%)` and the Safari prefix. The border and foreground children remain crisp. An opaque fallback and reduced-transparency variant are included. On phones, the brand and primary link remain visible. Navigation uses real in-page targets, visible keyboard focus and a skip link.
+  - **First viewport:** the enlarged centered headline `A segurança é com a gente`, framed by eight 3D ASCII rings; the final phrase dissolves into ASCII and reconstructs as `agente`. The capsule header is preserved. The animation communicates its state through motion and color; no visible explanatory caption remains.
+  - **Simplified network animation:** rings represent connected devices, with a dotted lattice and continuously moving packets around the headline. All ring interiors are unlabeled: no `NOID` text or numeric device IDs are drawn. Ring surfaces now rotate fully on their own axes and translate together on a 24-second perspective orbit. Ring scale is increased by 45% and the orbital footprint is wider/taller; deliberate clipping at viewport edges and overlap behind the header are allowed.
+    - A 12-second loop shows a calm network, an orange alert on the left device, an orange packet moving toward Noid, a green defensive pulse, interception before the packet reaches Noid, then the device and network turning green. Protection propagates along the graph edges before fading back to the calm state.
+    - Orange is now explicitly authorized by the user for the threat; green represents the protective response. The signal trajectory and interception provide the visual explanation; an accessible description remains on the scene container.
+    - The prior page-wide mesh, pointer interference, observer bridge and reactive borders were removed. A restrained lattice now follows the hero network perimeter: orange and green waves illuminate and gently displace its connections, with local echoes at the interception and reached nodes. A measured exclusion zone keeps the central headline clear.
+    - The render remains self-contained, uses a scene canvas plus a foreground ASCII typography canvas, with no external libraries, targets 30 fps, and supports deterministic `?t=<ms>` frames. Reduced-motion mode displays the protected network and fully reconstructed `agente` word, with no moving fragments. Hidden/offscreen animation pauses without a timeline jump on resuming.
+  - **Below the first viewport:** enterprise positioning and three brief steps (identify, investigate, contain), preserving operator approval, evidence review and reversal. These are the actual header link destinations.
+- Validation: a direct Node renderer harness checked 1440×900, 768×1024, 375×812 and 320×640, including deterministic frames, loop continuity, resize, visibility, reduced motion, and narrative transitions. Confirmed an orange threat during the attack and its absence after protection. Desktop and phone glyph output was inspected in local PNGs. JavaScript syntax, HTML IDs, anchor targets and `git diff --check` passed. Full browser layout verification remains pending under the local-file URL restriction; renderer previews are not browser screenshots.
 - The devault.design ASCII library was evaluated and rejected. Its pieces are images and videos, not text, downloading requires a login, and no license was found.
 
-## Next steps (the scroll)
+## Next steps (expand the scroll)
 
 Content comes from the docs on `docs/noid-rfc`. Keep the same ASCII style:
 
-1. **Como funciona:** the four 60-second demo steps (alert → identify device → AI explains with evidence → operator approves → verify → revert, with timeline) as an ASCII flow.
+1. **Como funciona:** expand the brief three-step section with the four 60-second demo steps (alert → identify device → AI explains with evidence → operator approves → verify → revert, with timeline) as an ASCII flow.
 2. **Para quem:** enterprise networks full of devices that can't run security software (cameras, printers, VoIP, access control), the on-call security analyst, and the security or infrastructure manager as the buyer.
 3. **Por que importa:** Sony/Dyn US$ 2,7M (IoT-linked), IBM's R$ 7,19M average per breach in Brazil, and existing budget (Forescout, ClearPass). Link the sources. Don't present JBS or MGM as IoT cases.
 4. **Limites:** human approval for every network action, rollback, lab pilot, simulated connector in the demo. Don't overstate.
-5. **CTA:** still undecided (team contact, RFC link, or pilot interest).
+5. **Conversion CTA:** still undecided (team contact, RFC link, or pilot interest). The current header CTA only navigates to the product overview.
 
 ## Open questions
 
@@ -50,3 +54,29 @@ python3 -m http.server 8000
 # then visit http://localhost:8000
 # freeze the animation on one frame: http://localhost:8000/?t=1500
 ```
+
+## Latest refinement checks
+
+- Ran combined renderer checks at 1440×900, 375×812 and 320×640 over six deterministic times per viewport. Confirmed seamless loop, unlabeled ASCII-only output, removal of the explanatory caption, reduced-motion/visibility/offscreen/resize behavior and removal of threat orange after containment.
+- Compared colored glyphs outside ring surfaces with the prior implementation. Orange increased from 6 to 36 on desktop, 4 to 9 on phone and 4 to 8 on small phone; green increased from 141 to 170, 53 to 72 and 38 to 55 respectively at the sampled moments. Desktop and phone glyph previews were visually inspected.
+- Checked that the header filter exists only on `::before`, with a 1px inset leaving the border outside that surface, and foreground children above it. The modern-browser supports guard, Safari prefix, opaque fallback and reduced-transparency override are present. JavaScript syntax, HTML IDs and anchor targets, and `git diff --check` passed.
+- Header compositing and the complete HTML still require browser verification. The local-file browser URL restriction remains in effect; the glyph previews are not browser screenshots.
+
+## Continuous data-flow refinement
+
+- The page now has four continuously moving packets on a closed Catmull-Rom curve through the eight rings. The route is resampled into 512 equal screen-distance positions; a sinusoidal speed integral completes two laps per 12 seconds with smooth acceleration/deceleration and positive velocity throughout.
+- Packet trails use approximately 0.3 seconds of analytical history with exponential light decay. Moving packet halos and low-amplitude cyclical node echoes maintain visible activity between attack/defense beats. Ripple birth and decay are eased. The orange threat/interception narrative remains intact.
+- Static centers, lattice samples, edge samples and the route are cached at layout/resize time. The page targets 30 fps, keeps deterministic seeking and a seamless loop, and preserves offscreen/hidden-tab/reduced-motion behavior. Header glass, typography, content and label removal are unchanged.
+- A standalone Python standard-library implementation is available in `examples/ascii_mesh.py`. Run `python3 examples/ascii_mesh.py`; use `--frame 3.6 --width 100 --height 36` for a plain deterministic snapshot. It supports ANSI truecolor, monochrome output, terminal resizing, an adjustable frame rate and cursor/screen restoration on Ctrl+C.
+- Ran direct JS checks at 1440×900, 375×812 and 320×640: equal-distance route steps (max/min below 1.001), smooth positive speed with approximately 2.45× peak/minimum ratio, geometry-cache reuse, visible 33ms temporal changes, deterministic frames, seamless loop and lifecycle checks. Renderer glyph previews were inspected; full browser layout remains unverified under the existing local-file URL restriction.
+- Ran Python checks at 40×14, 80×26 and 100×36: deterministic ASCII frames, loop continuity, temporal changes, path spacing and dimensions. Local median colored rendering cost was approximately 4.8–6.3ms/frame over six samples per size; this is a local measurement, not a guarantee on all terminals. A live pseudo-terminal smoke check confirmed multiple frames and cursor/alternate-screen restoration. Non-TTY output emits a single plain frame by default.
+
+## Orbital perspective and typography wordplay
+
+- The latest user correction explicitly restores axial rotation and collective translation in perspective, increases the scene zoom, permits rings to overlap behind the pill header, and makes the headline the primary element. The glass header and navigation are preserved.
+- The headline now reads `A segurança é com a gente`. Its 500-weight Manrope keyword is 70–172px depending on viewport; the introductory line stays visible. A shared grid reserves the same layout width for `a gente` and `agente` so the transition causes no layout shift.
+- On the shared 24-second clock: hold `a gente` (0–3s), dissolve to ASCII (3–4.4s), scatter in the moving lattice (4.4–4.8s), reconstruct `agente` (4.8–6.4s), hold the joined word (6.4–18s), then mirror the transition back to `a gente` (18–21.4s) and hold until the cycle repeats. This implements the latest typography request, not the withdrawn agent-mesh shader prompt.
+- Glyph positions are sampled from offscreen font masks after the embedded font loads. Only actual ASCII text is displayed for fragments; no image assets or external libraries are used. Particle scatter destinations are attached to the orbiting lattice, and the introductory line is excluded from particle drawing. Scene ink fades behind the headline to preserve its hierarchy.
+- Direct Node/VM checks used native Manrope mask fixtures at 1440×900, 375×812 and 320×640. Confirmed independent center translation, axial-rotation code, deterministic scene/particle frames, both word states and transition directions, a seamless 24s loop, non-alphanumeric ASCII fragments, a static joined-word reduced-motion fallback, and visibility/offscreen pause behavior. The mask fixtures yielded 743 desktop / 316 phone particles; production sampling is capped at 1100.
+- Native font measurements confirmed the introductory line and both words fit the tested viewports. Native composited scene/type previews were inspected for initial, dissolving, reassembling and joined states. These are renderer proofs, not browser screenshots; complete browser verification is still pending under the local-file URL restriction.
+- Checked JavaScript syntax, unique HTML IDs, real anchor targets, the accessible static headline label, and decorative canvas semantics. `examples/ascii_mesh.py` remains a standalone terminal flow example and is unchanged by this website-specific typography update.
