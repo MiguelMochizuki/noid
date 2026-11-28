@@ -99,6 +99,24 @@ O modelo responde em esquema validado (resumo, motivo, evidências,
 recomendação). Indisponível ou resposta inválida: o incidente permanece
 aberto para triagem humana.
 
+### Ablacao da IA
+
+Mede a contribuicao do modelo sobre os mesmos incidentes — criterio de
+sucesso da RFC:
+
+```bash
+export NOID_MODEL_URL=http://localhost:11434
+.venv/bin/noid ablate                 # relatorio markdown
+.venv/bin/noid ablate --json          # saida estruturada
+.venv/bin/noid ablate --out rel.md    # grava o relatorio
+```
+
+O comando monta um banco descartavel com as fixtures, roda a triagem do
+modelo e compara com a politica deterministica de regras (linha de base):
+distribuicao de recomendacoes, concordancia, cobertura e precisao das
+evidencias citadas e latencia do modelo. Sem `NOID_MODEL_URL`, o relatorio mostra o
+comportamento da linha de base (tudo `model_unavailable`).
+
 ### Testes
 
 ```bash

@@ -11,6 +11,7 @@ from pathlib import Path
 from sqlalchemy import select
 
 from . import actions as act
+from .ablate import ablation_engine, load_fixtures, report_markdown, run_ablation, summarize
 from .connector import SimConnector, get_knobs, set_knob
 from .correlate import correlate_pending
 from .db import (
@@ -136,6 +137,29 @@ def cmd_reconcile(_args) -> int:
     return 0
 
 
+def cmd_ablate(args) -> int:
+    engine = ablation_engine(args.db)
+    try:
+        load_fixtures(engine, args.dir)
+        with session(engine) as conn:
+            rows = run_ablation(conn, model_url=args.model_url,
+                                only_reviewed=args.reviewed_only)
+            summary = summarize(rows)
+        text = report_markdown(rows, summary)
+        if args.json:
+            print(json.dumps({"summary": summary,
+                              "incidents": [r.__dict__ for r in rows]},
+                             default=str))
+        else:
+            if args.out:
+                Path(args.out).write_text(text)
+                print(f"relatorio em {args.out}")
+            print(text)
+        return 0
+    finally:
+        engine.dispose()
+
+
 def cmd_serve(args) -> int:
     import uvicorn
 
@@ -184,6 +208,21 @@ def main(argv: list[str] | None = None) -> int:
 
     sub.add_parser("reconcile", help="retoma pendencias e vence expiradas") \
         .set_defaults(fn=cmd_reconcile)
+
+    p = sub.add_parser("ablate",
+                       help="compara triagem com modelo vs. regras")
+    p.add_argument("--dir", default="fixtures",
+                   help="diretorio de fixtures para o banco descartavel")
+    p.add_argument("--db", default="sqlite://",
+                   help="banco da ablacao (padrao: sqlite temporario)")
+    p.add_argument("--model-url", default=None,
+                   help="URL do modelo (padrao: NOID_MODEL_URL)")
+    p.add_argument("--reviewed-only", action="store_true",
+                   help="avalia apenas incidentes sem revisao pendente")
+    p.add_argument("--json", action="store_true",
+                   help="saida em JSON")
+    p.add_argument("--out", default=None, help="grava relatorio markdown")
+    p.set_defaults(fn=cmd_ablate)
 
     p = sub.add_parser("serve", help="sobe o painel")
     p.add_argument("--port", type=int, default=8080)
