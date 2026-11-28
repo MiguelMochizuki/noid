@@ -18,6 +18,7 @@ server="$prefix-server"
 target="$prefix-target"
 neighbor="$prefix-neighbor"
 postgres="$prefix-db"
+pgdata="$prefix-pgdata"
 
 cleanup() {
     status=$?
@@ -31,9 +32,43 @@ cleanup() {
             docker logs "$postgres" >&2 2>/dev/null || true
         fi
     fi
-    docker rm -fv "$server" "$target" "$neighbor" "$postgres" >/dev/null 2>&1 || true
-    docker network rm "$network" >/dev/null 2>&1 || true
-    docker image rm "$image" >/dev/null 2>&1 || true
+    cleanup_failed=0
+    if containers=$(docker ps -a --format '{{.Names}}'); then
+        for container in "$server" "$target" "$neighbor" "$postgres"; do
+            if printf '%s\n' "$containers" | grep -Fxq "$container"; then
+                docker rm -fv "$container" >/dev/null || cleanup_failed=1
+            fi
+        done
+    else
+        cleanup_failed=1
+    fi
+    if networks=$(docker network ls --format '{{.Name}}'); then
+        if printf '%s\n' "$networks" | grep -Fxq "$network"; then
+            docker network rm "$network" >/dev/null || cleanup_failed=1
+        fi
+    else
+        cleanup_failed=1
+    fi
+    if images=$(docker image ls --format '{{.Repository}}:{{.Tag}}'); then
+        if printf '%s\n' "$images" | grep -Fxq "$image"; then
+            docker image rm "$image" >/dev/null || cleanup_failed=1
+        fi
+    else
+        cleanup_failed=1
+    fi
+    if [ "$recovery" = 1 ]; then
+        if volumes=$(docker volume ls --format '{{.Name}}'); then
+            if printf '%s\n' "$volumes" | grep -Fxq "$pgdata"; then
+                docker volume rm "$pgdata" >/dev/null || cleanup_failed=1
+            fi
+        else
+            cleanup_failed=1
+        fi
+    fi
+    if [ "$cleanup_failed" -ne 0 ]; then
+        printf 'Docker cleanup failed for %s\n' "$prefix" >&2
+        [ "$status" -ne 0 ] || status=1
+    fi
     rm -f "$context/pyproject.toml" "$context/Dockerfile"
     rmdir "$context"
     exit "$status"
@@ -48,7 +83,7 @@ FROM python:3.13-alpine
 RUN apk add --no-cache nftables
 COPY pyproject.toml /tmp/pyproject.toml
 ARG NOID_TEST_POSTGRES_RECOVERY=0
-RUN python -c 'import os, subprocess, sys, tomllib; f = open("/tmp/pyproject.toml", "rb"); subprocess.run([sys.executable, "-m", "pip", "install", "--no-cache-dir", *tomllib.load(f)["project"]["dependencies"], *(["psycopg[binary]"] if os.environ["NOID_TEST_POSTGRES_RECOVERY"] == "1" else [])], check=True)'
+RUN python -c 'import os, subprocess, sys, tomllib; project = tomllib.load(open("/tmp/pyproject.toml", "rb"))["project"]; deps = project["dependencies"]; deps += project["optional-dependencies"]["postgres"] if os.environ["NOID_TEST_POSTGRES_RECOVERY"] == "1" else []; subprocess.run([sys.executable, "-m", "pip", "install", "--no-cache-dir", *deps], check=True)'
 DOCKERFILE
 docker build --build-arg "NOID_TEST_POSTGRES_RECOVERY=$recovery" -t "$image" "$context"
 
@@ -57,6 +92,7 @@ docker network create --internal "$network" >/dev/null
 database_url=sqlite:////tmp/noid-native.db
 if [ "$recovery" = 1 ]; then
     docker run -d --name "$postgres" --network "$network" \
+      --mount "type=volume,src=$pgdata,dst=/var/lib/postgresql/data" \
       -e POSTGRES_USER=noid -e POSTGRES_PASSWORD=noid-lab-test -e POSTGRES_DB=noid \
       postgres:17-alpine >/dev/null
     tries=0
@@ -135,7 +171,7 @@ SETUP
 docker exec -d "$server" /tmp/noid-launch
 fi
 for client in "$target" "$neighbor"; do
-    docker run -d --name "$client" --network "$network" --cap-drop ALL "$image" sleep 120 >/dev/null
+    docker run -d --name "$client" --network "$network" --cap-drop ALL "$image" sleep 180 >/dev/null
 done
 
 address() {
@@ -204,7 +240,8 @@ def exchange(sock):
         assert response.status == 200 and response.read() == b"noid-ok\n"
 
 def wait_for(phase):
-    deadline = monotonic() + 40
+    # Allow API readiness, event processing, and rule verification to finish.
+    deadline = monotonic() + 90
     while not (base / f"noid-tcp-{phase}").exists():
         assert monotonic() < deadline, f"timed out waiting for {phase}"
         sleep(0.05)
