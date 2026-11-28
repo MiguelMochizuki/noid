@@ -651,6 +651,10 @@ print(result["action_id"])
 PY
     )
     max_attempts=$(docker exec "$server" python -c 'from noid.actions import MAX_ATTEMPTS; print(MAX_ATTEMPTS)')
+    [ "$max_attempts" -ge 2 ] || {
+        echo 'The expiry scenario requires at least one automatic delete retry' >&2
+        exit 1
+    }
     read_reversal() {
         docker exec "$postgres" psql -U noid -d noid -Atc \
             "select id || ':' || status || ':' || attempts from actions where kind = 'revert'"
