@@ -190,6 +190,16 @@ def main(argv: list[str] | None = None) -> int:
     p.set_defaults(fn=cmd_serve)
 
     args = parser.parse_args(argv)
+    if args.cmd in {"approve", "revert", "reconcile", "simctl"}:
+        from .db import connector_deployment
+
+        engine = _engine()
+        try:
+            with engine.connect() as conn:
+                if conn.scalar(select(connector_deployment.c.mode)) is not None:
+                    parser.error("Use the authenticated API for a native firewall database")
+        finally:
+            engine.dispose()
     return args.fn(args)
 
 

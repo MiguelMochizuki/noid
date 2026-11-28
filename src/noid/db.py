@@ -264,3 +264,10 @@ dhcp_receipts = Table(
     Column("id", Integer, primary_key=True),
     Column("key", String(64), nullable=False, unique=True),
 )
+
+
+connector_deployment = Table(
+    "connector_deployment", metadata,
+    Column("id", Integer, primary_key=True),
+    Column("mode", String(90), nullable=False),
+)

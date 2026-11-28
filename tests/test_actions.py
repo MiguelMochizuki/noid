@@ -183,14 +183,17 @@ def test_one_action_per_target(replayed):
         assert len(sim.query("10.20.30.41", "iot-cam")) == 1
 
 
-def test_expired_containment_auto_reverts_on_reconcile(replayed):
+def test_expired_containment_auto_reverts_on_reconcile(replayed, monkeypatch):
     with session(replayed) as conn:
         sim = SimConnector(conn)
         iid = _incident_id(conn, "10.20.30.41")
-        approval_id = act.approve(conn, iid, "ana", -1, "k-exp")
+        approval_id = act.approve(conn, iid, "ana", 60, "k-exp")
         action = _action_for_approval(conn, approval_id)
         assert act.execute_contain(conn, action.id, sim).ok
 
+        from datetime import timedelta
+
+        monkeypatch.setattr(act, "utcnow", lambda: action.expires_at + timedelta(seconds=1))
         report = act.reconcile(conn, sim)
         assert report["expired_reverted"] == 1
         assert sim.query("10.20.30.41", "iot-cam") == []
@@ -200,3 +203,18 @@ def test_expired_containment_auto_reverts_on_reconcile(replayed):
         contain = conn.execute(
             select(actions).where(actions.c.id == action.id)).first()
         assert contain.status == "reverted"
+
+
+def test_failed_removal_allows_another_reversal(replayed):
+    with session(replayed) as conn:
+        sim = SimConnector(conn)
+        incident_id = _incident_id(conn, "10.20.30.41")
+        approval_id = act.approve(conn, incident_id, "ana", 60, "revert-retry")
+        action = _action_for_approval(conn, approval_id)
+        assert act.execute_contain(conn, action.id, sim).ok
+
+        set_knob(conn, "timeout_next", 1)
+        assert act.revert(conn, incident_id, "ana", sim).status == "indeterminate"
+        assert sim.query("10.20.30.41", "iot-cam")
+        assert act.revert(conn, incident_id, "ana", sim).status == "reverted"
+        assert not sim.query("10.20.30.41", "iot-cam")

@@ -15,7 +15,7 @@ logger = logging.getLogger(__name__)
 MAX_JOB_ATTEMPTS = 3
 
 
-def run_worker(engine, ingress_lock, policy, stop: Event) -> None:
+def run_worker(engine, ingress_lock, policy, stop: Event, connector_factory=SimConnector) -> None:
     next_reconcile = 0.0
     while not stop.is_set():
         job = None
@@ -27,7 +27,7 @@ def run_worker(engine, ingress_lock, policy, stop: Event) -> None:
                         actions.c.status.in_(("pending", "applied")) |
                         ((actions.c.status == "verified") & (actions.c.expires_at < utcnow()))
                     ))):
-                        reconcile(conn, SimConnector(conn))
+                        reconcile(conn, connector_factory(conn))
 
                 job = conn.execute(
                     select(event_jobs)
@@ -41,7 +41,8 @@ def run_worker(engine, ingress_lock, policy, stop: Event) -> None:
                     )).one()
                     incident_id = attach_observation(conn, observation)
                     if policy is not None:
-                        policy.evaluate(conn, incident_id, observation)
+                        policy.evaluate(conn, incident_id, observation,
+                                        defer_execution=connector_factory is not SimConnector)
                     conn.execute(event_jobs.update().where(
                         event_jobs.c.observation_id == job.observation_id,
                     ).values(incident_id=incident_id, completed_at=utcnow()))

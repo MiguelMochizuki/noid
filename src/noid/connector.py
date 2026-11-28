@@ -122,3 +122,23 @@ def set_knob(conn: Connection, key: str, value: int | str) -> None:
 def get_knobs(conn: Connection) -> dict[str, str]:
     rows = conn.execute(select(sim_control)).all()
     return {r.key: r.value for r in rows}
+
+
+def connector_factory(*, authenticated: bool):
+    """Select a connector once per service startup."""
+    from os import getenv
+
+    mode = getenv("NOID_CONNECTOR", "sim")
+    if mode == "sim":
+        return mode, SimConnector
+    if mode != "nftables" or not authenticated:
+        raise ValueError("nftables requires NOID_CONNECTOR=nftables and authenticated API")
+    from .nft_connector import NftConnector
+
+    native = NftConnector(getenv("NOID_NFT_SEGMENT", ""), int(getenv("NOID_NFT_PORT", "8080")))
+    native.all_state()
+
+    def factory(_conn):
+        return native
+
+    return mode, factory

@@ -32,7 +32,7 @@ class LabRemediationPolicy:
             signature=getenv("NOID_AUTO_REMEDIATE_SIGNATURE", "").strip(),
         )
 
-    def evaluate(self, conn: Connection, incident_id: int, observation) -> dict:
+    def evaluate(self, conn: Connection, incident_id: int, observation, *, defer_execution=False) -> dict:
         incident = conn.execute(select(incidents).where(
             incidents.c.id == incident_id,
         )).one()
@@ -69,7 +69,8 @@ class LabRemediationPolicy:
         action_id = conn.execute(select(actions.c.id).where(
             actions.c.approval_id == approval_id,
         )).scalar_one()
-        act.execute_contain(conn, action_id, SimConnector(conn))
+        if not defer_execution:
+            act.execute_contain(conn, action_id, SimConnector(conn))
         status = conn.execute(select(actions.c.status).where(
             actions.c.id == action_id,
         )).scalar_one()

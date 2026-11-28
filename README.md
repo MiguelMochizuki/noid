@@ -203,3 +203,33 @@ interrupção confirmada e verifique que o segundo dispositivo mantém a
 conectividade. Após a reversão autenticada, confirme a retomada do tráfego
 e compare com a trilha do incidente. A consulta do simulador, sozinha,
 comprova apenas o estado simulado.
+
+
+## Conector nftables nativo · laboratório Linux
+
+O conector nativo é opt-in. Use um banco novo, a API autenticada, uma
+instância dedicada e um namespace Linux descartável. Configure
+`NOID_CONNECTOR=nftables`, `NOID_NFT_SEGMENT` e `NOID_NFT_PORT`. A
+política de remediação continua desativada até que o operador configure
+explicitamente o ativo e a assinatura autorizados.
+
+O Noid verifica a topologia pré-provisionada e gerencia apenas elementos
+IPv4 temporários em `inet noid_lab/blocked_v4`. O teste prepara uma
+regra de entrada para uma porta TCP. O Noid não cria a tabela, o set nem a
+chain. Mantenha o set exclusivo desta instância. Cada elemento carrega a
+identidade da ação, e a expiração ocorre também no kernel.
+
+O worker grava a aprovação e a ação pendente antes de chamar nftables.
+A verificação consulta o estado do kernel. A reversão autenticada remove o
+elemento da ação e consulta o estado novamente. A verificação de tráfego
+é feita por sondagens independentes.
+
+```sh
+./scripts/test-nft-lab.sh
+```
+
+O teste cria uma rede Docker interna, dois clientes e um servidor
+descartável. Apenas o servidor recebe `NET_ADMIN` para o namespace dele.
+O teste verifica a interrupção do alvo, a continuidade do controle e a
+restauração do alvo. O escopo do conector é entrada IPv4 em uma porta do
+laboratório. Outras topologias e firewalls exigem validação própria.
