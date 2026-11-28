@@ -1,7 +1,7 @@
 """Operator inbox and acknowledgements of specific action results."""
 from importlib.resources import files
 
-from fastapi import HTTPException, Request
+from fastapi import HTTPException, Query, Request
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
@@ -22,19 +22,28 @@ def register_operations(app, engine, lock, simulated, policy, access):
         return files("noid").joinpath("operations.html").read_text(encoding="utf8")
 
     @app.get("/api/operations")
-    def inbox():
+    def inbox(limit: int = Query(default=500, ge=1, le=2000)):
         latest = select(actions.c.incident_id, func.max(actions.c.id).label("id")).group_by(
             actions.c.incident_id
         ).subquery()
+        # Uma reversão não tem aprovação própria: o responsável é quem aprovou
+        # a contenção que ela reverte.
+        reverted = actions.alias("reverted")
+        reverted_approval = approvals.alias("reverted_approval")
+        actor = func.coalesce(approvals.c.operator, reverted_approval.c.operator)
         query = select(incidents, actions.c.id.label("action_id"),
-                       actions.c.status.label("action_status"), approvals.c.operator.label("action_actor"),
+                       actions.c.status.label("action_status"), actor.label("action_actor"),
                        action_reviews.c.operator).outerjoin(
             latest, latest.c.incident_id == incidents.c.id
         ).outerjoin(actions, actions.c.id == latest.c.id).outerjoin(
             approvals, approvals.c.id == actions.c.approval_id
         ).outerjoin(
+            reverted, reverted.c.id == actions.c.reverts_action_id
+        ).outerjoin(
+            reverted_approval, reverted_approval.c.id == reverted.c.approval_id
+        ).outerjoin(
             action_reviews, action_reviews.c.action_id == actions.c.id
-        ).order_by(incidents.c.id.desc())
+        ).order_by(incidents.c.id.desc()).limit(limit)
         with lock, engine.connect() as conn:
             rows = [dict(row) for row in conn.execute(query).mappings()]
         for row in rows:

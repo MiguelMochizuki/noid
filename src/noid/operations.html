@@ -134,6 +134,7 @@ main{min-height:78vh;padding:38px 0 60px}.heading{display:flex;align-items:cente
 <body class="board-page folded"><div class="shell">
 <header><a class="rail-brand" href="#fila" aria-label="Noid, abrir fila" title="Noid">n</a><nav class="crumb" id="crumb" aria-label="Navegação"></nav></header>
 <dialog id="recent-dialog" aria-labelledby="recent-title"><h2 id="recent-title">Tickets recentes</h2><label for="recent-search">Buscar por nome ou número</label><input id="recent-search" type="search"><div class="recent-items"></div><button onclick="this.closest('dialog').close()">Fechar</button></dialog>
+<dialog id="token-dialog" aria-labelledby="token-title"><form method="dialog"><h2 id="token-title">Credencial de operador</h2><label for="token-input">Token de operador. Fica guardado só nesta aba.</label><input id="token-input" type="password" autocomplete="off" required><button value="ok">Entrar</button></form></dialog>
 <p id="message" role="status"></p><main id="app"></main>
 <footer><span class="footnote">Noid · Painel operacional</span><div class="legend" id="legend"></div></footer>
 </div>
@@ -146,8 +147,14 @@ const filters=['Todos','Pendentes','Contidos','Resolvidos','Para revisar'];
 const eligible=c=>['verified','reverted'].includes(c.action_status);
 function matches(c,f){return [true,c.status==='open'||c.needs_review,c.status==='contained',c.status==='resolved',laneIndex(c)===1][f]}
 function date(value){if(!value)return '—';return new Date(value+'Z').toLocaleString('pt-BR')}
+const TOKEN_KEY='noid-operator-token', tokenDialog=document.querySelector('#token-dialog');
+let token='';try{token=sessionStorage.getItem(TOKEN_KEY)||''}catch{}
+function askToken(){if(!tokenDialog.open){tokenDialog.querySelector('input').value='';tokenDialog.showModal()}}
+tokenDialog.addEventListener('close',()=>{const value=tokenDialog.querySelector('input').value.trim();if(tokenDialog.returnValue!=='ok'||!value)return;token=value;try{sessionStorage.setItem(TOKEN_KEY,value)}catch{}refresh()});
 async function api(path,data){
- const response=await fetch(path,{cache:'no-store',...(data?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{})});
+ const headers={...(token?{Authorization:'Bearer '+token}:{}),...(data?{'Content-Type':'application/json'}:{})};
+ const response=await fetch(path,{cache:'no-store',headers,...(data?{method:'POST',body:JSON.stringify(data)}:{})});
+ if(response.status===401){token='';try{sessionStorage.removeItem(TOKEN_KEY)}catch{}askToken();throw Error('Informe a credencial de operador.')}
  if(!response.ok){const body=await response.json().catch(()=>({}));throw Error(typeof body.detail==='string'?body.detail:'API indisponível ('+response.status+')')}
  return response.json();
 }
