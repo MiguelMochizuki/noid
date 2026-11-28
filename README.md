@@ -369,3 +369,30 @@ reversão autenticada, e o worker continua recuperando reversões pendentes
 e tratando expirações. O TTL original continua correndo. Ao reiniciar com
 `NOID_PAUSE_CONTAINMENT=0`, o Noid volta a avaliar as pendências usando a
 validade da autorização e a identidade atual do alvo.
+
+### Dossiê de evidências do piloto
+
+Use um banco de laboratório com fixtures sintéticas. Depois do replay e da
+reversão simulada, exporte o incidente com:
+
+```sh
+noid pilot-evidence 1 --synthetic --out piloto.html
+```
+
+O HTML offline reúne alertas, avaliação, autorizações, ações e auditoria.
+Os registros apoiam os controles A.8.16, A.5.25, A.5.26, A.8.15 e A.5.28.
+O estado lido no conector e o efeito no tráfego aparecem em campos distintos.
+
+Para validar com evidências reais, o cliente precisa:
+
+- Aprovar um segmento e as fontes de alerta e de identidade. Confirmar a
+  cobertura do sensor e a qualidade do inventário ou DHCP.
+- Indicar quem faz a triagem e autorizar o ativo, o ponto de controle, a
+  janela e os operadores de contenção e reversão.
+- Medir o tráfego antes, durante e depois do exercício e confirmar a
+  reversão no segmento autorizado.
+- Aprovar acesso, retenção e compartilhamento dos registros e revisar com
+  compliance se as evidências são adequadas ao escopo do piloto.
+
+O exportador atual é voltado ao laboratório sintético. A integração das
+fontes reais e a coleta das medições de tráfego ficam para o piloto autorizado.
