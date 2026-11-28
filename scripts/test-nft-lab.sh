@@ -3,6 +3,11 @@
 set -eu
 
 recovery="${NOID_TEST_POSTGRES_RECOVERY:-0}"
+crash_before_create="${NOID_TEST_POSTGRES_CRASH_BEFORE_CREATE:-0}"
+case "$crash_before_create" in 0|1) ;; *) exit 2 ;; esac
+if [ "$crash_before_create" = 1 ]; then
+    recovery=1
+fi
 reversal_recovery="${NOID_TEST_POSTGRES_REVERSAL_RECOVERY:-0}"
 crash_before_delete="${NOID_TEST_POSTGRES_CRASH_BEFORE_DELETE:-0}"
 case "$crash_before_delete" in 0|1) ;; *) exit 2 ;; esac
@@ -115,6 +120,7 @@ fi
 docker run -d --name "$server" --network "$network" --cap-drop ALL --cap-add NET_ADMIN \
     --mount "type=bind,src=$repo/src,dst=/noid/src,readonly" \
     -e PYTHONPATH=/noid/src -e "NOID_DATABASE_URL=$database_url" -e "NOID_TEST_POSTGRES_RECOVERY=$recovery" \
+    -e "NOID_TEST_POSTGRES_CRASH_BEFORE_CREATE=$crash_before_create" \
     -e "NOID_TEST_POSTGRES_CRASH_BEFORE_DELETE=$crash_before_delete" \
     -e "NOID_TEST_POSTGRES_REVERSAL_RECOVERY=$reversal_recovery" -e "NOID_TEST_TIMEOUT_FIRST_REMOVE=$timeout_remove" \
     -e NOID_CONNECTOR=nftables -e NOID_NFT_SEGMENT=iot-cam -e NOID_NFT_PORT=8080 \
@@ -158,13 +164,18 @@ cat > /tmp/noid-crash-bin/nft <<'WRAPPER'
 if [ "$NOID_TEST_POSTGRES_RECOVERY" = 1 ] &&
    [ "$1" = create ] && [ "$2" = element ] && [ "$3" = inet ] &&
    [ "$4" = noid_lab ] && [ "$5" = blocked_v4 ]; then
-    printf '%s\n' create >> /tmp/noid-kernel-create-attempts
-    if [ ! -e /tmp/noid-kernel-write ]; then
-        /usr/sbin/nft "$@" || exit "$?"
-        touch /tmp/noid-kernel-write
+    if [ ! -e /tmp/noid-containment-crash ]; then
+        if [ "$NOID_TEST_POSTGRES_CRASH_BEFORE_CREATE" = 0 ]; then
+            /usr/sbin/nft "$@" || exit "$?"
+            printf '%s\n' create >> /tmp/noid-kernel-creates
+        fi
+        touch /tmp/noid-containment-crash
         kill -KILL "$(cat /tmp/noid-worker.pid)"
         exit 0
     fi
+    /usr/sbin/nft "$@" || exit "$?"
+    printf '%s\n' create >> /tmp/noid-kernel-creates
+    exit 0
 fi
 if [ "$NOID_TEST_POSTGRES_REVERSAL_RECOVERY" = 1 ] &&
    [ "$1" = delete ] && [ "$2" = element ] && [ "$3" = inet ] &&
@@ -405,22 +416,32 @@ PY
 if [ "$recovery" = 1 ]; then
 event_id="$incident"
 tries=0
-until docker exec "$server" sh -c 'test -f /tmp/noid-kernel-write && ! kill -0 "$(cat /tmp/noid-worker.pid)" 2>/dev/null'; do
+until docker exec "$server" sh -c 'test -f /tmp/noid-containment-crash && ! kill -0 "$(cat /tmp/noid-worker.pid)" 2>/dev/null'; do
     tries=$((tries + 1))
     [ "$tries" -lt 40 ] || exit 1
     sleep 0.25
 done
-docker exec "$server" nft "get element inet noid_lab blocked_v4 { $target_ip }" >/dev/null
+if [ "$crash_before_create" = 1 ]; then
+    if docker exec "$server" nft "get element inet noid_lab blocked_v4 { $target_ip }" >/dev/null 2>&1; then
+        echo 'FAIL: target rule present before the first native create' >&2
+        exit 1
+    fi
+    docker exec "$server" test ! -e /tmp/noid-kernel-creates
+    probe "$target"
+    crash_state='kernel element absent and target reachable'
+else
+    docker exec "$server" nft "get element inet noid_lab blocked_v4 { $target_ip }" >/dev/null
+    expect_target_blocked
+    crash_state='kernel element present and target blocked'
+fi
+probe "$neighbor"
 pending=$(docker exec "$postgres" psql -U noid -d noid -Atc "select id || ':' || incident_id || ':' || status || ':' || coalesce(connector_rule_id, 'none') from actions")
 case "$pending" in
     *:pending:none) ;;
     *) echo "Expected rolled back verification with durable pending action, got $pending" >&2; exit 1;;
 esac
-printf '%s\n' "Crash observed: native kernel element exists and PostgreSQL action was $pending."
+printf '%s\n' "Crash observed: $crash_state, neighbor reachable, PostgreSQL action was $pending."
 action_id=${pending%%:*}
-expect_target_blocked
-probe "$neighbor"
-printf '%s\n' 'While Noid was down: target still blocked; neighbor still reachable.'
 docker exec -d "$server" /tmp/noid-launch
 incident=$(docker exec -i "$server" python - "$event_id" "$action_id" <<'PY'
 import json
@@ -455,7 +476,7 @@ else:
     raise AssertionError("Worker did not recover its native action")
 PY
 )
-creates=$(docker exec "$server" sh -c 'wc -l < /tmp/noid-kernel-create-attempts')
+creates=$(docker exec "$server" sh -c 'wc -l < /tmp/noid-kernel-creates')
 test "$creates" -eq 1
 printf '%s\n' 'Recovery: the same PostgreSQL action became verified with exactly one kernel element and one native create.'
 fi
