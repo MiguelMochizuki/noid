@@ -1,15 +1,71 @@
 // API client, operator identity, labels and small UI helpers shared by every view.
 
-export async function api(path, body) {
-  const init = { cache: 'no-store' };
+const TOKEN_KEY = 'noid.operator-token';
+let operatorToken = readToken();
+let tokenPrompt = null;
+
+function readToken() {
+  try { return sessionStorage.getItem(TOKEN_KEY) || ''; } catch { return ''; }
+}
+
+function clearToken() {
+  operatorToken = '';
+  try { sessionStorage.removeItem(TOKEN_KEY); } catch { /* storage blocked */ }
+}
+
+function requestOperatorToken(reason) {
+  if (tokenPrompt) return tokenPrompt;
+  const dialog = document.querySelector('#auth');
+  const input = document.querySelector('#auth-token');
+  const title = document.querySelector('#auth-title');
+  title.textContent = reason || 'Conectar à API';
+  input.value = '';
+  dialog.returnValue = '';
+  dialog.showModal();
+
+  const prompt = new Promise((resolve, reject) => {
+    dialog.addEventListener('close', () => {
+      const value = input.value.trim();
+      if (dialog.returnValue !== 'connect' || !value) {
+        reject(new Error('Autenticação cancelada.'));
+        return;
+      }
+      operatorToken = value;
+      try { sessionStorage.setItem(TOKEN_KEY, value); } catch { /* keep it in memory for this page */ }
+      resolve(value);
+    }, { once: true });
+  });
+  tokenPrompt = prompt;
+  prompt.then(
+    () => { if (tokenPrompt === prompt) tokenPrompt = null; },
+    () => { if (tokenPrompt === prompt) tokenPrompt = null; },
+  );
+  return prompt;
+}
+
+async function send(path, body, token) {
+  const init = { cache: 'no-store', headers: {} };
+  if (token) init.headers.Authorization = `Bearer ${token}`;
   if (body !== undefined) {
     init.method = 'POST';
-    init.headers = { 'Content-Type': 'application/json' };
+    init.headers['Content-Type'] = 'application/json';
     init.body = JSON.stringify(body);
   }
-  const response = await fetch(path, init);
+  return fetch(path, init);
+}
+
+export async function api(path, body) {
+  let response = await send(path, body, operatorToken);
+  if (response.status === 401 || response.status === 403) {
+    clearToken();
+    const token = await requestOperatorToken(response.status === 403
+      ? 'A credencial não tem papel de operador'
+      : 'Conectar à API');
+    response = await send(path, body, token);
+  }
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
+    if (response.status === 401 || response.status === 403) clearToken();
     const detail = typeof data.detail === 'string' ? data.detail : `API indisponível (${response.status})`;
     throw Object.assign(new Error(detail), { status: response.status, data });
   }

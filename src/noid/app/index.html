@@ -19,8 +19,9 @@
 
   <aside class="drawer" aria-label="Navegação">
     <nav class="drawer-nav" aria-label="Abas principais">
-      <a class="nav-item" href="#tasks" data-nav="tasks"><span class="nav-icon" data-icon="tasks"></span><span class="nav-label">Tasks</span></a>
-      <a class="nav-item" href="#agents" data-nav="agents"><span class="nav-icon" data-icon="agents"></span><span class="nav-label">Agents</span></a>
+      <a class="nav-item" href="#home" data-nav="home"><span class="nav-icon" data-icon="home"></span><span class="nav-label">Home</span></a>
+      <a class="nav-item" href="#tasks" data-nav="tasks"><span class="nav-icon" data-icon="tasks"></span><span class="nav-label">Tarefas</span></a>
+      <a class="nav-item" href="#agents" data-nav="agents"><span class="nav-icon" data-icon="agents"></span><span class="nav-label">Agentes</span></a>
       <a class="nav-item" href="#logs" data-nav="logs"><span class="nav-icon" data-icon="logs"></span><span class="nav-label">Logs</span></a>
     </nav>
     <div class="account">
@@ -32,7 +33,6 @@
 
   <div class="workspace">
     <header class="topbar">
-      <a class="topbar-home" href="#home" data-nav="home"><span data-icon="home"></span><span>Home</span></a>
       <span class="wordmark" role="img" aria-label="Noid">n<span class="wordmark-o">o</span>id</span>
     </header>
     <p class="sim-banner" id="sim-banner" role="note" hidden></p>
@@ -58,6 +58,21 @@
       <div class="dialog-actions">
         <button class="button button-quiet" value="cancel" formnovalidate>Cancelar</button>
         <button class="button button-primary" value="save">Salvar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="auth" class="dialog" aria-labelledby="auth-title">
+    <form method="dialog" id="auth-form">
+      <h2 id="auth-title">Conectar à API</h2>
+      <p class="muted">Informe a credencial de operador. Ela fica guardada somente nesta aba.</p>
+      <label class="field" for="auth-token">
+        <span>Token de operador</span>
+        <input id="auth-token" name="token" type="password" autocomplete="current-password" required>
+      </label>
+      <div class="dialog-actions">
+        <button class="button button-quiet" value="cancel" formnovalidate>Agora não</button>
+        <button class="button button-primary" value="connect">Conectar</button>
       </div>
     </form>
   </dialog>
