@@ -328,10 +328,17 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   const typeCanvas = document.querySelector(".type-ascii"), typeCtx = typeCanvas.getContext("2d");
   const typeLayer = document.createElement("canvas"), layerCtx = typeLayer.getContext("2d");
   if (!ctx) return;
+  // The prefix is split into letters so the glow can travel from "agente" back along the line.
+  const prefix = document.querySelector(".headline-prefix");
+  const prefixLetters = [...prefix.textContent].map(letter => {
+    const span = document.createElement("span"); span.textContent = letter; return span;
+  });
+  prefix.replaceChildren(...prefixLetters);
 
   // One-shot narrative, slowed down. Afterwards the network stays protected and keeps orbiting.
   const TAU = Math.PI * 2, SLOW = 1.35, ORBIT_MS = 32000, FRAME_MS = 1000 / 30;
   const WORD_START = 3.6, WORD_END = 10.5, FINAL_MS = 16000;
+  const GLOW_AT = WORD_START + 6.25; // "agente" resolves into type and starts to glow
   const RAMP = " .:-=+*#%@";
   const RESPONSE_START = 3, EDGE_SECONDS = 1.1, ATTACK_START = 1.8;
   // The orange packet and green response meet before the packet reaches Noid.
@@ -361,6 +368,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   let width, height, cols, rows, cellW, cellH, scale, gridSize, baseFont;
   let depth, brightness, accents, glyphs, cellNoise, copyFade, quiet, currentTime = seek ?? 0;
   let centers = [], edgeSamples = [], route = [], sources = { a: null, b: null };
+  let glowTargets = [], wordBox, lineBox, auraReach = 90, headPulses = [], aura = 0;
   let orbitPhase = 0, orbitCos = 1, orbitSin = 0, orbitA = 1, orbitB = 1;
   // Elliptical translation in 3D; ring surfaces keep their own rigid axial rotation.
   function orbit(point) { return orbitWith(point, orbitCos, orbitSin); }
@@ -488,10 +496,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   // Background mesh: a dark, continuous grid in screen space. Rings press into it,
   // and every wave in the scene (threat, defense, interception, packets) ripples through it.
   // fieldAt is the smooth part (displacement, light, tint); meshAt turns it into grid glyphs.
-  const field = new Float32Array(4);
+  const field = new Float32Array(5);
   function fieldAt(px, py, drift, ringScreen, screenWaves) {
     let dx = Math.sin(py * 0.012 + drift * 0.35) * 5, dy = Math.cos(px * 0.009 - drift * 0.28) * 4;
-    let glow = 0, tint = 0;
+    let glow = 0, tint = 0, shine = 0;
     for (const ring of ringScreen) {
       const rx = px - ring.x, ry = py - ring.y, r2 = rx * rx + ry * ry, reach = ring.r * 1.8;
       if (r2 < reach * reach * 4) {
@@ -522,20 +530,37 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       dx += wx * push; dy += wy * push;
       glow += energy; tint += energy * wave.tone;
     }
-    field[0] = dx; field[1] = dy; field[2] = glow; field[3] = tint;
+    // The headline glow reverberates: pulses expand from the word/line outlines, then an aura stays.
+    for (const pulse of headPulses) {
+      const box = pulse.box;
+      const wx = px - Math.max(box.l, Math.min(px, box.r)), wy = py - Math.max(box.t, Math.min(py, box.b));
+      const distance = Math.sqrt(wx * wx + wy * wy), front = (distance - pulse.r) / pulse.band;
+      if (front > 2.2 || front < -2.2) continue;
+      const energy = Math.exp(-front * front) * pulse.strength;
+      const push = Math.sin(front * 2) * energy * 10 / (distance || 1);
+      dx += wx * push; dy += wy * push;
+      shine += energy; tint += energy * 0.35;
+    }
+    if (aura > 0) {
+      const wx = Math.max(lineBox.l - px, 0, px - lineBox.r), wy = Math.max(lineBox.t - py, 0, py - lineBox.b);
+      const d2 = (wx * wx + wy * wy) / (auraReach * auraReach);
+      if (d2 < 5) { const e = Math.exp(-d2) * aura; shine += e; tint += e * 0.3; }
+    }
+    field[0] = dx; field[1] = dy; field[2] = glow; field[3] = tint; field[4] = shine;
   }
-  function meshAt(px, py, dx, dy, glow, tint, drift) {
+  function meshAt(px, py, dx, dy, glow, tint, shine, drift) {
     const u = (px - dx) / gridSize, v = (py - dy) / gridSize;
     const fu = (u - Math.round(u)) * gridSize, fv = (v - Math.round(v)) * gridSize;
     const vertical = Math.exp(-(fu * fu) / (cellW * cellW * 0.36));
     const horizontal = Math.exp(-(fv * fv) / (cellH * cellH * 0.18));
     const line = Math.max(vertical, horizontal), cross = vertical * horizontal;
     const breathe = 0.7 + 0.3 * Math.sin(u * 0.55 + v * 0.4 + drift * 0.5);
-    const energy = Math.min(1, glow);
+    const energy = Math.min(1, glow + shine);
     const value = line * (0.075 * breathe + energy * 0.17) + cross * 0.035;
     const char = cross > 0.4 ? "+" : line < 0.4 ? "." : horizontal >= vertical
       ? (energy > 0.45 ? "=" : "-") : (energy > 0.45 ? "|" : ":");
-    return { value, char, accent: Math.max(-1, Math.min(1, tint * 0.9)), energy };
+    // Headline shine is kept apart so it is not dimmed with the rest of the mesh near the copy.
+    return { value, shine: line * Math.min(1.2, shine) * 0.28, char, accent: Math.max(-1, Math.min(1, tint * 0.9)), energy };
   }
 
   function frame(time) {
@@ -686,13 +711,24 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       if (!list) buckets.set(key, list = []);
       list.push(index, char);
     };
+    const now = time / 1000;
+    headPulses = [];
+    const pulse = (box, start, speed, strength) => {
+      const age = now - start;
+      if (age < 0 || age > 3.5 || !box) return;
+      headPulses.push({ box, r: age * speed, band: 26 + age * 30,
+        strength: strength * smooth(age / 0.12) * Math.exp(-age * 1.1) });
+    };
+    if (!motion.matches) { pulse(wordBox, GLOW_AT, 520, 1.1); pulse(lineBox, GLOW_AT + 0.75, 420, 0.8); }
+    aura = lineBox ? (motion.matches ? 1 : smooth((now - GLOW_AT - 0.3) / 1.2)) * 0.3 * (0.85 + 0.15 * Math.sin(now * 1.4)) : 0;
+
     // The field is smooth, so it is evaluated on a coarse lattice and interpolated per cell.
     const drift = time * 0.001, FX = 4, FY = 2;
     const fc = Math.ceil(cols / FX) + 1, fr = Math.ceil(rows / FY) + 1;
-    const coarse = new Float32Array(fc * fr * 4);
+    const coarse = new Float32Array(fc * fr * 5);
     for (let fy = 0; fy < fr; fy++) for (let fx = 0; fx < fc; fx++) {
       fieldAt((fx * FX + 0.5) * cellW, (fy * FY + 0.5) * cellH, drift, ringScreen, screenWaves);
-      coarse.set(field, (fy * fc + fx) * 4);
+      coarse.set(field, (fy * fc + fx) * 5);
     }
     for (let y = 0; y < rows; y++) {
       const py = (y + 0.5) * cellH, iy = Math.floor(y / FY), ty = y / FY - iy;
@@ -704,11 +740,11 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
             35 + value * 220, value, accents[index]);
         } else {
           const ix = Math.floor(x / FX), tx = x / FX - ix;
-          const a = (iy * fc + ix) * 4, b = a + 4, c = a + fc * 4, d = c + 4;
+          const a = (iy * fc + ix) * 5, b = a + 5, c = a + fc * 5, d = c + 5;
           const w00 = (1 - tx) * (1 - ty), w10 = tx * (1 - ty), w01 = (1 - tx) * ty, w11 = tx * ty;
           const at = k => coarse[a + k] * w00 + coarse[b + k] * w10 + coarse[c + k] * w01 + coarse[d + k] * w11;
-          const mesh = meshAt(px, py, at(0), at(1), at(2), at(3), drift);
-          const value = mesh.value * (0.45 + fade * 0.55);
+          const mesh = meshAt(px, py, at(0), at(1), at(2), at(3), at(4), drift);
+          const value = mesh.value * (0.45 + fade * 0.55) + mesh.shine;
           if (value < 0.016) continue;
           draw(index, mesh.char, 14 + value * 230, Math.min(1, 0.06 + value * 1.3), mesh.accent);
         }
@@ -722,6 +758,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       }
     }
     renderType(time);
+    applyGlow(time);
   }
 
   // Each headline word rendered once with the page font at its real position (alpha, stage pixels).
@@ -758,6 +795,35 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   }
   function prepareTypography() {
     sources = { a: wordSource(words.a), b: wordSource(words.b) };
+    const stageRect = stage.getBoundingClientRect(), wordRect = words.b.getBoundingClientRect();
+    const lineRect = copy.getBoundingClientRect();
+    const box = rect => ({ l: rect.left - stageRect.left, r: rect.right - stageRect.left,
+      t: rect.top - stageRect.top, b: rect.bottom - stageRect.top });
+    wordBox = box(wordRect); lineBox = box(lineRect);
+    const fontSize = parseFloat(getComputedStyle(words.b).fontSize) || 60;
+    auraReach = Math.max(40, fontSize * 1.05);
+    // Letters light up in order of distance from "agente": the glow runs back along the sentence.
+    const reach = Math.max(1, wordRect.left - lineRect.left);
+    glowTargets = [{ el: words.b, delay: 0, fontSize, level: -1 }, ...prefixLetters.map(el => {
+      const rect = el.getBoundingClientRect(), distance = wordRect.left - (rect.left + rect.right) / 2;
+      return { el, delay: 0.12 + 0.7 * clamp(distance / reach), fontSize, level: -1 };
+    })];
+  }
+
+  // Flash, then settle to a soft glow that stays and breathes slightly.
+  const glowCurve = age => age < 0 ? 0
+    : smooth(age / 0.3) * (0.32 + 0.68 * Math.exp(-Math.max(0, age - 0.3) / 0.9));
+  function applyGlow(time) {
+    const now = time / 1000, breathe = 0.9 + 0.1 * Math.sin(now * 1.4);
+    for (const target of glowTargets) {
+      const level = Math.round((motion.matches ? 0.32 : glowCurve(now - GLOW_AT - target.delay)) * breathe * 50) / 50;
+      if (level === target.level) continue;
+      target.level = level;
+      const f = target.fontSize;
+      target.el.style.textShadow = level ? `0 0 ${(f * 0.05).toFixed(1)}px rgb(255 255 255 / ${(0.85 * level).toFixed(2)}), `
+        + `0 0 ${(f * 0.2).toFixed(1)}px rgb(190 255 215 / ${(0.55 * level).toFixed(2)}), `
+        + `0 0 ${(f * 0.5).toFixed(1)}px rgb(82 196 122 / ${(0.4 * level).toFixed(2)})` : "";
+    }
   }
 
   const grain = (k, n) => smooth((k - n * 0.55) / 0.45);
