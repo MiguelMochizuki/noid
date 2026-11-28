@@ -12,6 +12,8 @@ function requestOperatorToken(reason) {
   title.textContent = reason || 'Conectar à API';
   input.value = '';
   dialog.returnValue = '';
+  // Enter envia pelo primeiro botão de envio: "Agora não" é type=button para não cancelar.
+  document.querySelector('#auth-cancel').onclick = () => dialog.close('cancel');
   dialog.showModal();
 
   const prompt = new Promise((resolve, reject) => {
