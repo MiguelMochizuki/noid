@@ -122,4 +122,4 @@ python3 -m http.server 8000
 ## Faster word swap
 
 - User request (2026-11-28): faster transition from `a gente` to `agente`.
-- The swap choreography is unchanged but plays `WORD_SPEED = 1.9`× faster. It now runs 3.6s → ~7.2s (was 3.6s → 10.5s), and the glow fires at ~6.9s (was ~9.85s). Scramble flicker still ticks on real time. Checked in headless Chrome at t = 3.9, 4.4, 5.0, 5.7, 6.3, 7.0s.
+- The swap choreography is unchanged but plays `WORD_SPEED = 1.9`× faster. It now runs 2.4s → ~6.0s (`WORD_START` moved from 3.6s to 2.4s, right after the word-by-word intro ends at ~1.9s), and the glow fires at ~5.7s. Scramble flicker still ticks on real time. Checked in headless Chrome at t = 2.0, 2.7, 4.5, 5.8s.
