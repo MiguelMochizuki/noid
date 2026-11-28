@@ -1,0 +1,48 @@
+name: noid-bank-demo
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: noid
+      POSTGRES_PASSWORD: noid-bank-demo-only
+      POSTGRES_DB: noid
+    volumes:
+      - bank-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U noid -d noid"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+  app:
+    build:
+      context: .
+      dockerfile_inline: |
+        FROM python:3.13-alpine
+        WORKDIR /noid
+        COPY pyproject.toml /tmp/pyproject.toml
+        ARG NOID_TEST_POSTGRES_RECOVERY=1
+        RUN python -c 'import os, subprocess, sys, tomllib; project = tomllib.load(open("/tmp/pyproject.toml", "rb"))["project"]; deps = project["dependencies"]; deps += project["optional-dependencies"]["postgres"] if os.environ["NOID_TEST_POSTGRES_RECOVERY"] == "1" else []; subprocess.run([sys.executable, "-m", "pip", "install", "--no-cache-dir", *deps], check=True)'
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${NOID_BANK_DEMO_PORT:-18083}:8080"
+    volumes:
+      - ./src:/noid/src:ro
+      - ./scripts/seed-bank-demo.py:/noid/seed-bank-demo.py:ro
+      - ./fixtures/bank-demo:/noid/fixtures/bank-demo:ro
+    environment:
+      PYTHONPATH: /noid/src
+      PYTHONDONTWRITEBYTECODE: "1"
+      NOID_DATABASE_URL: postgresql+psycopg://noid:noid-bank-demo-only@db:5432/noid
+      NOID_CONNECTOR: sim
+      NOID_PAUSE_CONTAINMENT: "1"
+      NOID_AUTO_REMEDIATE: "0"
+      NOID_SLACK_ENABLED: "0"
+      NOID_ACCESS_JSON: '{"site":"lab","suricata":{"demo":"bank-demo-suricata-token-local"},"dhcp":{"demo":"bank-demo-dhcp-token-local"},"operator":{"demo":"bank-demo-operator-token-local"}}'
+    command:
+      - sh
+      - -ec
+      - python seed-bank-demo.py && exec python -c 'from noid.cli import main; raise SystemExit(main())' serve --host 0.0.0.0 --port 8080
+volumes:
+  bank-data:

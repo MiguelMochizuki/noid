@@ -463,3 +463,27 @@ Para validar com evidências reais, o cliente precisa:
 
 O exportador atual é voltado ao laboratório sintético. A integração das
 fontes reais e a coleta das medições de tráfego ficam para o piloto autorizado.
+
+## Demo bancária local
+
+Com Docker e Docker Compose v2.17 ou superior, rode na raiz do repositório:
+
+```sh
+docker compose -f docker-compose.bank-demo.yml up --build -d
+docker compose -f docker-compose.bank-demo.yml logs -f app
+```
+
+Quando o log mostrar que o painel subiu, abra [Noid · demo bancária](http://127.0.0.1:18083/app#tasks).
+Use a credencial local de operador `bank-demo-operator-token-local` quando o formulário solicitar.
+O endereço alternativo pode ser configurado com `NOID_BANK_DEMO_PORT`.
+
+O Compose carrega automaticamente a amostra bancária sintética no PostgreSQL dedicado.
+O Kanban deve mostrar quatro incidentes de microdébitos em massa com evidências.
+Em uma instalação nova, são esperados 5.008 fluxos persistidos, 330 duplicatas,
+44 registros inválidos ignorados e 16 alertas emitidos. O detector usa a
+telemetria da amostra. A demo permanece em observação, com conector simulado,
+contenção pausada e notificações externas desabilitadas.
+
+Para parar, use `docker compose -f docker-compose.bank-demo.yml down`.
+Os dados ficam no volume dedicado. O serviço é publicado apenas em loopback
+e as credenciais incluídas são exclusivas do laboratório sintético.
