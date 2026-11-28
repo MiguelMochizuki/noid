@@ -1,0 +1,7 @@
+{
+  "phase": "ready",
+  "diff": "--- a/gateway.json\n+++ b/gateway.json\n@@ -1,4 +1,4 @@\n {\n-  \"diagnostics_enabled\": true,\n+  \"diagnostics_enabled\": false,\n   \"profile\": \"factory-default\"\n }\n",
+  "before": "test_diagnostics_are_disabled_on_first_boot (test_gateway_defaults.GatewayDefaultsTest.test_diagnostics_are_disabled_on_first_boot) ... FAIL\n\n======================================================================\nFAIL: test_diagnostics_are_disabled_on_first_boot (test_gateway_defaults.GatewayDefaultsTest.test_diagnostics_are_disabled_on_first_boot)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"test_gateway_defaults.py\", line 9, in test_diagnostics_are_disabled_on_first_boot\n    self.assertIs(defaults[\"diagnostics_enabled\"], False)\n    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: True is not False\n\n----------------------------------------------------------------------\nRan 1 test in 0.000s\n\nFAILED (failures=1)\n",
+  "after": "test_diagnostics_are_disabled_on_first_boot (test_gateway_defaults.GatewayDefaultsTest.test_diagnostics_are_disabled_on_first_boot) ... ok\n\n----------------------------------------------------------------------\nRan 1 test in 0.000s\n\nOK\n",
+  "pr": "https://github.com/MiguelMochizuki/noid/pull/13"
+}

@@ -50,6 +50,7 @@ from .ingest import _event_key, eve_already_ingested, insert_eve_alert
 from .remediation import LabRemediationPolicy
 from .slack import SlackNotifier, run_slack_sender
 from .dhcp_api import register_dhcp_routes
+from .post_incident_demo import register_demo
 from .triage import triage_incident
 from .worker import run_worker
 
@@ -190,6 +191,7 @@ def create_app(engine: Engine) -> FastAPI:
 
     app = FastAPI(title="Noid — painel de laboratorio", lifespan=lifespan)
     register_dhcp_routes(app, engine, ingress_lock)
+    demo_enabled = register_demo(app)
 
     @app.middleware("http")
     async def authorize(request: Request, call_next):
@@ -214,7 +216,7 @@ def create_app(engine: Engine) -> FastAPI:
     @app.get("/", response_class=HTMLResponse)
     def panel(request: Request):
         with ingress_lock, engine.connect() as conn:
-            return render_panel(conn, request, connector(conn), notice)
+            return render_panel(conn, request, connector(conn), notice, demo_enabled=demo_enabled)
 
     @app.get("/api/devices")
     def list_devices():
@@ -583,7 +585,9 @@ def tag(text: str, cls: str = "") -> str:
     return f'<span class="tag {cls}">{esc(text)}</span>'
 
 
-def render_panel(conn: Connection, request: Request, connector=None, notice=SIM_BANNER) -> str:
+def render_panel(
+    conn: Connection, request: Request, connector=None, notice=SIM_BANNER, *, demo_enabled=False,
+) -> str:
     incs = conn.execute(
         select(incidents).order_by(incidents.c.id.desc())).all()
     state = (connector or SimConnector(conn)).all_state()
@@ -597,7 +601,9 @@ def render_panel(conn: Connection, request: Request, connector=None, notice=SIM_
         "<!doctype html><html><head><meta charset='utf-8'>",
         "<title>Noid · laboratorio</title>",
         f"<style>{CSS}</style></head><body>",
-        "<header><h1>Noid · painel de laboratorio</h1></header>",
+        "<header><h1>Noid · painel de laboratorio</h1>",
+        "<p><a href='/demo/post-incident'>Demo pós-incidente</a></p>" if demo_enabled else "",
+        "</header>",
     ]
     if simulated:
         parts.append("<nav class='card'><a class='dossier-link' href='/readiness'>"
