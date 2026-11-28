@@ -14,7 +14,9 @@ from hashlib import sha256
 from dataclasses import asdict
 from datetime import datetime
 from ipaddress import ip_address
+from secrets import token_urlsafe
 from threading import Event, Lock, Thread
+from time import monotonic
 from typing import Literal
 
 from fastapi import FastAPI, Form, HTTPException, Query, Request
@@ -145,9 +147,42 @@ class FlowBatch(BaseModel):
     flows: list[dict] = Field(min_length=1, max_length=1000)
 
 
+PANEL_SESSION_COOKIE = "noid_panel_session"
+PANEL_SESSION_SECONDS = 30 * 60
+PANEL_SESSION_LIMIT = 256
+
+
+def panel_login_page(status_code: int = 200, error: str = "") -> HTMLResponse:
+    message = f"<p role='alert'>{esc(error)}</p>" if error else ""
+    return HTMLResponse(
+        "<!doctype html><html lang='pt-BR'><head><meta charset='utf-8'>"
+        "<meta name='viewport' content='width=device-width, initial-scale=1'>"
+        f"<title>Acesso ao Noid</title><style>{CSS}</style></head><body>"
+        "<header><h1>Acesso ao Noid</h1></header>"
+        f"<main><section class='card'>{message}"
+        "<form method='post' action='/panel/login'>"
+        "<label for='token'>Credencial de operador</label> "
+        "<input id='token' name='token' type='password' required autocomplete='off'> "
+        "<button type='submit'>Entrar</button></form></section></main></body></html>",
+        status_code=status_code,
+        headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
+    )
+
+
+def panel_same_origin(request: Request) -> bool:
+    return request.headers.get("origin") == f"{request.url.scheme}://{request.url.netloc}"
+
+
+def panel_cookie_route(path: str) -> bool:
+    return path in {"/", "/panel/logout", "/readiness"} or path.startswith(
+        ("/incidents/", "/demo/"),
+    )
+
+
 def create_app(engine: Engine) -> FastAPI:
     paused = act.containment_paused()
     access = Access.from_env()
+    panel_sessions: dict[str, tuple[str, float]] = {}
     mode, connector = connector_factory(authenticated=access is not None)
     simulated = mode == "sim"
     notice = SIM_BANNER if simulated else "nftables: estado do filtro Linux neste namespace."
@@ -229,6 +264,23 @@ def create_app(engine: Engine) -> FastAPI:
             if request.url.path.startswith(("/mcp/", "/agent-tools")):
                 # Ferramentas do agente: o token da execução é a credencial.
                 return await call_next(request)
+            if (request.method, request.url.path) == ("POST", "/panel/login"):
+                return await call_next(request)
+            path = request.url.path
+            session_id = request.cookies.get(PANEL_SESSION_COOKIE, "")
+            if "authorization" not in request.headers and panel_cookie_route(path):
+                identity = panel_sessions.get(session_id)
+                if identity is not None and identity[1] > monotonic():
+                    if request.method not in ("GET", "HEAD") and not panel_same_origin(request):
+                        return JSONResponse({"detail": "Same-origin request required"}, status_code=403)
+                    request.state.actor = identity[0]
+                    request.state.panel_session = session_id
+                    response = await call_next(request)
+                    response.headers["Cache-Control"] = "no-store"
+                    return response
+                panel_sessions.pop(session_id, None)
+                if (request.method, path) == ("GET", "/"):
+                    return panel_login_page()
             role = {
                 ("POST", "/api/events/suricata"): "suricata",
                 ("POST", "/api/device-observations/dhcp"): "dhcp",
@@ -246,10 +298,57 @@ def create_app(engine: Engine) -> FastAPI:
                                     headers=exc.headers)
         return await call_next(request)
 
+    if access is not None:
+        @app.post("/panel/login", response_class=HTMLResponse)
+        async def panel_login(request: Request, token: str = Form(..., max_length=4096)):
+            if not panel_same_origin(request):
+                return panel_login_page(403, "Origem inválida.")
+            if not token.isascii() or any(char.isspace() for char in token):
+                return panel_login_page(401, "Credencial inválida.")
+            credential_request = Request({
+                **request.scope,
+                "headers": [(b"authorization", b"Bearer " + token.encode("ascii"))],
+            })
+            try:
+                actor = access.require(credential_request, "operator")
+            except HTTPException as exc:
+                return panel_login_page(exc.status_code, "Credencial de operador inválida.")
+            now = monotonic()
+            for key, (_, expires) in tuple(panel_sessions.items()):
+                if expires <= now:
+                    del panel_sessions[key]
+            if len(panel_sessions) >= PANEL_SESSION_LIMIT:
+                del panel_sessions[next(iter(panel_sessions))]
+            previous_session = request.cookies.get(PANEL_SESSION_COOKIE, "")
+            panel_sessions.pop(previous_session, None)
+            session_id = token_urlsafe(32)
+            panel_sessions[session_id] = (actor, now + PANEL_SESSION_SECONDS)
+            response = RedirectResponse("/", status_code=303, headers={"Cache-Control": "no-store"})
+            response.set_cookie(
+                PANEL_SESSION_COOKIE, session_id, max_age=PANEL_SESSION_SECONDS,
+                httponly=True, samesite="strict", secure=request.url.scheme == "https",
+            )
+            return response
+
+        @app.post("/panel/logout")
+        async def panel_logout(request: Request):
+            if not panel_same_origin(request):
+                return JSONResponse({"detail": "Same-origin request required"}, status_code=403)
+            panel_sessions.pop(request.cookies.get(PANEL_SESSION_COOKIE, ""), None)
+            response = RedirectResponse("/", status_code=303, headers={"Cache-Control": "no-store"})
+            response.delete_cookie(
+                PANEL_SESSION_COOKIE, httponly=True, samesite="strict",
+                secure=request.url.scheme == "https",
+            )
+            return response
+
     @app.get("/", response_class=HTMLResponse)
     def panel(request: Request):
         with ingress_lock, engine.connect() as conn:
-            return render_panel(conn, request, connector(conn), notice, demo_enabled=demo_enabled)
+            return render_panel(
+                conn, request, connector(conn), notice,
+                demo_enabled=demo_enabled, paused=paused,
+            )
 
     register_operations(app, engine, ingress_lock, simulated, auto_remediation, access)
 
@@ -929,7 +1028,8 @@ def tag(text: str, cls: str = "") -> str:
 
 
 def render_panel(
-    conn: Connection, request: Request, connector=None, notice=SIM_BANNER, *, demo_enabled=False,
+    conn: Connection, request: Request, connector=None, notice=SIM_BANNER, *,
+    demo_enabled=False, paused=False,
 ) -> str:
     incs = conn.execute(
         select(incidents).order_by(incidents.c.id.desc())).all()
@@ -938,7 +1038,16 @@ def render_panel(
     knobs = get_knobs(conn) if simulated else {}
     audits = conn.execute(
         select(audit_log).order_by(audit_log.c.id.desc()).limit(30)).all()
+    pending_events = conn.execute(
+        select(event_jobs.c.observation_id, observations.c.segment,
+               observations.c.src_ip, observations.c.observed_at)
+        .join(observations, observations.c.id == event_jobs.c.observation_id)
+        .where(event_jobs.c.completed_at.is_(None), event_jobs.c.failed.is_(False))
+        .order_by(event_jobs.c.observation_id.desc())
+        .limit(30)
+    ).all()
     flash = request.query_params.get("msg", "")
+    browser_session = getattr(request.state, "panel_session", None) is not None
 
     parts = [
         "<!doctype html><html><head><meta charset='utf-8'>",
@@ -946,6 +1055,8 @@ def render_panel(
         f"<style>{CSS}</style></head><body>",
         "<header><h1>Noid · painel de laboratorio</h1>",
         "<p><a href='/demo/post-incident'>Demo pós-incidente</a></p>" if demo_enabled else "",
+        "<form method='post' action='/panel/logout'><button>Sair</button></form>"
+        if browser_session else "",
         "</header>",
     ]
     if simulated:
@@ -957,6 +1068,19 @@ def render_panel(
     ])
     if flash:
         parts.append(f"<div class='card'>{esc(flash)}</div>")
+    if paused:
+        parts.append("<p class='card'>Contenção pausada.</p>")
+    parts.append("<div class='card'><h2>Eventos pendentes de ingestão</h2>")
+    if pending_events:
+        parts.append("<table><tr><th>Evento</th><th>Segmento</th>"
+                     "<th>Origem</th><th>Observado em</th></tr>")
+        for event in pending_events:
+            parts.append(f"<tr><td>#{event.observation_id}</td><td>{esc(event.segment)}</td>"
+                         f"<td>{esc(event.src_ip)}</td><td>{esc(event.observed_at)}</td></tr>")
+        parts.append("</table>")
+    else:
+        parts.append("<p>Nenhum evento pendente de ingestão.</p>")
+    parts.append("</div>")
     if simulated:
         parts.append(render_demo_scenarios())
     if not incs:
@@ -964,7 +1088,7 @@ def render_panel(
                      "<p class='muted'>Rode <code>noid replay</code>.</p></div>")
 
     for inc in incs:
-        parts.append(render_incident_card(conn, inc, simulated))
+        parts.append(render_incident_card(conn, inc, simulated, paused=paused))
 
     parts.append("</section><aside>")
     label = "simulado" if simulated else "nftables"
@@ -996,7 +1120,7 @@ def render_panel(
     return "".join(parts)
 
 
-def render_incident_card(conn: Connection, inc, simulated: bool) -> str:
+def render_incident_card(conn: Connection, inc, simulated: bool, *, paused=False) -> str:
     asset = None
     if inc.asset_id is not None:
         row = conn.execute(
@@ -1093,7 +1217,7 @@ def render_incident_card(conn: Connection, inc, simulated: bool) -> str:
 
     if inc.status in ("open", "contained"):
         p.append("<p>")
-        if not inc.needs_review and inc.status == "open":
+        if simulated and not paused and not inc.needs_review and inc.status == "open":
             p.append(
                 f"<form method='post' action='/incidents/{inc.id}/approve'>"
                 "<input name='operator' placeholder='operador' required> "
