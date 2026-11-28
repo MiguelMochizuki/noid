@@ -2,11 +2,13 @@
 
 **Working name · Proposta para revisão · 28 de novembro de 2026**
 
-O Noid é um **agente autônomo de resposta defensiva**. Um alerta dispara a investigação e a triagem. O agente identifica o dispositivo, reúne evidências e, quando autorizado, aciona o controle de rede, verifica o efeito e permite reverter a contenção. No piloto, o operador autoriza cada ação de rede. A proposta é testar esse fluxo em uma rede de laboratório com dispositivos sem agente, como câmeras e impressoras, e medir quanto tempo ele poupa ao operador.
+O Noid é um **agente autônomo de resposta defensiva** para o dispositivo comprometido *dentro* da rede do cliente: recrutamento e C2 de IoT, beaconing e exfiltração de saída anômala. Um alerta dispara a investigação e a triagem. O agente identifica o dispositivo, reúne evidências e, quando autorizado, aciona o controle de rede, verifica o efeito e permite reverter a contenção. No piloto, o operador aprova cada ação de rede. A proposta é testar esse fluxo em uma rede de laboratório com dispositivos sem agente, como câmeras e impressoras, e medir quanto tempo ele poupa ao operador.
+
+**Fora do wedge, por decisão:** abuso de credencial e comprometimento de plataforma em nuvem (MGM, Verkada), ransomware de TI e OT/ICS ficam fora do que o Noid promete cobrir — esses casos raramente deixam sinal na telemetria de rede local. A avaliação completa, com réplica, tréplica e notas, está em [avaliacao-adversarial-noid.md](avaliacao-adversarial-noid.md).
 
 ## A proposta em três minutos
 
-Ataques geram resgate, indisponibilidade e vazamento. A JBS USA pagou **US$ 11 milhões** em resgate. A Sony estimou **US$ 2,7 milhões em receita líquida perdida** após um ataque que usou câmeras e gravadores comprometidos. Já há orçamento para esse tipo de controle. O Senado Federal publica pagamentos por ClearPass, e fornecedores como a Forescout registram vendas de licenças e assinaturas. Já há ferramentas que automatizam quarentena. A hipótese do Noid é que ainda dá para encurtar a investigação e a contenção usando a infraestrutura instalada. Os casos e as fontes estão no apêndice. [Validação de mercado](validacao-mercado-seguranca-redes-iot.md).
+Ataques geram resgate, indisponibilidade e vazamento. Câmeras e gravadores comprometidos foram usados no ataque à Dyn, e a Sony estimou **US$ 2,7 milhões em receita líquida perdida**. A JBS USA pagou **US$ 11 milhões** em resgate. Já há orçamento para esse tipo de controle: o Senado Federal publica pagamentos por ClearPass, e fornecedores como a Forescout registram vendas de licenças e assinaturas. Já há ferramentas que automatizam quarentena — a hipótese do Noid é encurtar a investigação e a contenção com a infraestrutura instalada, com a contribuição da IA medida por ablação. Os casos e as fontes estão no apêndice. [Validação de mercado](validacao-mercado-seguranca-redes-iot.md).
 
 ### Onde cada peça roda
 
@@ -47,9 +49,9 @@ Uma VPS só vê os logs que chegam até ela. Para observar tráfego interno, o s
 
 ### O que aprovar para o primeiro piloto
 
-- **Escopo.** Uma implantação por organização, um segmento de laboratório e um conector OPNsense. Suricata para eventos, PostgreSQL para persistência, Ollama para triagem e um painel para o operador.
+- **Escopo.** Uma implantação por organização, um segmento de laboratório e um conector: OPNsense real em rede isolada como caminho principal do piloto, com conector simulado apenas como reserva. Suricata para eventos e PostgreSQL para persistência. Ollama para triagem e um painel para o operador.
 - **Limite operacional.** Toda mudança de rede exige aprovação no piloto. Identidade ambígua e ativos protegidos impedem a execução. O modelo recebe contexto de leitura e suas sugestões passam por validação.
-- **Critério de sucesso.** Comparar o tempo do alerta até a contenção verificada com o fluxo manual para os mesmos cenários. Mostrar bloqueio do alvo, continuidade de um vizinho e retorno após a reversão. Medir bloqueios indevidos e esforço do analista. Repetir a triagem sem modelo para medir o ganho incremental da IA.
+- **Critério de sucesso.** Comparar o tempo do alerta até a contenção verificada com o fluxo manual para os mesmos cenários. Mostrar bloqueio do alvo, continuidade de um vizinho e retorno após a reversão com tráfego real. Medir bloqueios indevidos e esforço do analista. Medir a contribuição da IA por ablação: repetir a triagem sem o modelo sobre os mesmos eventos e comparar o tempo até uma decisão justificada e a qualidade das evidências citadas.
 
 ## Detalhes de implementação
 
@@ -62,7 +64,7 @@ Uma VPS só vê os logs que chegam até ela. Para observar tráfego interno, o s
 | Incidente | Ativo candidato, janela, IDs de evidência, prioridade, versão da regra e estado. Eventos semelhantes são agrupados pelo ativo, regra e janela. |
 | Decisão e ação | Operador, política, identidade e escopo aprovados, validade, chave de idempotência, tentativas e resultado observado. Reversão referencia a ação original. |
 
-O Suricata entrega alertas e fluxos em EVE JSON. Priorizar metadados. Usar fonte de DHCP do ambiente e inventário explícito no laboratório. Em piloto, incorporar eventos do cliente e acrescentar Zeek se houver lacunas de contexto. Reter metadados e evidências conforme a política do cliente, com acesso por função e relógios sincronizados. [Suricata](https://docs.suricata.io/en/suricata-8.0.1/output/eve/eve-json-output.html), [Zeek](https://docs.zeek.org/en/current/quickstart.html).
+O Suricata entrega alertas e fluxos em EVE JSON. Priorizar metadados. Usar fonte de DHCP do ambiente e inventário explícito no laboratório. Reter metadados e evidências conforme a política do cliente, com acesso por função e relógios sincronizados. [Suricata](https://docs.suricata.io/en/suricata-8.0.1/output/eve/eve-json-output.html).
 
 ### Do clique à verificação
 
@@ -93,15 +95,14 @@ sequenceDiagram
 - **Política.** A API do painel autentica o operador e exige permissão de aprovação. A aprovação vale para um alvo, um segmento, uma ação e um período. O conector usa credencial própria e uma política de firewall predefinida. Revalidar o vínculo antes de agir evita aplicar um bloqueio ao novo ocupante de um IP.
 - **Falhas e repetição.** Persistir a aprovação e a ação pendente juntas. Processar uma ação por vez para o mesmo alvo. Em timeout, consultar o estado antes de repetir. O painel distingue pendente, aplicada, verificada, em reversão, revertida e indeterminada. Um reconciliador retoma pendências após reinício. Uma expiração só aparece como concluída após confirmação da reversão.
 - **Verificação.** A leitura do controle confirma a regra aplicada. A verificação de tráfego confirma o efeito quando há teste disponível. Na demo, testar conexões novas e já abertas, acesso permitido do vizinho e retorno após reversão. Uma regra aplicada com efeito ainda desconhecido aparece como tal.
-- **Inferência.** Modelo local recebe eventos selecionados como dados e responde com resumo, evidências e recomendação em esquema validado. Se indisponível, o painel continua exibindo os alertas para triagem humana. Tratar suspeita como hipótese até a confirmação operacional. [Ollama](https://docs.ollama.com/capabilities/structured-outputs).
+- **Inferência.** Modelo local recebe eventos selecionados como dados e responde com resumo, evidências e recomendação em esquema validado. Todo campo de telemetria entra no contexto rotulado como evidência não confiável: o modelo só pode citar IDs de observação devolvidos pelo backend, e o esquema de saída não contém campo de ação — a ação nasce apenas de template aprovado pelo operador. Isso limita prompt injection via hostname, DNS ou payload de alerta: uma string maliciosa na evidência pode influenciar o texto do parecer, mas não altera o conjunto de ações possíveis. Se indisponível, o painel continua exibindo os alertas para triagem humana. Tratar suspeita como hipótese até a confirmação operacional. [Ollama](https://docs.ollama.com/capabilities/structured-outputs).
 - **Auditoria.** Registrar quem aprovou, o que a política autorizou, o retorno do controle e o efeito observado. Exportar a linha do tempo e as evidências para revisão humana, inclusive para eventual boletim de ocorrência. A comunicação à ANPD segue o fluxo do controlador. [ANPD](https://www.gov.br/anpd/pt-br/canais_atendimento/agente-de-tratamento/comunicado-de-incidente-de-seguranca-cis).
 
 ### Integrações e fases
 
 | Decisão | Proposta |
 |---|---|
-| Controle de rede | Usar OPNsense com política dedicada e segmentos roteados no laboratório. Em cliente, priorizar firewall ou NAC já instalado. Cisco ISE e PacketFence são candidatos conforme a topologia. [OPNsense](https://docs.opnsense.org/manual/aliases.html), [Cisco ISE](https://developer.cisco.com/docs/pxgrid/adaptive-network-control-anc-policies/), [PacketFence](https://www.packetfence.org/doc/PacketFence_Network_Devices_Configuration_Guide.html). |
-| CrabTrap | Reaproveitar como referência de política, auditoria e replay. Avaliar o proxy quando o agente precisar de chamadas HTTP próprias. O conector dedicado cobre as ações do primeiro piloto. [CrabTrap](https://github.com/brexhq/CrabTrap). |
+| Controle de rede | OPNsense com política dedicada e segmentos roteados no laboratório. Em cliente, priorizar firewall ou controle de acesso já instalado. Cisco ISE, PacketFence e CrabTrap ficam como avaliação futura, fora do piloto. [OPNsense](https://docs.opnsense.org/manual/aliases.html). |
 | Sequência de entrega | Primeiro, replay de eventos e correlação. Depois, teste de contenção e reversão em laboratório. Em cliente, iniciar em observação, comparar com incidentes tratados pela equipe e habilitar ações aprovadas só nos segmentos acordados. |
 
 **Questões para o piloto.** Qual segmento e equipamento dão cobertura mensurável? Qual equipe aprova e reverte fora do horário comercial? Quais ativos ficam protegidos? Qual prazo de retenção e qual redução de tempo justificam contratação? O comportamento das sessões abertas e a cobertura da topologia ainda precisam de teste.
