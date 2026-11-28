@@ -8,7 +8,7 @@
   - `docs/noid-guia-hack-ia-brasil.md`: hackathon answers, demo script and scope.
   - `docs/validacao-mercado-seguranca-redes-iot.md`: market validation.
 - **Audience: enterprise / corporate networks** (decided by the user). The docs mention hospital networks as a first segment, but the site targets enterprise.
-- **Deploy is on hold.** The repo is private, and the site is built and viewed locally only. A `.vercelignore` that ships only `index.html` is already committed for when deploy resumes.
+- **Deployed (2026-11-28)** to Vercel project `noid` in the user's default Hobby team (`guilopeszws-projects-3be7ecb1`; the name is auto-generated, the user is the sole owner). Production URL: https://noid-five.vercel.app. Custom domain `withnoid.com` (registered at Cloudflare, DNS on Cloudflare) is attached, with `www.withnoid.com` redirecting (308) to the apex. See "Deploy" below.
 - Branch `feat/landing-page` has the landing page: `index.html`.
 
 ## What was done
@@ -44,6 +44,13 @@ Content comes from the docs on `docs/noid-rfc`. Keep the same ASCII style:
 - What should the CTA point to, and with what contact?
 - Hackathon rule: the guide reserves coding for event day. Confirm the landing page is acceptable as pitch material.
 - Rename the README and repo to Noid?
+
+## Deploy
+
+- Static site: `vercel.json` sets `framework: null` (Other), no build or install, output `.`. Without it Vercel detected FastAPI (from `examples/ascii_mesh.py`) and the build failed.
+- `.vercelignore` ships only `index.html`; everything else (HANDOFF, examples) returns 404.
+- Deploy from this branch's root: `npx vercel deploy --prod --yes` (CLI deploy; no Git integration is connected).
+- DNS on Cloudflare, proxy off ("DNS only"): `A @ 216.198.79.1`, `A @ 64.29.17.1`, `CNAME www a898edd350a2d06e.vercel-dns-017.com`. Vercel issues the TLS certificate once these resolve. Check with `npx vercel domains inspect withnoid.com`.
 
 ## How to run
 
