@@ -33,9 +33,19 @@ Sem servidor, `noid agent run` processa os incidentes pendentes do banco uma vez
 | Cérebro | Quando | Configuração |
 |---|---|---|
 | `devin` | padrão quando `DEVIN_API_KEY` e `DEVIN_ORG_ID` existem | `DEVIN_API_KEY` (`cog_…`), `DEVIN_ORG_ID` (`org-…`) e `NOID_AGENT_URL`, a URL pública do Noid alcançável pela sessão do Devin. Opcionais: `NOID_AGENT_DEVIN_MAX_ACU` (2), `NOID_AGENT_DEVIN_TIMEOUT` (600 s) e `NOID_AGENT_DEVIN_POLL_S` (10 s) |
-| `llm` | API compatível com OpenAI (Ollama, Featherless) | `NOID_AGENT_LLM_URL` (ex.: `http://localhost:11434/v1`), `NOID_AGENT_MODEL` e `NOID_AGENT_LLM_KEY` |
+| `llm` | API compatível com OpenAI (Featherless, Ollama) | `NOID_AGENT_LLM_URL`, `NOID_AGENT_MODEL`, `NOID_AGENT_LLM_KEY` e `NOID_AGENT_MAX_TOKENS` (2048). No Featherless, sem `NOID_AGENT_LLM_KEY`, usa a `FEATHERLESS_API_KEY` do Jev |
 | `devin-cli` | Devin CLI local, por MCP | `NOID_DEVIN_BIN` e `NOID_AGENT_DEVIN_PERMISSION`. No modo `smart`, o CLI recusa as chamadas MCP: libere as ferramentas do servidor `noid` antes de usar |
 | `regras` | sem cérebro configurado ou quando o escolhido falha | — |
+
+Para usar o Featherless no lugar do Devin:
+
+```bash
+export FEATHERLESS_API_KEY=...                 # mesma chave do Jev
+export NOID_AGENT_BRAIN=llm NOID_AGENT_LLM_URL=https://api.featherless.ai/v1
+export NOID_AGENT_MODEL=Qwen/Qwen3.8-27B       # tool_use: true em GET /v1/models
+```
+
+`GET https://api.featherless.ai/v1/models` lista os modelos com `features.tool_use`. `Qwen/Qwen3.8-27B`, `Qwen/Qwen3.6-35B-A3B` e `moonshotai/Kimi-K3` responderam com tool calls corretos. O Featherless exige `max_tokens` abaixo do contexto do plano, que é de 32k no Qwen3.8-27B. O raciocínio que os modelos Qwen3 devolvem entra no passo a passo da execução como `raciocinio`.
 
 Com o cérebro `devin`, o Noid cria uma sessão na API v3 (`POST /v3/organizations/{org}/sessions`). O token da execução vai em `session_secrets` como `NOID_AGENT_TOKEN`. A sessão chama `POST {NOID_AGENT_URL}/agent-tools/<ferramenta>` com esse token, e `GET /agent-tools` lista os parâmetros. O token vale só para aquele incidente e só enquanto a execução existe. O Noid acompanha a sessão até `registrar_bo` responder `ok`. Se a sessão terminar sem BO, ou se a API falhar, o roteiro por regras conclui o trabalho, e o motivo fica em `error`.
 
