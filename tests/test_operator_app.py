@@ -24,7 +24,7 @@ def test_operator_app_serves_shell_and_every_referenced_asset(client):
 
 
 def test_operator_app_views_are_packaged(client):
-    for name in ("app", "api", "home", "tasks", "agents", "logs", "incident", "agents-data", "icons"):
+    for name in ("app", "api", "home", "tasks", "agents", "logs", "incident", "agents-data", "icons", "brand"):
         assert client.get(f"/app/assets/{name}.js").status_code == 200, name
     font = client.get("/app/assets/fonts/manrope-latin.woff2")
     assert font.status_code == 200 and font.content[:4] == b"wOF2"

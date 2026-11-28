@@ -88,9 +88,10 @@
 .topbar-home { justify-self: start; display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px 0 10px; border-radius: var(--radius-full); color: var(--muted); font-size: 14px; font-weight: 500; transition: background-color .16s, color .16s; }
 .topbar-home svg { width: 18px; height: 18px; }
 .topbar-home:hover, .topbar-home[aria-current="page"] { background: var(--surface-3); color: var(--ink); }
-.topbar-name { font-size: 15px; font-weight: 600; letter-spacing: -.01em; }
-.wordmark { justify-self: end; font-size: 22px; font-weight: 700; line-height: 1; letter-spacing: -.055em; }
-.wordmark-dot { color: var(--green); }
+/* Official wordmark: lowercase "noid", the "o" in green. Centered in the top bar. */
+.wordmark { grid-column: 2; font-size: 24px; font-weight: 700; line-height: 1; letter-spacing: -.055em; }
+.wordmark-o { color: var(--green); }
+.brand-ring { display: block; color: var(--green); }
 
 .sim-banner { margin: 12px var(--gutter) 0; padding: 8px 14px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--surface); color: var(--muted); font: 12px/1.5 var(--font-mono); }
 .view { flex: 1; min-width: 0; padding: var(--space-lg) var(--gutter) var(--space-xl); outline: 0; }

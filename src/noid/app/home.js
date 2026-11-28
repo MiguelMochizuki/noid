@@ -5,6 +5,7 @@ import {
   PRIORITY, ACTION_STATUS, INCIDENT_STATUS, TRIAGE_STATUS, esc, formatDate, timeAgo, parseTriage, tag, operator,
 } from './api.js';
 import { icon } from './icons.js';
+import { ring } from './brand.js';
 
 const STORE_KEY = 'noid.home.chat';
 const POLL_MS = 5000;
@@ -274,7 +275,7 @@ export function mount(root, shell) {
       node.innerHTML = `<div class="hm-bubble">${esc(message.text)}</div>`;
     } else {
       const label = message.inbound ? 'Mensagem recebida' : 'Noid';
-      node.innerHTML = `<span class="hm-mark" aria-hidden="true">n</span><div class="hm-body"><p class="hm-meta"><span>${label}</span><time class="mono">${esc(formatDate(message.at))}</time></p><div class="hm-bubble">${message.html}</div></div>`;
+      node.innerHTML = `<span class="hm-mark" aria-hidden="true">${ring()}</span><div class="hm-body"><p class="hm-meta"><span>${label}</span><time class="mono">${esc(formatDate(message.at))}</time></p><div class="hm-bubble">${message.html}</div></div>`;
     }
     return node;
   }
@@ -282,7 +283,7 @@ export function mount(root, shell) {
   function welcome() {
     const name = esc(operator.get());
     return `<div class="hm-welcome">
-      <span class="hm-logo" aria-hidden="true">noid<span>.</span></span>
+      <span class="hm-logo">${ring('brand-ring', 'Noid')}</span>
       <h1>Olá, ${name}</h1>
       <p>Pergunte sobre incidentes, máquinas, contenções e a atividade dos agentes. As respostas vêm dos registros do Noid.</p>
       <div class="hm-topics" aria-label="Tópicos sugeridos">${TOPICS.map(([label, prompt]) => `<button type="button" class="hm-chip" data-prompt="${esc(prompt)}">${esc(label)}</button>`).join('')}</div>
@@ -300,7 +301,7 @@ export function mount(root, shell) {
     root.querySelector('.hm').classList.toggle('hm-empty', !messages.length);
     if (!messages.length) { thread.innerHTML = welcome(); return; }
     messages.forEach((message) => thread.append(bubble(message)));
-    if (busy) thread.insertAdjacentHTML('beforeend', '<div class="hm-msg hm-assistant hm-typing" role="status"><span class="hm-mark" aria-hidden="true">n</span><div class="hm-dots" aria-label="Noid está montando a resposta"><i></i><i></i><i></i></div></div>');
+    if (busy) thread.insertAdjacentHTML('beforeend', `<div class="hm-msg hm-assistant hm-typing" role="status"><span class="hm-mark" aria-hidden="true">${ring()}</span><div class="hm-dots" aria-label="Noid está montando a resposta"><i></i><i></i><i></i></div></div>`);
     else if (messages.at(-1)?.role === 'assistant') thread.insertAdjacentHTML('beforeend', followups());
   }
 
