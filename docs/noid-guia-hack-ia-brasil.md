@@ -51,3 +51,5 @@ Planejar a primeira hora para fechar a fixture e os contratos, as quatro seguint
 - **Impacto a medir.** No hackathon, medir tempo do alerta à decisão e à contenção demonstrada, além de verificar o dispositivo vizinho. Num piloto, comparar o tempo que incidentes ficam sem contenção e o impacto operacional. A demo por si só ainda não mede perdas evitadas.
 
 [Guia do participante](https://www.hackiabrasil.com/guia/ideia) · [RFC do Noid](rfc-noid.md) · [Pesquisa de mercado](validacao-mercado-seguranca-redes-iot.md)
+
+[Roteiro do pitch com falas e demo de 60 segundos](noid-roteiro-pitch.md).
