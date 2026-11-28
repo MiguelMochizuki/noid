@@ -28,3 +28,8 @@ def test_operator_app_views_are_packaged(client):
         assert client.get(f"/app/assets/{name}.js").status_code == 200, name
     font = client.get("/app/assets/fonts/manrope-latin.woff2")
     assert font.status_code == 200 and font.content[:4] == b"wOF2"
+
+
+def test_operator_app_assets_are_revalidated(client):
+    assert client.get("/app").headers["cache-control"] == "no-cache"
+    assert client.get("/app/assets/app.js").headers["cache-control"] == "no-cache"
