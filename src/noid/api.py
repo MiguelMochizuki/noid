@@ -29,6 +29,7 @@ from .dossier import render_dossier, render_dossier_fragment
 from .demo_scenarios import register_demo_scenarios, render_demo_scenarios
 from .readiness import render_readiness
 from .access import Access
+from .agent import agent_enabled, register_agent_routes, run_agent
 from .connector import ConnectorError, SimConnector, connector_factory, get_knobs
 from .correlate import attach_observation, correlate_pending
 from .db import (
@@ -190,6 +191,11 @@ def create_app(engine: Engine) -> FastAPI:
                             args=(engine, ingress_lock, auto_remediation, stop, connector,
                                   slack_notifier))
             thread.start()
+        agent_thread = None
+        if agent_enabled():
+            agent_thread = Thread(target=run_agent, daemon=True,
+                                  args=(engine, ingress_lock, connector, stop))
+            agent_thread.start()
         slack_thread = None
         if slack_notifier is not None:
             slack_thread = Thread(target=run_slack_sender, daemon=True,
@@ -203,9 +209,12 @@ def create_app(engine: Engine) -> FastAPI:
                 await asyncio.to_thread(thread.join, 5)
             if slack_thread is not None:
                 await asyncio.to_thread(slack_thread.join, 5)
+            if agent_thread is not None:
+                await asyncio.to_thread(agent_thread.join, 5)
 
     app = FastAPI(title="Noid — painel de laboratorio", lifespan=lifespan)
     register_dhcp_routes(app, engine, ingress_lock)
+    register_agent_routes(app, engine, ingress_lock)
     demo_enabled = register_demo(app)
     if simulated:
         register_demo_scenarios(app)
@@ -214,6 +223,9 @@ def create_app(engine: Engine) -> FastAPI:
     async def authorize(request: Request, call_next):
         if access is not None:
             if (request.method, request.url.path) == ("GET", "/api/health"):
+                return await call_next(request)
+            if request.url.path.startswith(("/mcp/", "/agent-tools")):
+                # Ferramentas do agente: o token da execução é a credencial.
                 return await call_next(request)
             role = {
                 ("POST", "/api/events/suricata"): "suricata",
