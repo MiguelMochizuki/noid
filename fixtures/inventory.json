@@ -1,0 +1,33 @@
+{
+  "site": "lab",
+  "assets": [
+    {"name": "cam-01", "type": "camera", "criticality": "medium",
+     "mac": "02:00:5e:10:00:41", "hostname": "cam-01.lab"},
+    {"name": "cam-02", "type": "camera", "criticality": "medium",
+     "mac": "02:00:5e:10:00:42", "hostname": "cam-02.lab"},
+    {"name": "cam-03", "type": "camera", "criticality": "medium",
+     "mac": "02:00:5e:10:00:43", "hostname": "cam-03.lab"},
+    {"name": "cam-07", "type": "camera", "criticality": "medium",
+     "mac": "02:00:5e:10:00:47", "hostname": "cam-07.lab"},
+    {"name": "printer-01", "type": "printer", "criticality": "low",
+     "mac": "02:00:5e:10:00:51", "hostname": "printer-01.lab"},
+    {"name": "ws-07", "type": "workstation", "criticality": "high",
+     "mac": "02:00:5e:10:00:57", "hostname": "ws-07.lab"},
+    {"name": "tablet-01", "type": "tablet", "criticality": "low",
+     "mac": "02:00:5e:10:00:55",
+     "notes": "inventario afirma o IP 10.20.30.55; o DHCP discorda",
+     "bindings": [
+       {"segment": "iot-cam", "ip": "10.20.30.55",
+        "valid_from": "2026-11-28T00:00:00",
+        "source": "inventory", "confidence": 70}
+     ]},
+    {"name": "plc-01", "type": "controller", "criticality": "critical",
+     "protected": true, "mac": "02:00:5e:16:00:10",
+     "notes": "controlador da linha OT — nunca conter sem operacao",
+     "bindings": [
+       {"segment": "ot-line", "ip": "172.16.0.10",
+        "valid_from": "2026-11-28T00:00:00",
+        "source": "inventory", "confidence": 90}
+     ]}
+  ]
+}
