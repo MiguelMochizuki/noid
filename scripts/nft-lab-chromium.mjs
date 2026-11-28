@@ -9,6 +9,16 @@ import { fileURLToPath } from 'node:url';
 
 const [container, incident, chromium] = process.argv.slice(2);
 const operator = 'test-operator-token-for-qa';
+const shutdown = new AbortController();
+let interrupted;
+function interrupt(status) {
+  interrupted ??= status;
+  shutdown.abort(new Error('Chromium lab interrupted'));
+}
+const onInterrupt = () => interrupt(130);
+const onTerminate = () => interrupt(143);
+process.on('SIGINT', onInterrupt);
+process.on('SIGTERM', onTerminate);
 const profile = await mkdtemp(join(tmpdir(), 'noid-chromium-'));
 const bridge = spawn('python3', [
   fileURLToPath(new URL('./nft-lab-loopback.py', import.meta.url)), container, incident,
@@ -19,20 +29,36 @@ const browser = spawn(chromium, [
 ], { stdio: 'ignore' });
 
 let socket;
-let childFailure;
 for (const child of [browser, bridge]) {
-  child.on('error', error => { childFailure = error; });
-  child.on('exit', code => { childFailure ??= new Error(`Lab child exited (${code})`); });
+  child.on('error', error => shutdown.abort(error));
+  child.on('exit', (code, signal) => shutdown.abort(new Error(`Lab child exited (${code ?? signal})`)));
 }
 
 async function until(check, message) {
   for (let i = 0; i < 60; i++) {
-    if (childFailure) throw childFailure;
+    shutdown.signal.throwIfAborted();
     const result = await check();
     if (result) return result;
-    await delay(100);
+    await delay(100, undefined, { signal: shutdown.signal });
   }
   throw new Error(message);
+}
+
+function ioSignal() {
+  return AbortSignal.any([shutdown.signal, AbortSignal.timeout(12_000)]);
+}
+
+function waitForIO(start) {
+  const signal = ioSignal();
+  let aborted;
+  return new Promise((resolve, reject) => {
+    signal.throwIfAborted();
+    aborted = () => reject(signal.reason);
+    signal.addEventListener('abort', aborted, { once: true });
+    start(resolve);
+  }).finally(() => {
+    if (aborted) signal.removeEventListener('abort', aborted);
+  });
 }
 
 async function stop(child) {
@@ -42,7 +68,10 @@ async function stop(child) {
     await Promise.race([stopped, delay(2000)]);
     if (child.exitCode === null && child.signalCode === null) {
       child.kill('SIGKILL');
-      await stopped;
+      await Promise.race([stopped, delay(2000)]);
+      if (child.exitCode === null && child.signalCode === null) {
+        throw new Error(`Failed to stop lab child ${child.pid}`);
+      }
     }
   }
 }
@@ -60,12 +89,11 @@ try {
       return null;
     }
   }, 'Chromium debugging endpoint did not start');
-  const tabs = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+  const tabs = await (await fetch(`http://127.0.0.1:${port}/json/list`, { signal: ioSignal() })).json();
   socket = new WebSocket(tabs.find(tab => tab.type === 'page').webSocketDebuggerUrl);
-  await new Promise((resolve, reject) => {
-    socket.onopen = resolve;
-    socket.onerror = reject;
-  });
+  socket.onerror = () => shutdown.abort(new Error('Chromium DevTools WebSocket failed'));
+  socket.onclose = () => shutdown.abort(new Error('Chromium DevTools WebSocket closed'));
+  await waitForIO(resolve => { socket.onopen = resolve; });
   const responses = new Map();
   let next = 0;
   socket.onmessage = ({ data }) => {
@@ -77,10 +105,15 @@ try {
   };
   async function command(method, params) {
     const id = ++next;
-    const reply = await new Promise(resolve => {
-      responses.set(id, resolve);
-      socket.send(JSON.stringify({ id, method, params }));
-    });
+    let reply;
+    try {
+      reply = await waitForIO(resolve => {
+        responses.set(id, resolve);
+        socket.send(JSON.stringify({ id, method, params }));
+      });
+    } finally {
+      responses.delete(id);
+    }
     assert.ok(!reply.error, method);
     return reply.result;
   }
@@ -90,7 +123,9 @@ try {
     return response.result.value;
   }
   async function read(path) {
-    const response = await fetch(base + path, { headers: { Authorization: `Bearer ${operator}` } });
+    const response = await fetch(base + path, {
+      headers: { Authorization: `Bearer ${operator}` }, signal: ioSignal(),
+    });
     assert.equal(response.status, 200, path);
     return response.json();
   }
@@ -121,8 +156,19 @@ try {
   assert.ok(audit.some(row => row.actor === 'operator-01' && row.event === 'revert_requested'
     && String(row.entity_id) === incident));
   console.log(`Chromium click: operator-01 reverted containment through action ${reversal.id} and reopened incident ${incident}.`);
+} catch (error) {
+  if (!interrupted) throw error;
 } finally {
-  socket?.close();
-  await Promise.all([stop(browser), stop(bridge)]);
-  await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  try {
+    socket?.close();
+    const stopped = await Promise.allSettled([stop(browser), stop(bridge)]);
+    await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    for (const item of stopped) {
+      if (item.status === 'rejected') throw item.reason;
+    }
+  } finally {
+    process.off('SIGINT', onInterrupt);
+    process.off('SIGTERM', onTerminate);
+    if (interrupted) process.exitCode = interrupted;
+  }
 }
