@@ -1,3 +1,5 @@
 # Xeque
 
 Xeque no golpe antes do mate na sua conta.
+
+[Leia a RFC do Noid](docs/rfc-noid.md)
