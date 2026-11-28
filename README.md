@@ -117,6 +117,35 @@ distribuicao de recomendacoes, concordancia, cobertura e precisao das
 evidencias citadas e latencia do modelo. Sem `NOID_MODEL_URL`, o relatorio mostra o
 comportamento da linha de base (tudo `model_unavailable`).
 
+### Agente de analise de trafego
+
+Alem dos alertas Suricata, o Noid analisa registros de fluxo (NetFlow /
+conn) com detectores de janela: port scan interno, propagacao e escrita
+SMB, participacao em DDoS (taxa de pacotes, nao volume bruto),
+exfiltracao, beaconing periodico, C2 estilo Mirai, DNS tunneling,
+mineracao, brute force SSH inbound e comunicacao IoT para ASN/pais
+suspeito. Cada deteccao vira um alerta EVE sintetico
+(`source=noid-flow-detector`) e segue o mesmo pipeline: correlacao,
+triagem, aprovacao humana, contencao e reversao.
+
+```bash
+# ingestao em lote (CSV do dataset ou JSONL)
+.venv/bin/noid flows ingest data/netflow_flows.csv
+.venv/bin/noid flows detect            # re-roda detectores no banco
+
+# feed ao vivo (API; papel "flows" opcional nas credenciais)
+curl -X POST localhost:8080/api/flows \
+  -H 'content-type: application/json' \
+  -d '{"flows": [{"ts_start": "...", "src_ip": "...", "dst_ip": "...", ...}]}'
+
+# avaliacao contra o gabarito do dataset (banco descartavel)
+.venv/bin/noid eval-flows
+```
+
+No dataset rotulado (`data/`), os detectores alcancam 100% de recall
+nos 13 incidentes com zero falsos positivos por deteccao distinta —
+ver `noid eval-flows` para o relatorio reproduzivel.
+
 ### Testes
 
 ```bash

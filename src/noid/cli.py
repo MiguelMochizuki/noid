@@ -12,6 +12,8 @@ from sqlalchemy import select
 
 from . import actions as act
 from .ablate import ablation_engine, load_fixtures, report_markdown, run_ablation, summarize
+from .detect import detect_flows, emit_alerts
+from .flowio import load_flows_file
 from .connector import SimConnector, get_knobs, set_knob
 from .correlate import correlate_pending
 from .db import (
@@ -137,6 +139,60 @@ def cmd_reconcile(_args) -> int:
     return 0
 
 
+def cmd_flows_ingest(args) -> int:
+    engine = _engine()
+    try:
+        with session(engine) as conn:
+            stats = load_flows_file(conn, Path(args.file))
+            print(f"fluxos: {stats['ingested']} novos, "
+                  f"{stats['deduplicated']} dup, {stats['skipped']} skip")
+            if not args.no_detect:
+                alerts = detect_flows(conn)
+                emit = emit_alerts(conn, alerts, enqueue=False)
+                n_inc = correlate_pending(conn)
+                print(f"detectores: {emit['emitted']} alertas "
+                      f"({emit['deduplicated']} dup) · "
+                      f"{n_inc} observacoes correlacionadas")
+        return 0
+    finally:
+        engine.dispose()
+
+
+def cmd_flows_detect(_args) -> int:
+    engine = _engine()
+    try:
+        with session(engine) as conn:
+            alerts = detect_flows(conn)
+            emit = emit_alerts(conn, alerts, enqueue=False)
+            n_inc = correlate_pending(conn)
+            print(f"{emit['emitted']} alertas emitidos "
+                  f"({emit['deduplicated']} dup) · {n_inc} correlacionadas")
+        return 0
+    finally:
+        engine.dispose()
+
+
+def cmd_eval_flows(args) -> int:
+    from .ablate import ablation_engine
+    from .floweval import report_markdown, run_eval
+
+    engine = ablation_engine(args.db)
+    try:
+        report = run_eval(Path(args.flows), Path(args.devices),
+                          Path(args.incidents), engine)
+        if args.json:
+            print(json.dumps({
+                "recall": report.recall, "precision": report.precision,
+                "alerts_total": report.alerts_total,
+                "incidents": [r.__dict__ for r in report.incidents]},
+                default=str))
+        else:
+            print(report_markdown(report))
+        return 0
+    finally:
+        engine.dispose()
+
+
 def cmd_ablate(args) -> int:
     engine = ablation_engine(args.db)
     try:
@@ -223,6 +279,26 @@ def main(argv: list[str] | None = None) -> int:
                    help="saida em JSON")
     p.add_argument("--out", default=None, help="grava relatorio markdown")
     p.set_defaults(fn=cmd_ablate)
+
+    p = sub.add_parser("flows", help="agente de analise de trafego")
+    fsub = p.add_subparsers(dest="flows_cmd", required=True)
+    fp = fsub.add_parser("ingest", help="ingere arquivo de fluxos e detecta")
+    fp.add_argument("file", help="CSV ou JSONL de fluxos")
+    fp.add_argument("--no-detect", action="store_true",
+                    help="so armazena, sem rodar detectores")
+    fp.set_defaults(fn=cmd_flows_ingest)
+    fsub.add_parser("detect", help="roda detectores nos fluxos armazenados") \
+        .set_defaults(fn=cmd_flows_detect)
+
+    p = sub.add_parser("eval-flows",
+                       help="avalia detectores contra o gabarito do dataset")
+    p.add_argument("--flows", default="data/netflow_flows.csv")
+    p.add_argument("--devices", default="data/devices.csv")
+    p.add_argument("--incidents", default="data/incidents.csv")
+    p.add_argument("--db", default="sqlite://",
+                   help="banco da avaliacao (padrao: sqlite temporario)")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(fn=cmd_eval_flows)
 
     p = sub.add_parser("serve", help="sobe o painel")
     p.add_argument("--port", type=int, default=8080)

@@ -13,6 +13,13 @@ class Access:
     site: str
     credentials: tuple[tuple[str, str, str], ...]
 
+    REQUIRED_ROLES = ("suricata", "dhcp", "operator")
+    OPTIONAL_ROLES = ("flows",)
+
+    @property
+    def roles(self) -> frozenset[str]:
+        return frozenset(role for role, _, _ in self.credentials)
+
     @classmethod
     def from_env(cls):
         if "NOID_ACCESS_JSON" not in environ:
@@ -22,17 +29,19 @@ class Access:
             site = config["site"]
             if not isinstance(site, str) or not site.strip() or len(site) > 60:
                 raise ValueError
+            allowed = set(cls.REQUIRED_ROLES) | set(cls.OPTIONAL_ROLES)
             credentials = tuple(
                 (role, name, token)
-                for role in ("suricata", "dhcp", "operator")
-                for name, token in config[role].items()
+                for role in allowed
+                for name, token in config.get(role, {}).items()
             )
             if any(not name.strip() or len(name) > 40 or
                    not isinstance(token, str) or len(token) < 24 or
                    not token.isascii() or any(c.isspace() for c in token)
                    for _, name, token in credentials):
                 raise ValueError
-            if {role for role, _, _ in credentials} != {"suricata", "dhcp", "operator"}:
+            roles = {role for role, _, _ in credentials}
+            if not set(cls.REQUIRED_ROLES) <= roles or not roles <= allowed:
                 raise ValueError
             if len({token for _, _, token in credentials}) != len(credentials):
                 raise ValueError

@@ -27,7 +27,7 @@ from sqlalchemy.exc import IntegrityError
 from . import actions as act
 from .access import Access
 from .connector import ConnectorError, SimConnector, connector_factory, get_knobs
-from .correlate import attach_observation
+from .correlate import attach_observation, correlate_pending
 from .db import (
     action_events,
     actions,
@@ -42,6 +42,8 @@ from .db import (
     observations,
     session,
 )
+from .detect import detect_flows, emit_alerts
+from .flowio import FLOW_SOURCE as FLOW_FEED_SOURCE, load_flows, parse_flow
 from .ingest import _event_key, eve_already_ingested, insert_eve_alert
 from .remediation import LabRemediationPolicy
 from .dhcp_api import register_dhcp_routes
@@ -117,6 +119,10 @@ class RevertRequest(BaseModel):
     operator: str | None = Field(default=None, min_length=1, max_length=80, pattern=r"\S")
 
 
+class FlowBatch(BaseModel):
+    flows: list[dict] = Field(min_length=1, max_length=1000)
+
+
 def create_app(engine: Engine) -> FastAPI:
     access = Access.from_env()
     mode, connector = connector_factory(authenticated=access is not None)
@@ -174,7 +180,13 @@ def create_app(engine: Engine) -> FastAPI:
             role = {
                 ("POST", "/api/events/suricata"): "suricata",
                 ("POST", "/api/device-observations/dhcp"): "dhcp",
-            }.get((request.method, request.url.path), "operator")
+            }.get((request.method, request.url.path))
+            if role is None and (request.method, request.url.path) == \
+                    ("POST", "/api/flows"):
+                # sensor de fluxo dedicado quando configurado; senao,
+                # a credencial de suricata tambem alimenta o feed.
+                role = "flows" if "flows" in access.roles else "suricata"
+            role = role or "operator"
             try:
                 request.state.actor = access.require(request, role)
             except HTTPException as exc:
@@ -239,6 +251,25 @@ def create_app(engine: Engine) -> FastAPI:
                         raise
                 return JSONResponse({"status": "duplicate"}, status_code=200)
         return result
+
+    @app.post("/api/flows", status_code=201)
+    def ingest_flows(batch: FlowBatch, request: Request):
+        """Feed de fluxos do sensor de trafego: armazena, detecta e
+        enfileira os alertas para o worker (ou correlaciona inline sem
+        auth, como no ingest de EVE)."""
+        records = [r for r in (parse_flow(d) for d in batch.flows)
+                   if r is not None]
+        actor = getattr(request.state, "actor", None)
+        source = (FLOW_FEED_SOURCE if actor is None else
+                  "flow:" + sha256(actor.encode()).hexdigest()[:36])
+        with ingress_lock, session(engine) as conn:
+            stats = load_flows(conn, records, source=source,
+                               site=access.site if access else "lab")
+            alerts = detect_flows(conn)
+            emit = emit_alerts(conn, alerts, enqueue=access is not None)
+            correlated = 0 if access is not None else correlate_pending(conn)
+        return {"flows": stats, "alerts": emit,
+                "correlated": correlated}
 
     @app.get("/api/events/{event_id}")
     def event_status(event_id: int):
