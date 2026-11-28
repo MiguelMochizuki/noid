@@ -2,6 +2,13 @@
 # Native nftables end-to-end test. All firewall changes are sandboxed in Docker.
 set -eu
 
+recovery="${NOID_TEST_POSTGRES_RECOVERY:-0}"
+case "$recovery" in 0|1) ;; *) exit 2 ;; esac
+if [ "$recovery" = 1 ] && [ "${NOID_TEST_TIMEOUT_FIRST_REMOVE:-0}" = 1 ]; then
+    echo 'Select only one fault injection scenario.' >&2
+    exit 2
+fi
+
 repo=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 context=$(mktemp -d)
 prefix="noid-native-nft-$(basename "$context" | tr '[:upper:]' '[:lower:]')"
@@ -10,14 +17,21 @@ image="$prefix:lab"
 server="$prefix-server"
 target="$prefix-target"
 neighbor="$prefix-neighbor"
+postgres="$prefix-db"
 
 cleanup() {
     status=$?
     trap - EXIT
     if [ "$status" -ne 0 ]; then
         docker logs "$server" >&2 2>/dev/null || true
+        docker exec "$target" cat /tmp/noid-tcp.log >&2 2>/dev/null || true
+        docker exec "$neighbor" cat /tmp/noid-tcp.log >&2 2>/dev/null || true
+        if [ "$recovery" = 1 ]; then
+            docker exec "$server" cat /tmp/noid-worker.log >&2 || true
+            docker logs "$postgres" >&2 2>/dev/null || true
+        fi
     fi
-    docker rm -f "$server" "$target" "$neighbor" >/dev/null 2>&1 || true
+    docker rm -fv "$server" "$target" "$neighbor" "$postgres" >/dev/null 2>&1 || true
     docker network rm "$network" >/dev/null 2>&1 || true
     docker image rm "$image" >/dev/null 2>&1 || true
     rm -f "$context/pyproject.toml" "$context/Dockerfile"
@@ -33,15 +47,31 @@ cat > "$context/Dockerfile" <<'DOCKERFILE'
 FROM python:3.13-alpine
 RUN apk add --no-cache nftables
 COPY pyproject.toml /tmp/pyproject.toml
-RUN python -c 'import subprocess, sys, tomllib; f = open("/tmp/pyproject.toml", "rb"); subprocess.run([sys.executable, "-m", "pip", "install", "--no-cache-dir", *tomllib.load(f)["project"]["dependencies"]], check=True)'
+ARG NOID_TEST_POSTGRES_RECOVERY=0
+RUN python -c 'import os, subprocess, sys, tomllib; f = open("/tmp/pyproject.toml", "rb"); subprocess.run([sys.executable, "-m", "pip", "install", "--no-cache-dir", *tomllib.load(f)["project"]["dependencies"], *(["psycopg[binary]"] if os.environ["NOID_TEST_POSTGRES_RECOVERY"] == "1" else [])], check=True)'
 DOCKERFILE
-docker build -t "$image" "$context"
+docker build --build-arg "NOID_TEST_POSTGRES_RECOVERY=$recovery" -t "$image" "$context"
 
 access='{"site":"lab","suricata":{"sensor-01":"test-suricata-token-for-qa"},"dhcp":{"dhcp-01":"test-dhcp-token-for-qa-only"},"operator":{"operator-01":"test-operator-token-for-qa"}}'
 docker network create --internal "$network" >/dev/null
+database_url=sqlite:////tmp/noid-native.db
+if [ "$recovery" = 1 ]; then
+    docker run -d --name "$postgres" --network "$network" \
+      -e POSTGRES_USER=noid -e POSTGRES_PASSWORD=noid-lab-test -e POSTGRES_DB=noid \
+      postgres:17-alpine >/dev/null
+    tries=0
+    until docker exec "$postgres" pg_isready -h 127.0.0.1 -U noid -d noid >/dev/null 2>&1; do
+        tries=$((tries + 1))
+        [ "$tries" -lt 40 ] || exit 1
+        sleep 0.5
+    done
+    db_ip=$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$postgres")
+    test -n "$db_ip"
+    database_url="postgresql+psycopg://noid:noid-lab-test@$db_ip:5432/noid"
+fi
 docker run -d --name "$server" --network "$network" --cap-drop ALL --cap-add NET_ADMIN \
     --mount "type=bind,src=$repo/src,dst=/noid/src,readonly" \
-    -e PYTHONPATH=/noid/src -e NOID_DATABASE_URL=sqlite:////tmp/noid-native.db \
+    -e PYTHONPATH=/noid/src -e "NOID_DATABASE_URL=$database_url" -e "NOID_TEST_POSTGRES_RECOVERY=$recovery" \
     -e "NOID_TEST_TIMEOUT_FIRST_REMOVE=${NOID_TEST_TIMEOUT_FIRST_REMOVE:-0}" \
     -e NOID_CONNECTOR=nftables -e NOID_NFT_SEGMENT=iot-cam -e NOID_NFT_PORT=8080 \
     -e "NOID_ACCESS_JSON=$access" -e NOID_AUTO_REMEDIATE=1 \
@@ -53,7 +83,7 @@ docker run -d --name "$server" --network "$network" --cap-drop ALL --cap-add NET
         nft "add rule inet noid_lab ingress ip saddr @blocked_v4 tcp dport 8080 reject with tcp reset"
         mkdir /tmp/www
         printf "noid-ok\n" > /tmp/www/index.html
-        python -m http.server 8080 --bind 0.0.0.0 --directory /tmp/www &
+        python -m http.server 8080 --bind 0.0.0.0 --directory /tmp/www --protocol HTTP/1.1 &
         if [ "$NOID_TEST_TIMEOUT_FIRST_REMOVE" = 1 ]; then
             export NOID_REAL_NFT=$(command -v nft)
             mkdir /tmp/noid-test-bin
@@ -70,8 +100,40 @@ NFT_WRAPPER
             chmod +x /tmp/noid-test-bin/nft
             export PATH="/tmp/noid-test-bin:$PATH"
         fi
+        if [ "$NOID_TEST_POSTGRES_RECOVERY" = 1 ]; then
+            exec sleep 300
+        fi
         exec python -c "from noid.cli import main; raise SystemExit(main())" serve --port 8081
     ' >/dev/null
+if [ "$recovery" = 1 ]; then
+docker exec -i "$server" sh -s <<'SETUP'
+set -eu
+mkdir -p /tmp/noid-crash-bin
+cat > /tmp/noid-crash-bin/nft <<'WRAPPER'
+#!/bin/sh
+if [ "$1" = create ] && [ "$2" = element ] && [ "$3" = inet ] &&
+   [ "$4" = noid_lab ] && [ "$5" = blocked_v4 ]; then
+    printf '%s\n' create >> /tmp/noid-kernel-create-attempts
+    if [ ! -e /tmp/noid-kernel-write ]; then
+        /usr/sbin/nft "$@" || exit "$?"
+        touch /tmp/noid-kernel-write
+        kill -KILL "$(cat /tmp/noid-worker.pid)"
+        exit 0
+    fi
+fi
+exec /usr/sbin/nft "$@"
+WRAPPER
+chmod +x /tmp/noid-crash-bin/nft
+cat > /tmp/noid-launch <<'LAUNCH'
+#!/bin/sh
+export PATH="/tmp/noid-crash-bin:$PATH"
+echo "$$" > /tmp/noid-worker.pid
+exec python -c 'from noid.cli import main; raise SystemExit(main())' serve --port 8081 >>/tmp/noid-worker.log 2>&1
+LAUNCH
+chmod +x /tmp/noid-launch
+SETUP
+docker exec -d "$server" /tmp/noid-launch
+fi
 for client in "$target" "$neighbor"; do
     docker run -d --name "$client" --network "$network" --cap-drop ALL "$image" sleep 120 >/dev/null
 done
@@ -90,6 +152,22 @@ probe() {
     [ "$response" = noid-ok ]
 }
 
+expect_target_blocked() {
+docker exec -i "$target" python - "$server_ip" <<'PY'
+import errno
+import socket
+import sys
+
+try:
+    with socket.create_connection((sys.argv[1], 8080), timeout=2):
+        raise SystemExit("FAIL: target connected during containment")
+except OSError as exc:
+    # A TCP reset in response to SYN normally surfaces as ECONNREFUSED.
+    if exc.errno not in (errno.ECONNREFUSED, errno.ECONNRESET):
+        raise
+PY
+}
+
 ready() {
     attempts=0
     until probe "$1"; do
@@ -103,8 +181,87 @@ ready "$target"
 ready "$neighbor"
 printf '%s\n' 'Baseline: both clients reached the service.'
 
+# Keep one socket per client across all phases. Use raw socket writes so an HTTP
+# client cannot silently reconnect after the kernel rejects a packet.
+start_tcp_client() {
+    docker exec -i "$1" sh -c 'cat > /tmp/noid-tcp.py' <<'PY'
+import http.client
+import select
+import socket
+import sys
+from contextlib import ExitStack
+from pathlib import Path
+from time import monotonic, sleep
+
+host, role = sys.argv[1:]
+base = Path("/tmp")
+
+def exchange(sock):
+    sock.sendall(b"GET / HTTP/1.1\r\nHost: noid-lab\r\nConnection: keep-alive\r\n\r\n")
+    with http.client.HTTPResponse(sock) as response:
+        response.begin()
+        assert not response.will_close, "server did not offer a persistent connection"
+        assert response.status == 200 and response.read() == b"noid-ok\n"
+
+def wait_for(phase):
+    deadline = monotonic() + 40
+    while not (base / f"noid-tcp-{phase}").exists():
+        assert monotonic() < deadline, f"timed out waiting for {phase}"
+        sleep(0.05)
+
+with ExitStack() as sockets:
+    sock = sockets.enter_context(socket.create_connection((host, 8080), timeout=2))
+    exchange(sock)
+    if role == "target":
+        idle = sockets.enter_context(socket.create_connection((host, 8080), timeout=2))
+        exchange(idle)
+    (base / "noid-tcp-ready").touch()
+
+    wait_for("during")
+    if role == "target":
+        try:
+            exchange(sock)
+        except ConnectionResetError:
+            pass
+        else:
+            raise AssertionError("established target socket transferred during containment")
+        assert not select.select([idle], [], [], 0)[0], "idle socket received data or closed"
+    else:
+        exchange(sock)
+    (base / "noid-tcp-during-done").touch()
+
+    wait_for("after")
+    if role == "target":
+        try:
+            exchange(sock)
+        except (ConnectionResetError, BrokenPipeError, http.client.RemoteDisconnected):
+            pass
+        else:
+            raise AssertionError("reset target socket unexpectedly resumed")
+        exchange(idle)
+    else:
+        exchange(sock)
+    (base / "noid-tcp-after-done").touch()
+PY
+    docker exec -d "$1" sh -c 'exec python /tmp/noid-tcp.py "$@" >/tmp/noid-tcp.log 2>&1' sh "$server_ip" "$2"
+}
+
+wait_tcp_client() {
+    attempts=0
+    until docker exec "$1" test -f "/tmp/noid-tcp-$2"; do
+        attempts=$((attempts + 1))
+        [ "$attempts" -lt 40 ] || return 1
+        sleep 0.25
+    done
+}
+
+start_tcp_client "$target" target
+start_tcp_client "$neighbor" neighbor
+wait_tcp_client "$target" ready
+wait_tcp_client "$neighbor" ready
+
 # HTTP client runs inside the server container. The host cannot reach the API.
-incident=$(docker exec -i "$server" python - "$target_ip" <<'PY'
+incident=$(docker exec -i "$server" python - "$target_ip" "$recovery" <<'PY'
 import json
 import sys
 from datetime import datetime, timedelta, timezone
@@ -155,6 +312,9 @@ alert = {
 status, opened = request("/api/events/suricata", "suricata", alert)
 assert status == 201, opened
 event_id = opened["event_id"]
+if sys.argv[2] == "1":
+    print(event_id)
+    sys.exit(0)
 deadline = monotonic() + 20
 while True:
     status, event = request(f"/api/events/{event_id}", "operator")
@@ -180,27 +340,75 @@ assert status == 200 and duplicate["event_id"] == event_id, duplicate
 print(event["incident_id"])
 PY
 )
+if [ "$recovery" = 1 ]; then
+event_id="$incident"
+tries=0
+until docker exec "$server" sh -c 'test -f /tmp/noid-kernel-write && ! kill -0 "$(cat /tmp/noid-worker.pid)" 2>/dev/null'; do
+    tries=$((tries + 1))
+    [ "$tries" -lt 40 ] || exit 1
+    sleep 0.25
+done
+docker exec "$server" nft "get element inet noid_lab blocked_v4 { $target_ip }" >/dev/null
+pending=$(docker exec "$postgres" psql -U noid -d noid -Atc "select id || ':' || incident_id || ':' || status || ':' || coalesce(connector_rule_id, 'none') from actions")
+case "$pending" in
+    *:pending:none) ;;
+    *) echo "Expected rolled back verification with durable pending action, got $pending" >&2; exit 1;;
+esac
+printf '%s\n' "Crash observed: native kernel element exists and PostgreSQL action was $pending."
+action_id=${pending%%:*}
+expect_target_blocked
+probe "$neighbor"
+printf '%s\n' 'While Noid was down: target still blocked; neighbor still reachable.'
+docker exec -d "$server" /tmp/noid-launch
+incident=$(docker exec -i "$server" python - "$event_id" "$action_id" <<'PY'
+import json
+import sys
+from time import monotonic, sleep
+from urllib.error import URLError
+from urllib.request import Request, urlopen
+
+headers = {"Authorization": "Bearer test-operator-token-for-qa"}
+def get(path):
+    with urlopen(Request("http://127.0.0.1:8081" + path, headers=headers), timeout=3) as response:
+        return json.load(response)
+
+deadline = monotonic() + 20
+while monotonic() < deadline:
+    try:
+        event = get(f"/api/events/{sys.argv[1]}")
+        detail = get(f"/api/incidents/{event['incident_id']}")
+    except URLError:
+        sleep(0.1)
+        continue
+    action, = detail["actions"]
+    assert action["id"] == int(sys.argv[2]), detail
+    if action["status"] == "verified":
+        state = get("/api/connector/state")
+        rule, = state["state"]
+        assert not state["simulated"] and rule["rule_id"] == action["connector_rule_id"], state
+        print(event["incident_id"])
+        break
+    sleep(0.1)
+else:
+    raise AssertionError("Worker did not recover its native action")
+PY
+)
+creates=$(docker exec "$server" sh -c 'wc -l < /tmp/noid-kernel-create-attempts')
+test "$creates" -eq 1
+printf '%s\n' 'Recovery: the same PostgreSQL action became verified with exactly one kernel element and one native create.'
+fi
 
 # Verify native state and separate data-plane probes before requesting reversal.
 docker exec "$server" nft "get element inet noid_lab blocked_v4 { $target_ip }" >/dev/null
-expect_target_blocked() {
-docker exec -i "$target" python - "$server_ip" <<'PY'
-import errno
-import socket
-import sys
-
-try:
-    with socket.create_connection((sys.argv[1], 8080), timeout=2):
-        raise SystemExit("FAIL: target connected during containment")
-except OSError as exc:
-    # A TCP reset in response to SYN normally surfaces as ECONNREFUSED.
-    if exc.errno not in (errno.ECONNREFUSED, errno.ECONNRESET):
-        raise
-PY
-}
 expect_target_blocked
 probe "$neighbor"
 printf '%s\n' 'Containment: target blocked by nftables; neighbor still reachable.'
+
+docker exec "$target" touch /tmp/noid-tcp-during
+docker exec "$neighbor" touch /tmp/noid-tcp-during
+wait_tcp_client "$target" during-done
+wait_tcp_client "$neighbor" during-done
+printf '%s\n' 'Established TCP: target socket reset during containment; neighbor used its original socket.'
 
 if [ "${NOID_TEST_TIMEOUT_FIRST_REMOVE:-0}" = 1 ]; then
     docker exec -i "$server" python - "$incident" <<'PY'
@@ -245,6 +453,11 @@ if docker exec "$server" nft "get element inet noid_lab blocked_v4 { $target_ip 
     echo 'FAIL: Noid left the target in the nftables set after reversal' >&2
     exit 1
 fi
+docker exec "$target" touch /tmp/noid-tcp-after
+docker exec "$neighbor" touch /tmp/noid-tcp-after
+wait_tcp_client "$target" after-done
+wait_tcp_client "$neighbor" after-done
+printf '%s\n' 'After reversal: the reset socket stayed unusable; the idle target and the neighbor reused their sockets.'
 probe "$target"
 probe "$neighbor"
-printf '%s\n' 'PASS: native nftables containment blocked the target, preserved the neighbor, and authenticated reversal restored the target.'
+printf '%s\n' 'PASS: native nftables containment blocked the target, preserved the neighbor, and authenticated reversal restored target access on a new connection.'

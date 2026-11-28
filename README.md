@@ -235,3 +235,23 @@ descartável. Apenas o servidor recebe `NET_ADMIN` para o namespace dele.
 O teste verifica a interrupção do alvo, a continuidade do controle e a
 restauração do alvo. O escopo do conector é entrada IPv4 em uma porta do
 laboratório. Outras topologias e firewalls exigem validação própria.
+
+Para verificar recuperação com PostgreSQL e nftables no mesmo laboratório:
+
+```sh
+NOID_TEST_POSTGRES_RECOVERY=1 sh scripts/test-nft-lab.sh
+```
+
+O teste encerra o processo do Noid depois da inclusão do elemento no
+kernel e antes da confirmação no banco. O namespace e o PostgreSQL
+descartáveis permanecem ativos. Ao reiniciar, o worker verifica a mesma
+ação pendente sem criar outro elemento. O teste também confirma o
+bloqueio seletivo e a restauração por reversão autenticada.
+
+Em ambos os modos, o teste mantém sockets HTTP/1.1 abertos antes da
+contenção. O socket do alvo recebe um reset ao trafegar durante a
+contenção e continua inutilizável após a reversão. O alvo volta a
+acessar o serviço por uma nova conexão. O cliente vizinho mantém seu
+socket original durante todo o teste.
+Um segundo socket do alvo fica ocioso durante a contenção e consegue
+voltar a trafegar no mesmo socket depois da reversão nesta topologia.
