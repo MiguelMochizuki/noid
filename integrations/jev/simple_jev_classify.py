@@ -82,7 +82,7 @@ def build_request(model, card, categories, flow, examples):
 
 def post(url, body, key, retries=5):
     data = json.dumps(body).encode()
-    headers = {"Content-Type": "application/json"}
+    headers = {"Content-Type": "application/json", "User-Agent": "noid-jev/0.1"}
     if key:
         headers["Authorization"] = f"Bearer {key}"
     for attempt in range(retries):
@@ -95,7 +95,7 @@ def post(url, body, key, retries=5):
                 time.sleep(2 ** attempt)
                 continue
             return {"error": f"HTTP {e.code}: {e.read()[:300].decode(errors='replace')}"}, attempt
-        except (urllib.error.URLError, TimeoutError) as e:
+        except (urllib.error.URLError, TimeoutError, OSError) as e:
             if attempt < retries - 1:
                 time.sleep(2 ** attempt)
                 continue
