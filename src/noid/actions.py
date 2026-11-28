@@ -26,6 +26,7 @@ from .db import (
     incidents,
     utcnow,
 )
+from .nft_connector import NftConnector
 
 MAX_ATTEMPTS = 3
 ACTIVE_CONTAIN = ("pending", "applied", "verified")
@@ -126,8 +127,9 @@ def _query_settles(conn: Connection, connector: SimConnector, action,
                    approval) -> bool:
     """Consulta o estado antes de repetir: regra ja esta la?"""
     rules = connector.query(approval.target_ip, approval.scope_segment)
-    if any(r["action"] == "contain" for r in rules):
-        rule = next(r for r in rules if r["action"] == "contain")
+    rule = next((r for r in rules if r["action"] == "contain"
+                 and r["applied_by"] == f"noid:action-{action.id}"), None)
+    if rule is not None:
         _set(conn, action.id, status="applied",
              connector_rule_id=rule["rule_id"],
              observed_state=json.dumps(rules, default=str))
@@ -135,6 +137,14 @@ def _query_settles(conn: Connection, connector: SimConnector, action,
                      "estado consultado confirmou a regra")
         return True
     return False
+
+
+def _remove_unrecorded_rule(connector, action, approval) -> None:
+    if isinstance(connector, NftConnector):
+        rule_id = connector.owned_rule_id(
+            approval.target_ip, approval.scope_segment, action.id)
+        if rule_id is not None:
+            connector.remove(rule_id)
 
 
 def execute_contain(conn: Connection, action_id: int,
@@ -152,11 +162,18 @@ def execute_contain(conn: Connection, action_id: int,
         select(incidents).where(incidents.c.id == action.incident_id)
     ).first()
 
+    if approval.valid_until <= utcnow():
+        _remove_unrecorded_rule(connector, action, approval)
+        _set(conn, action.id, status="blocked", last_error="aprovacao expirada")
+        action_event(conn, action.id, "blocked_expired", "aprovacao expirada")
+        return Outcome(ok=False, action_id=action_id, status="blocked")
+
     # Revalida identidade no instante da execucao (RFC: evita bloquear o
     # novo ocupante de um IP realocado).
     res = resolve_asset(conn, approval.target_ip, approval.scope_segment,
                         utcnow())
     if res.kind != "resolved" or res.asset_id != approval.target_asset_id:
+        _remove_unrecorded_rule(connector, action, approval)
         _set(conn, action.id, status="blocked",
              last_error="vinculo IP->ativo mudou ou esta ambiguo")
         action_event(conn, action.id, "blocked_identity",
@@ -172,6 +189,7 @@ def execute_contain(conn: Connection, action_id: int,
         select(assets).where(assets.c.id == approval.target_asset_id)
     ).first()
     if asset.protected:
+        _remove_unrecorded_rule(connector, action, approval)
         _set(conn, action.id, status="blocked",
              last_error="ativo protegido")
         action_event(conn, action.id, "blocked_protected", asset.name)
@@ -181,6 +199,7 @@ def execute_contain(conn: Connection, action_id: int,
     conflict = _check_single_active(conn, action, approval.target_ip,
                                     approval.scope_segment)
     if conflict:
+        _remove_unrecorded_rule(connector, action, approval)
         _set(conn, action.id, status="blocked", last_error=conflict)
         action_event(conn, action.id, "blocked_conflict", conflict)
         return Outcome(ok=False, action_id=action_id, status="blocked",
@@ -268,6 +287,23 @@ def revert(conn: Connection, incident_id: int, operator: str,
             actions.c.status.in_(["applied", "verified"]))
         .order_by(actions.c.id.desc())
     ).first()
+    if contain is None and isinstance(connector, NftConnector):
+        # The write can survive a rollback of the SQL verification transaction.
+        pending = conn.execute(
+            select(actions, approvals.c.target_ip, approvals.c.scope_segment)
+            .join(approvals, actions.c.approval_id == approvals.c.id)
+            .where(actions.c.incident_id == incident_id, actions.c.kind == "contain",
+                   actions.c.status.in_(("pending", "indeterminate")))
+            .order_by(actions.c.id.desc())
+        ).all()
+        for candidate in pending:
+            rule_id = connector.owned_rule_id(
+                candidate.target_ip, candidate.scope_segment, candidate.id)
+            if rule_id is not None:
+                _set(conn, candidate.id, status="applied", connector_rule_id=rule_id)
+                contain = conn.execute(
+                    select(actions).where(actions.c.id == candidate.id)).one()
+                break
     if contain is None:
         raise PolicyError("nenhuma contencao ativa para reverter")
 
@@ -293,6 +329,7 @@ def revert(conn: Connection, incident_id: int, operator: str,
         rules = connector.query(approval.target_ip, approval.scope_segment)
         _set(conn, rid, observed_state=json.dumps(rules, default=str))
         if any(r["rule_id"] == contain.connector_rule_id for r in rules):
+            _set(conn, contain.id, status=contain.status)
             _set(conn, rid, status="indeterminate")
             action_event(conn, rid, "indeterminate",
                          "regra ainda consta apos remocao")
@@ -317,12 +354,18 @@ def revert(conn: Connection, incident_id: int, operator: str,
             action_event(conn, rid, "reverted",
                          "timeout, mas consulta confirmou remocao")
             action_event(conn, contain.id, "reverted", f"via acao {rid}")
+            conn.execute(incidents.update().where(incidents.c.id == incident_id)
+                         .values(status="open"))
+            audit(conn, "noid", "incident_reopened", "incident", incident_id,
+                  "contencao revertida apos timeout")
             return Outcome(ok=True, action_id=rid, status="reverted")
+        _set(conn, contain.id, status=contain.status)
         _set(conn, rid, status="indeterminate", last_error=str(exc))
         action_event(conn, rid, "indeterminate", str(exc))
         return Outcome(ok=False, action_id=rid, status="indeterminate",
                        detail=str(exc))
     except ConnectorError as exc:
+        _set(conn, contain.id, status=contain.status)
         _set(conn, rid, status="failed", last_error=str(exc))
         action_event(conn, rid, "failed", str(exc))
         return Outcome(ok=False, action_id=rid, status="failed",

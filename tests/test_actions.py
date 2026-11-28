@@ -1,11 +1,13 @@
 """Ciclo da acao: aprovacao, revalidacao de identidade, timeout com
 consulta de estado, ativo protegido, uma acao por alvo, expiracao."""
 
+from datetime import timedelta
+
 import pytest
 from sqlalchemy import func, select, update
 
 from noid import actions as act
-from noid.connector import SimConnector, set_knob
+from noid.connector import ConnectorError, SimConnector, set_knob
 from noid.db import (
     action_events,
     actions,
@@ -17,6 +19,8 @@ from noid.db import (
     session,
     utcnow,
 )
+
+from noid.nft_connector import NftConnector
 
 
 def _incident_id(conn, src_ip, segment="iot-cam"):
@@ -183,14 +187,15 @@ def test_one_action_per_target(replayed):
         assert len(sim.query("10.20.30.41", "iot-cam")) == 1
 
 
-def test_expired_containment_auto_reverts_on_reconcile(replayed):
+def test_expired_containment_auto_reverts_on_reconcile(replayed, monkeypatch):
     with session(replayed) as conn:
         sim = SimConnector(conn)
         iid = _incident_id(conn, "10.20.30.41")
-        approval_id = act.approve(conn, iid, "ana", -1, "k-exp")
+        approval_id = act.approve(conn, iid, "ana", 60, "k-exp")
         action = _action_for_approval(conn, approval_id)
         assert act.execute_contain(conn, action.id, sim).ok
 
+        monkeypatch.setattr(act, "utcnow", lambda: action.expires_at + timedelta(seconds=1))
         report = act.reconcile(conn, sim)
         assert report["expired_reverted"] == 1
         assert sim.query("10.20.30.41", "iot-cam") == []
@@ -200,3 +205,101 @@ def test_expired_containment_auto_reverts_on_reconcile(replayed):
         contain = conn.execute(
             select(actions).where(actions.c.id == action.id)).first()
         assert contain.status == "reverted"
+
+
+def test_remove_timeout_with_rule_present_allows_another_reversal(replayed):
+    ip, segment = "10.20.30.41", "iot-cam"
+    with session(replayed) as conn:
+        sim = SimConnector(conn)
+        incident_id = _incident_id(conn, ip)
+        approval_id = act.approve(conn, incident_id, "ana", 60, "revert-retry")
+        action_id = _action_for_approval(conn, approval_id).id
+        assert act.execute_contain(conn, action_id, sim).status == "verified"
+        original_rule, = sim.query(ip, segment)
+
+        set_knob(conn, "timeout_next", 1)
+        first = act.revert(conn, incident_id, "ana", sim)
+        assert not first.ok and first.status == "indeterminate"
+        assert sim.query(ip, segment) == [original_rule]
+
+    with session(replayed) as conn:
+        sim = SimConnector(conn)
+        assert conn.scalar(select(actions.c.status).where(actions.c.id == action_id)) == "verified"
+        assert conn.scalar(
+            select(incidents.c.status).where(incidents.c.id == incident_id)
+        ) == "contained"
+
+        second = act.revert(conn, incident_id, "ana", sim)
+        assert second.ok and second.status == "reverted"
+        assert second.action_id != first.action_id
+        assert sim.query(ip, segment) == []
+
+    with session(replayed) as conn:
+        rows = conn.execute(
+            select(actions.c.kind, actions.c.status, actions.c.reverts_action_id)
+            .where(actions.c.incident_id == incident_id)
+            .order_by(actions.c.id)
+        ).all()
+        assert rows == [
+            ("contain", "reverted", None),
+            ("revert", "indeterminate", action_id),
+            ("revert", "reverted", action_id),
+        ]
+        assert conn.scalar(
+            select(incidents.c.status).where(incidents.c.id == incident_id)
+        ) == "open"
+
+
+@pytest.mark.parametrize("recovery", ["operator", "identity_changed", "expired"])
+def test_native_rule_survives_verify_rollback_and_can_be_removed(replayed, monkeypatch, recovery):
+    ip, segment = "10.20.30.41", "iot-cam"
+    native = NftConnector(segment, 8080)
+    with session(replayed) as conn:
+        incident_id = _incident_id(conn, ip)
+        approval_id = act.approve(conn, incident_id, "ana", 1800, "native-recovery")
+        action = _action_for_approval(conn, approval_id)
+
+    elements = []
+    commands = []
+    fail_read = False
+
+    def state():
+        nonlocal fail_read
+        if fail_read:
+            fail_read = False
+            raise ConnectorError("temporary failure reading firewall")
+        return elements.copy()
+
+    def run(*args):
+        nonlocal fail_read
+        commands.append(args[0])
+        if args[0] == "create":
+            elements.append({"ip": ip, "rule_id": f"nft-v4-{ip}-{action.id}"})
+            fail_read = True
+        else:
+            assert args[0] == "delete"
+            elements.clear()
+
+    monkeypatch.setattr(native, "all_state", state)
+    monkeypatch.setattr(native, "_run", run)
+    with pytest.raises(ConnectorError, match="temporary failure"):
+        with session(replayed) as conn:
+            act.execute_contain(conn, action.id, native)
+    assert elements
+
+    with session(replayed) as conn:
+        stored = _action_for_approval(conn, approval_id)
+        assert stored.status == "pending" and stored.connector_rule_id is None
+        if recovery == "operator":
+            assert act.revert(conn, incident_id, "ana", native).status == "reverted"
+        else:
+            if recovery == "identity_changed":
+                conn.execute(update(bindings).where(bindings.c.ip == ip)
+                             .values(valid_to=utcnow()))
+            else:
+                monkeypatch.setattr(act, "utcnow",
+                                    lambda: action.expires_at + timedelta(seconds=1))
+            act.reconcile(conn, native)
+            assert _action_for_approval(conn, approval_id).status == "blocked"
+        assert elements == []
+        assert commands == ["create", "delete"]

@@ -26,13 +26,14 @@ from sqlalchemy.exc import IntegrityError
 
 from . import actions as act
 from .access import Access
-from .connector import SimConnector, get_knobs
+from .connector import ConnectorError, SimConnector, connector_factory, get_knobs
 from .correlate import attach_observation
 from .db import (
     action_events,
     actions,
     assets,
     deployment,
+    connector_deployment,
     event_jobs,
     audit,
     audit_log,
@@ -118,9 +119,29 @@ class RevertRequest(BaseModel):
 
 def create_app(engine: Engine) -> FastAPI:
     access = Access.from_env()
+    mode, connector = connector_factory(authenticated=access is not None)
+    simulated = mode == "sim"
+    notice = SIM_BANNER if simulated else "nftables: estado do filtro Linux neste namespace."
     ingress_lock = Lock()
     auto_remediation = LabRemediationPolicy.from_env(access.site if access else "lab")
+    connector_identity = mode
+    if not simulated:
+        native = connector(None)
+        connector_identity = f"{mode}:{native.segment}:{native.port}"
     with session(engine) as conn:
+        stored_mode = conn.scalar(select(connector_deployment.c.mode).where(
+            connector_deployment.c.id == 1,
+        ))
+        if stored_mode is not None and stored_mode != connector_identity:
+            raise ValueError("Database is bound to another connector")
+        if not simulated and stored_mode is None:
+            if conn.scalar(select(actions.c.id).limit(1)) is not None:
+                raise ValueError("Use a fresh database for nftables")
+            if native.all_state():
+                raise ValueError("A new native deployment requires an empty nftables set")
+            conn.execute(connector_deployment.insert().values(
+                id=1, mode=connector_identity,
+            ))
         site = conn.scalar(select(deployment.c.site).where(deployment.c.id == 1))
         if site is not None and (access is None or site != access.site):
             raise ValueError("Database is bound to a secured Noid site")
@@ -135,7 +156,7 @@ def create_app(engine: Engine) -> FastAPI:
         thread = None
         if access is not None:
             thread = Thread(target=run_worker, daemon=True,
-                            args=(engine, ingress_lock, auto_remediation, stop))
+                            args=(engine, ingress_lock, auto_remediation, stop, connector))
             thread.start()
         try:
             yield
@@ -161,13 +182,10 @@ def create_app(engine: Engine) -> FastAPI:
                                     headers=exc.headers)
         return await call_next(request)
 
-    def connector(conn: Connection) -> SimConnector:
-        return SimConnector(conn)
-
     @app.get("/", response_class=HTMLResponse)
     def panel(request: Request):
         with ingress_lock, engine.connect() as conn:
-            return render_panel(conn, request)
+            return render_panel(conn, request, connector(conn), notice)
 
     @app.get("/api/devices")
     def list_devices():
@@ -248,6 +266,8 @@ def create_app(engine: Engine) -> FastAPI:
     @app.post("/incidents/{incident_id}/approve")
     def approve_form(incident_id: int, request: Request, operator: str = Form(...),
                      ttl_seconds: int = Form(1800)):
+        if not simulated:
+            raise HTTPException(409, "Native containment requires the configured policy")
         actor = getattr(request.state, "actor", operator)
         with ingress_lock, session(engine) as conn:
             try:
@@ -305,9 +325,12 @@ def create_app(engine: Engine) -> FastAPI:
     @app.get("/api/connector/state")
     def connector_state_endpoint():
         with ingress_lock, engine.connect() as conn:
-            return {"simulated": True, "notice": SIM_BANNER,
-                    "knobs": get_knobs(conn),
-                    "state": connector(conn).all_state()}
+            try:
+                state = connector(conn).all_state()
+            except ConnectorError as exc:
+                raise HTTPException(503, "Firewall state unavailable") from exc
+            return {"simulated": simulated, "connector": mode, "notice": notice,
+                    "knobs": get_knobs(conn) if simulated else {}, "state": state}
 
     @app.get("/api/audit")
     def audit_endpoint():
@@ -408,11 +431,12 @@ def tag(text: str, cls: str = "") -> str:
     return f'<span class="tag {cls}">{esc(text)}</span>'
 
 
-def render_panel(conn: Connection, request: Request) -> str:
+def render_panel(conn: Connection, request: Request, connector=None, notice=SIM_BANNER) -> str:
     incs = conn.execute(
         select(incidents).order_by(incidents.c.id.desc())).all()
-    state = SimConnector(conn).all_state()
-    knobs = get_knobs(conn)
+    state = (connector or SimConnector(conn)).all_state()
+    simulated = connector is None or isinstance(connector, SimConnector)
+    knobs = get_knobs(conn) if simulated else {}
     audits = conn.execute(
         select(audit_log).order_by(audit_log.c.id.desc()).limit(30)).all()
     flash = request.query_params.get("msg", "")
@@ -422,7 +446,7 @@ def render_panel(conn: Connection, request: Request) -> str:
         "<title>Noid · laboratorio</title>",
         f"<style>{CSS}</style></head><body>",
         "<header><h1>Noid · painel de laboratorio</h1></header>",
-        f"<div class='banner'>&#9888; {esc(SIM_BANNER)}</div>",
+        f"<div class='banner'>&#9888; {esc(notice)}</div>",
         "<main><section>",
     ]
     if flash:
@@ -435,8 +459,8 @@ def render_panel(conn: Connection, request: Request) -> str:
         parts.append(render_incident_card(conn, inc))
 
     parts.append("</section><aside>")
-    parts.append("<div class='card'><h2>Estado do conector "
-                 "(simulado)</h2>")
+    label = "simulado" if simulated else "nftables"
+    parts.append(f"<div class='card'><h2>Estado do conector ({label})</h2>")
     if state:
         parts.append("<table><tr><th>regra</th><th>alvo</th>"
                      "<th>acao</th><th>ate</th></tr>")
@@ -449,7 +473,8 @@ def render_panel(conn: Connection, request: Request) -> str:
         parts.append("</table>")
     else:
         parts.append("<p class='muted'>nenhuma regra aplicada.</p>")
-    parts.append(f"<p class='muted ev'>knobs: {esc(json.dumps(knobs))}</p>")
+    if simulated:
+        parts.append(f"<p class='muted ev'>knobs: {esc(json.dumps(knobs))}</p>")
     parts.append("</div>")
 
     parts.append("<div class='card'><h2>Trilha de auditoria</h2>"
