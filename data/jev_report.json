@@ -1,0 +1,219 @@
+{
+  "threshold": 0.5,
+  "julgados": 1852,
+  "chamadas_com_erro": 0,
+  "geral": {
+    "n": 1852,
+    "tp": 546,
+    "fp": 0,
+    "fn": 296,
+    "tn": 1010,
+    "precisao": 1.0,
+    "recall": 0.6485,
+    "f1": 0.7867
+  },
+  "acerto_categoria": 0.8596,
+  "zero_day": {
+    "n": 1262,
+    "tp": 7,
+    "fp": 0,
+    "fn": 245,
+    "tn": 1010,
+    "precisao": 1.0,
+    "recall": 0.0278,
+    "f1": 0.0541
+  },
+  "por_setor": {
+    "saude": {
+      "n": 552,
+      "tp": 109,
+      "fp": 0,
+      "fn": 95,
+      "tn": 348,
+      "precisao": 1.0,
+      "recall": 0.5343,
+      "f1": 0.6965
+    },
+    "banco": {
+      "n": 684,
+      "tp": 192,
+      "fp": 0,
+      "fn": 130,
+      "tn": 362,
+      "precisao": 1.0,
+      "recall": 0.5963,
+      "f1": 0.7471
+    },
+    "educacao": {
+      "n": 616,
+      "tp": 245,
+      "fp": 0,
+      "fn": 71,
+      "tn": 300,
+      "precisao": 1.0,
+      "recall": 0.7753,
+      "f1": 0.8734
+    }
+  },
+  "por_categoria": {
+    "BENIGN": {
+      "n": 1010,
+      "detectados_como_anomalia": 0,
+      "categoria_correta": 1010,
+      "categoria_mais_prevista": "BENIGN"
+    },
+    "beaconing_c2": {
+      "n": 72,
+      "detectados_como_anomalia": 1,
+      "categoria_correta": 0,
+      "categoria_mais_prevista": "comunicacao_pais_incomum"
+    },
+    "botnet_c2_mirai": {
+      "n": 90,
+      "detectados_como_anomalia": 90,
+      "categoria_correta": 90,
+      "categoria_mais_prevista": "botnet_c2_mirai"
+    },
+    "brute_force_ssh": {
+      "n": 90,
+      "detectados_como_anomalia": 90,
+      "categoria_correta": 90,
+      "categoria_mais_prevista": "brute_force_ssh"
+    },
+    "comunicacao_pais_incomum": {
+      "n": 24,
+      "detectados_como_anomalia": 15,
+      "categoria_correta": 23,
+      "categoria_mais_prevista": "comunicacao_pais_incomum"
+    },
+    "cryptomining": {
+      "n": 90,
+      "detectados_como_anomalia": 90,
+      "categoria_correta": 90,
+      "categoria_mais_prevista": "cryptomining"
+    },
+    "ddos_participacao": {
+      "n": 90,
+      "detectados_como_anomalia": 90,
+      "categoria_correta": 90,
+      "categoria_mais_prevista": "ddos_participacao"
+    },
+    "dns_tunneling": {
+      "n": 90,
+      "detectados_como_anomalia": 0,
+      "categoria_correta": 0,
+      "categoria_mais_prevista": "comunicacao_pais_incomum"
+    },
+    "exfiltracao_dados": {
+      "n": 27,
+      "detectados_como_anomalia": 27,
+      "categoria_correta": 27,
+      "categoria_mais_prevista": "exfiltracao_dados"
+    },
+    "movimento_lateral_smb": {
+      "n": 89,
+      "detectados_como_anomalia": 49,
+      "categoria_correta": 76,
+      "categoria_mais_prevista": "movimento_lateral_smb"
+    },
+    "port_scan_interno": {
+      "n": 90,
+      "detectados_como_anomalia": 88,
+      "categoria_correta": 90,
+      "categoria_mais_prevista": "port_scan_interno"
+    },
+    "ransomware_smb": {
+      "n": 90,
+      "detectados_como_anomalia": 6,
+      "categoria_correta": 6,
+      "categoria_mais_prevista": "BENIGN"
+    }
+  },
+  "por_incidente": [
+    {
+      "device_id": "BAN-007",
+      "anomaly_type": "dns_tunneling",
+      "fluxos_julgados": 90,
+      "fluxos_detectados": 0,
+      "detectado": false
+    },
+    {
+      "device_id": "BAN-009",
+      "anomaly_type": "botnet_c2_mirai",
+      "fluxos_julgados": 26,
+      "fluxos_detectados": 26,
+      "detectado": true
+    },
+    {
+      "device_id": "BAN-009",
+      "anomaly_type": "ddos_participacao",
+      "fluxos_julgados": 90,
+      "fluxos_detectados": 90,
+      "detectado": true
+    },
+    {
+      "device_id": "BAN-011",
+      "anomaly_type": "movimento_lateral_smb",
+      "fluxos_julgados": 89,
+      "fluxos_detectados": 49,
+      "detectado": true
+    },
+    {
+      "device_id": "BAN-014",
+      "anomaly_type": "exfiltracao_dados",
+      "fluxos_julgados": 27,
+      "fluxos_detectados": 27,
+      "detectado": true
+    },
+    {
+      "device_id": "EDU-042",
+      "anomaly_type": "cryptomining",
+      "fluxos_julgados": 90,
+      "fluxos_detectados": 90,
+      "detectado": true
+    },
+    {
+      "device_id": "EDU-044",
+      "anomaly_type": "brute_force_ssh",
+      "fluxos_julgados": 90,
+      "fluxos_detectados": 90,
+      "detectado": true
+    },
+    {
+      "device_id": "EDU-046",
+      "anomaly_type": "botnet_c2_mirai",
+      "fluxos_julgados": 64,
+      "fluxos_detectados": 64,
+      "detectado": true
+    },
+    {
+      "device_id": "EDU-053",
+      "anomaly_type": "beaconing_c2",
+      "fluxos_julgados": 72,
+      "fluxos_detectados": 1,
+      "detectado": true
+    },
+    {
+      "device_id": "SAU-024",
+      "anomaly_type": "port_scan_interno",
+      "fluxos_julgados": 90,
+      "fluxos_detectados": 88,
+      "detectado": true
+    },
+    {
+      "device_id": "SAU-027",
+      "anomaly_type": "comunicacao_pais_incomum",
+      "fluxos_julgados": 24,
+      "fluxos_detectados": 15,
+      "detectado": true
+    },
+    {
+      "device_id": "SAU-034",
+      "anomaly_type": "ransomware_smb",
+      "fluxos_julgados": 90,
+      "fluxos_detectados": 6,
+      "detectado": true
+    }
+  ],
+  "incidentes_detectados": "11/12"
+}
