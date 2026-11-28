@@ -49,6 +49,18 @@ VLANs: `5` = servidores, `10` = estações, `20` = IoT. Coluna `is_iot`: 1 = IoT
 
 IPs maliciosos usam faixas de documentação (RFC 5737: 192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24), então nenhum IP real é acusado.
 
+## Para o front-end e o back-end
+
+| Quem | Lê | Para quê |
+|---|---|---|
+| Dashboard: visão geral | `devices.csv` | Mapa dos 55 dispositivos por setor, com `status` e `pior_severidade` |
+| Dashboard: linha do tempo | `netflow_flows.csv` (`ts_start`, `device_id`, `risk_score`, `classe`) | Gráfico de fluxos por hora e destaque das anomalias |
+| Dashboard: resultado da IA | `netflow_flows_jev.csv` (`jev_verdict`, `jev_category`, `jev_p_attack`) | O que o Jev classificou e se acertou (`jev_acerto_binario`) |
+| Dashboard: auditoria | `prev_hash`, `record_hash` + `data_generator/verify_chain.py` | Selo "log íntegro" e aviso de adulteração na linha exata |
+| Agente (back-end) | `incidents.csv` | Gabarito para medir quantos incidentes foram detectados |
+
+O `netflow_flows_jev.csv` só existe depois de rodar `integrations/jev/run_simple_jev.sh` ou `run_jev.sh`.
+
 ## Limitações (para levar em conta na avaliação)
 
 - Cerca de 17% dos fluxos são anômalos, bem acima de redes reais (<1%). Isso deixa o dashboard visualmente demonstrável, mas infla métricas de precisão. Para testar o modelo, vale reamostrar NORMAL ou subir as taxas em `normal_flows`.
