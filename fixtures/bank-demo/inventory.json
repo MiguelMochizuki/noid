@@ -1,0 +1,35 @@
+{
+  "site": "lab",
+  "assets": [
+    {"name": "open-finance-aggregator-01", "type": "api-gateway", "criticality": "high",
+     "hostname": "aggregator-01.bankmock.local",
+     "bindings": [
+       {"segment": "bank-api", "ip": "10.90.0.11", "valid_from": "2020-01-01T00:00:00Z",
+        "source": "inventory", "confidence": 95}
+     ]},
+    {"name": "open-finance-aggregator-02", "type": "api-gateway", "criticality": "high",
+     "hostname": "aggregator-02.bankmock.local",
+     "bindings": [
+       {"segment": "bank-api", "ip": "10.90.0.12", "valid_from": "2020-01-01T00:00:00Z",
+        "source": "inventory", "confidence": 95}
+     ]},
+    {"name": "open-finance-aggregator-03", "type": "api-gateway", "criticality": "high",
+     "hostname": "aggregator-03.bankmock.local",
+     "bindings": [
+       {"segment": "bank-api", "ip": "10.90.0.13", "valid_from": "2020-01-01T00:00:00Z",
+        "source": "inventory", "confidence": 95}
+     ]},
+    {"name": "open-finance-aggregator-04", "type": "api-gateway", "criticality": "high",
+     "hostname": "aggregator-04.bankmock.local",
+     "bindings": [
+       {"segment": "bank-api", "ip": "10.90.0.14", "valid_from": "2020-01-01T00:00:00Z",
+        "source": "inventory", "confidence": 95}
+     ]},
+    {"name": "ledger-api-01", "type": "core-banking-api", "criticality": "critical",
+     "protected": true, "hostname": "ledger-01.bankmock.local",
+     "bindings": [
+       {"segment": "bank-api", "ip": "10.90.8.20", "valid_from": "2020-01-01T00:00:00Z",
+        "source": "inventory", "confidence": 99}
+     ]}
+  ]
+}

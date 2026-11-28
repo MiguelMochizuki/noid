@@ -16,6 +16,7 @@ class ProblemType(StrEnum):
     MINING = "cryptomining"
     SSH = "brute_force_ssh"
     COUNTRY = "comunicacao_pais_incomum"
+    BANK_MICRODEBIT = "debito_1c_massivo"
     IRC = "irc_suspeito"
     TOR = "relay_tor"
     ANON = "anonimizador"
@@ -40,6 +41,7 @@ LABELS = {
     ProblemType.MODBUS: "Modbus externo", ProblemType.BOTNET: "Contato com botnet",
     ProblemType.DNS_BURST: "Pico de respostas NXDOMAIN", ProblemType.DESTINATION: "Destino sinalizado",
     ProblemType.SCHEDULE: "Conexão fora do horário", ProblemType.IDENTITY: "Origem sem identidade",
+    ProblemType.BANK_MICRODEBIT: "Microdébitos em massa",
     ProblemType.DEMO: "Alerta sintético", ProblemType.OTHER: "Outras assinaturas",
 }
 BY_ID = {str(key): ProblemType(kind) for key, (_, kind) in DETECTORS.items()}

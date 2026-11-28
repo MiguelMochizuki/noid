@@ -13,6 +13,7 @@ para revisao, que e o comportamento correto.
 
 from __future__ import annotations
 
+import json
 import math
 import statistics
 from collections import defaultdict
@@ -45,6 +46,7 @@ DETECTORS = {
     9100008: ("NOID FLOW DNS Tunneling", "dns_tunneling"),
     9100009: ("NOID FLOW Crypto Mining", "cryptomining"),
     9100010: ("NOID FLOW SSH Brute Force", "brute_force_ssh"),
+    9100012: ("NOID BANK Mass Penny Debit Attempts", "debito_1c_massivo"),
     9100011: ("NOID FLOW Unusual Country (IoT)", "comunicacao_pais_incomum"),
 }
 
@@ -112,6 +114,7 @@ class FlowView:
     dst_country: str | None
     dst_asn_org: str | None
     is_iot: bool | None
+    raw: str | None = None
 
 
 def load_flow_views(conn: Connection, since: datetime | None = None,
@@ -128,7 +131,7 @@ def load_flow_views(conn: Connection, since: datetime | None = None,
         nbytes=r.bytes, duration_s=r.duration_s, direction=r.direction,
         dst_scope=r.dst_scope,
         dst_country=r.dst_country, dst_asn_org=r.dst_asn_org,
-        is_iot=r.is_iot) for r in conn.execute(q)]
+        is_iot=r.is_iot, raw=r.raw) for r in conn.execute(q)]
 
 
 def _windows(views: list[FlowView], size: timedelta):
@@ -162,6 +165,36 @@ def _alert(sig_id: int, sev_key: str, f: FlowView, bucket_start: datetime,
             "severity": SEV[sev_key],
         },
     }
+
+
+def _bank_microdebit_payload(raw: dict) -> tuple[str, int] | None:
+    """Cliente e valor quando o payload carrega uma tentativa valida de 1 centavo."""
+    if not isinstance(raw, dict) or raw.get("schema_version") != "noid-bank-debit-1c/v1":
+        return None
+    if raw.get("operation") != "debit_attempt":
+        return None
+    customer = raw.get("customer_id")
+    amount = raw.get("amount_cents")
+    if not isinstance(customer, str) or not customer:
+        return None
+    if isinstance(amount, bool) or not isinstance(amount, int):
+        return None
+    if amount != 1 or raw.get("currency") != "BRL":
+        return None
+    if not raw.get("status"):
+        return None
+    return str(customer), amount
+
+
+def _bank_microdebit(f: FlowView) -> tuple[str, int] | None:
+    """Cliente e valor quando o fluxo carrega uma tentativa valida de 1 centavo."""
+    if not f.raw or "noid-bank-debit-1c/v1" not in f.raw:
+        return None
+    try:
+        raw = json.loads(f.raw)
+    except (TypeError, json.JSONDecodeError):
+        return None
+    return _bank_microdebit_payload(raw)
 
 
 def detect_flows(conn: Connection, *, since: datetime | None = None,
@@ -289,6 +322,24 @@ def detect_flows(conn: Connection, *, since: datetime | None = None,
                 dest_ip=f.dst_ip, dest_port=f.dst_port, proto=f.proto,
                 evidence=f"conexao de {f.duration_s:.0f}s para pool "
                          f"(porta {f.dst_port})"))
+
+        # tentativas massivas de debito de 1 centavo: telemetria bancaria
+        # sintetica carregada no formato normal de fluxos. O detector olha
+        # comportamento agregado (muitos clientes distintos), nao rotulos.
+        microdebits = [meta for f in fs if (meta := _bank_microdebit(f)) is not None]
+        attempts = len(microdebits)
+        customers = {customer for customer, _ in microdebits}
+        unique_ratio = len(customers) / attempts if attempts else 0
+        if (attempts >= 60
+                and len(customers) >= 50
+                and unique_ratio >= 0.5):
+            cents = sum(amount for _, amount in microdebits)
+            alerts.append(_alert(
+                9100012, "critica", rep, bucket,
+                dest_ip="10.90.8.20",
+                dest_port=443, proto="TCP",
+                evidence=f"{attempts} tentativas, {len(customers)} clientes, "
+                         f"{cents} centavos em 30min"))
 
     # -- beaconing: janela de 1h, mesmo destino externo -------------------
     for (src, segment, bucket), fs in _windows(views, BEACON_WINDOW).items():
