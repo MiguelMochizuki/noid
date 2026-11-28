@@ -81,8 +81,10 @@ reversão, a ausência da regra no simulador.
 
 No painel do simulador, **Gerar relatório de prontidão** abre o formulário
 para cada participante. Informe o nome do projeto e, se houver, o escopo.
-Selecione um incidente revertido para incluir seu dossiê como exemplo de
-laboratório. Sem exemplo, o relatório mostra as lacunas da autoavaliação.
+Quando há incidentes com reversão confirmada, o formulário pré-seleciona o
+primeiro da lista e inclui seu dossiê como exemplo de laboratório. Escolha
+**Sem exemplo de laboratório** para baixar apenas o diagnóstico de lacunas.
+Essa opção já vem selecionada quando a lista está vazia.
 **Gerar e baixar HTML** salva um arquivo que pode ser aberto offline.
 
 ### Atraso/timeout do conector

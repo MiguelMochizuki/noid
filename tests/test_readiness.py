@@ -1,12 +1,40 @@
 """End-to-end coverage for offline readiness reports."""
 
 from html import escape
+from html.parser import HTMLParser
 
 from fastapi.testclient import TestClient
 
 from noid.api import create_app
 
 from test_noid_e2e import OfflineDossier
+
+
+def default_sample(form):
+    class Options(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.values = []
+            self.selected = None
+            self.in_sample_select = False
+
+        def handle_starttag(self, tag, attrs):
+            attrs = dict(attrs)
+            if tag == "select":
+                self.in_sample_select = attrs.get("name") == "incident_id"
+            if tag == "option" and self.in_sample_select and "disabled" not in attrs:
+                self.values.append(attrs["value"])
+                if "selected" in attrs:
+                    self.selected = attrs["value"]
+
+        def handle_endtag(self, tag):
+            if tag == "select":
+                self.in_sample_select = False
+
+    options = Options()
+    options.feed(form)
+    options.close()
+    return options.selected if options.selected is not None else options.values[0]
 
 
 def parse_download(response):
@@ -31,6 +59,7 @@ def test_readiness_with_no_participant_evidence(engine):
         form = client.get("/readiness")
         assert form.status_code == 200
         assert "project" in form.text
+        assert default_sample(form.text) == ""
         assert client.post("/readiness", data={"scope": "Site"}).status_code == 422
         assert client.post("/readiness", data={"project": "   "}).status_code == 422
 
@@ -57,9 +86,14 @@ def test_readiness_embeds_verified_simulator_evidence(replayed):
         assert "Incidente #1 ·" not in client.get("/readiness").text
         assert client.post("/readiness", data=fields).status_code == 409
         assert client.post("/incidents/1/revert", data={"operator": "ana"}).status_code == 200
-        assert "Incidente #1 ·" in client.get("/readiness").text
+        form = client.get("/readiness")
+        selected_sample = default_sample(form.text)
+        assert selected_sample == "1"
 
-        response = client.post("/readiness", data=fields)
+        response = client.post("/readiness", data={
+            **fields, "incident_id": selected_sample,
+        })
+        without_sample = client.post("/readiness", data={**fields, "incident_id": ""})
 
     document = parse_download(response)
     assert escape(project) in response.text
@@ -72,3 +106,4 @@ def test_readiness_embeds_verified_simulator_evidence(replayed):
     assert "<td>reverted</td>" in response.text
     assert {"obs-1", "timeline", "acao-1", "acao-2"} <= set(document.links)
     assert any(anchor.startswith("log-") for anchor in document.links)
+    assert "obs-1" not in parse_download(without_sample).ids
