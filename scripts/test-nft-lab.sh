@@ -32,6 +32,14 @@ case "$crash_before_delete" in 0|1) ;; *) exit 2 ;; esac
 if [ "$crash_before_delete" = 1 ]; then
     reversal_recovery=1
 fi
+expire_after_exhausted_deletes="${NOID_TEST_POSTGRES_EXPIRE_AFTER_EXHAUSTED_DELETES:-0}"
+case "$expire_after_exhausted_deletes$reversal_recovery" in
+    00|01|10) ;;
+    *) echo 'Expiry after exhausted deletes is a separate reversal scenario.' >&2; exit 2 ;;
+esac
+if [ "$expire_after_exhausted_deletes" = 1 ]; then
+    reversal_recovery=1
+fi
 timeout_remove="${NOID_TEST_TIMEOUT_FIRST_REMOVE:-0}"
 case "$recovery$reversal_recovery$timeout_remove" in
     000|100|010|001) ;;
@@ -141,6 +149,7 @@ docker run -d --name "$server" --network "$network" --cap-drop ALL --cap-add NET
     -e PYTHONPATH=/noid/src -e "NOID_DATABASE_URL=$database_url" -e "NOID_TEST_POSTGRES_RECOVERY=$recovery" \
     -e "NOID_TEST_POSTGRES_CRASH_BEFORE_CREATE=$crash_before_create" \
     -e "NOID_TEST_POSTGRES_CRASH_BEFORE_DELETE=$crash_before_delete" \
+    -e "NOID_TEST_POSTGRES_EXPIRE_AFTER_EXHAUSTED_DELETES=$expire_after_exhausted_deletes" \
     -e "NOID_TEST_POSTGRES_REVERSAL_RECOVERY=$reversal_recovery" -e "NOID_TEST_TIMEOUT_FIRST_REMOVE=$timeout_remove" \
     -e NOID_CONNECTOR=nftables -e NOID_NFT_SEGMENT=iot-cam -e NOID_NFT_PORT=8080 \
     -e "NOID_ACCESS_JSON=$access" -e NOID_AUTO_REMEDIATE=1 \
@@ -180,6 +189,14 @@ set -eu
 mkdir -p /tmp/noid-crash-bin
 cat > /tmp/noid-crash-bin/nft <<'WRAPPER'
 #!/bin/sh
+# Shorten only the kernel TTL for the expiry test; let nftables expire it naturally.
+if [ "$NOID_TEST_POSTGRES_EXPIRE_AFTER_EXHAUSTED_DELETES" = 1 ] &&
+   [ "$1" = create ] && [ "$2" = element ] && [ "$3" = inet ] &&
+   [ "$4" = noid_lab ] && [ "$5" = blocked_v4 ] && [ "$8" = timeout ]; then
+    ip=$7
+    shift 9
+    exec /usr/sbin/nft create element inet noid_lab blocked_v4 '{' "$ip" timeout 35s "$@"
+fi
 if [ "$NOID_TEST_POSTGRES_RECOVERY" = 1 ] &&
    [ "$1" = create ] && [ "$2" = element ] && [ "$3" = inet ] &&
    [ "$4" = noid_lab ] && [ "$5" = blocked_v4 ]; then
@@ -201,6 +218,10 @@ fi
 if [ "$NOID_TEST_POSTGRES_REVERSAL_RECOVERY" = 1 ] &&
    [ "$1" = delete ] && [ "$2" = element ] && [ "$3" = inet ] &&
    [ "$4" = noid_lab ] && [ "$5" = blocked_v4 ]; then
+    if [ "$NOID_TEST_POSTGRES_EXPIRE_AFTER_EXHAUSTED_DELETES" = 1 ]; then
+        printf '%s\n' delete >> /tmp/noid-kernel-delete-calls
+        exec sleep 10
+    fi
     if [ ! -e /tmp/noid-reversal-crash ]; then
         if [ "$NOID_TEST_POSTGRES_CRASH_BEFORE_DELETE" = 0 ]; then
             /usr/sbin/nft "$@" || exit "$?"
@@ -612,6 +633,83 @@ PY
     expect_target_blocked
     probe "$neighbor"
     printf '%s\n' 'Paused: existing rule remained active before manual reversal.'
+fi
+
+if [ "$expire_after_exhausted_deletes" = 1 ]; then
+    reversal_id=$(docker exec -i "$server" python - "$incident" <<'PY'
+import json
+import sys
+from urllib.request import Request, urlopen
+
+headers = {"Authorization": "Bearer test-operator-token-for-qa"}
+url = f"http://127.0.0.1:8081/api/incidents/{int(sys.argv[1])}/revert"
+with urlopen(Request(url, headers=headers, method="POST"), timeout=8) as response:
+    result = json.load(response)
+assert not result["ok"] and result["status"] == "indeterminate", result
+assert "timed out" in result["detail"], result
+print(result["action_id"])
+PY
+    )
+    max_attempts=$(docker exec "$server" python -c 'from noid.actions import MAX_ATTEMPTS; print(MAX_ATTEMPTS)')
+    read_reversal() {
+        docker exec "$postgres" psql -U noid -d noid -Atc \
+            "select id || ':' || status || ':' || attempts from actions where kind = 'revert'"
+    }
+    expected="$reversal_id:indeterminate:$max_attempts"
+    tries=0
+    until [ "$(read_reversal)" = "$expected" ]; do
+        tries=$((tries + 1))
+        [ "$tries" -lt 100 ] || { echo 'Expected the reversal to exhaust removal attempts' >&2; exit 1; }
+        sleep 0.25
+    done
+    docker exec "$server" nft "get element inet noid_lab blocked_v4 { $target_ip }" >/dev/null
+    expect_target_blocked
+    probe "$neighbor"
+    printf '%s\n' "Before expiry: PostgreSQL reversal $expected, kernel rule present."
+    docker exec -i "$server" python - "$incident" "$reversal_id" "$max_attempts" <<'PY'
+import json
+import sys
+from time import monotonic, sleep
+from urllib.request import Request, urlopen
+
+incident_id, reversal_id, max_attempts = map(int, sys.argv[1:])
+headers = {"Authorization": "Bearer test-operator-token-for-qa"}
+
+def get(path):
+    with urlopen(Request("http://127.0.0.1:8081" + path, headers=headers), timeout=3) as response:
+        return json.load(response)
+
+deadline = monotonic() + 50
+while monotonic() < deadline:
+    detail = get(f"/api/incidents/{incident_id}")
+    contain, reversal = detail["actions"]
+    assert reversal["id"] == reversal_id and reversal["attempts"] == max_attempts, detail
+    assert reversal["reverts_action_id"] == contain["id"], detail
+    if reversal["status"] == "reverted":
+        assert contain["status"] == "reverted", detail
+        assert detail["incident"]["status"] == "open", detail
+        state = get("/api/connector/state")
+        assert not state["simulated"] and state["state"] == [], state
+        break
+    assert reversal["status"] == "indeterminate", detail
+    sleep(0.5)
+else:
+    raise AssertionError("Noid did not complete the exhausted reversal after kernel expiry")
+PY
+    test "$(read_reversal)" = "$reversal_id:reverted:$max_attempts"
+    calls=$(docker exec "$server" sh -c 'wc -l < /tmp/noid-kernel-delete-calls')
+    test "$calls" -eq "$max_attempts"
+    docker exec "$server" test ! -e /tmp/noid-kernel-deletes
+    docker exec "$server" nft -j list set inet noid_lab blocked_v4 |
+        docker exec -i "$server" python -c 'import json, sys; sets = [entry["set"] for entry in json.load(sys.stdin)["nftables"] if "set" in entry]; assert len(sets) == 1 and not sets[0].get("elem"), sets'
+    probe "$target"
+    probe "$neighbor"
+    docker exec "$target" touch /tmp/noid-tcp-after
+    docker exec "$neighbor" touch /tmp/noid-tcp-after
+    wait_tcp_client "$target" after-done
+    wait_tcp_client "$neighbor" after-done
+    printf '%s\n' 'PASS: native expiry completed the same reversal, reopened the incident and preserved the neighbor without a new delete.'
+    exit 0
 fi
 
 first_reversal_id=
