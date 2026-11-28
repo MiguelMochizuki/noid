@@ -410,3 +410,20 @@ def test_native_reversal_at_attempt_limit_only_observes(replayed, monkeypatch):
     elements.clear()
     assert act.reconcile_engine(replayed, lambda _: native)["still_pending"] == []
     assert removes == [rule_id] * act.MAX_ATTEMPTS
+
+
+def test_inbox_credits_an_expiry_reversal_to_the_system(replayed, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from noid.api import create_app
+
+    with session(replayed) as conn:
+        sim = SimConnector(conn)
+        iid = _incident_id(conn, "10.20.30.41")
+        action = _action_for_approval(conn, act.approve(conn, iid, "ana", 60, "k-exp-inbox"))
+        assert act.execute_contain(conn, action.id, sim).ok
+        monkeypatch.setattr(act, "utcnow", lambda: action.expires_at + timedelta(seconds=1))
+        assert act.reconcile(conn, sim)["expired_reverted"] == 1
+    with TestClient(create_app(replayed)) as client:
+        row = next(r for r in client.get("/api/operations").json()["incidents"] if r["id"] == iid)
+    assert (row["action_status"], row["action_actor"]) == ("reverted", "noid:expiry")

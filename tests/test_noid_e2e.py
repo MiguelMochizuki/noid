@@ -334,8 +334,8 @@ def test_operator_reviews_latest_verified_action_once(make_client, lease, alert)
         assert client.post(path, json=payload).status_code == 409
         row, = client.get("/api/operations").json()["incidents"]
         assert row["action_status"] == "reverted" and row["operator"] is None
-        # A reversão não tem aprovação própria; o responsável continua visível.
-        assert row["action_actor"] == responsible
+        # A reversão não tem aprovação própria: o responsável é quem a pediu.
+        assert responsible != "ana" and row["action_actor"] == "ana"
 
 
 def test_operations_inbox_is_limited(make_client, lease, alert):
