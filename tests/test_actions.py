@@ -13,6 +13,7 @@ from noid.db import (
     actions,
     approvals,
     assets,
+    audit_log,
     bindings,
     connector_state,
     incidents,
@@ -349,11 +350,23 @@ def test_native_reversal_recovers_same_intent_after_delete(replayed, monkeypatch
         original = conn.execute(act.open_native_reversals()).one()
         assert conn.scalar(select(incidents.c.status).where(
             incidents.c.id == incident_id)) == "contained"
-        duplicate, _ = act.register_revert(conn, incident_id, "ana", native)
+        duplicate, _ = act.register_revert(conn, incident_id, "bruno", native)
         assert duplicate == original.id
+        assert conn.scalar(select(audit_log.c.actor).where(
+            audit_log.c.event == "revert_retry_requested",
+            audit_log.c.entity == "action",
+            audit_log.c.entity_id == str(original.id),
+        )) == "bruno"
+        assert conn.scalar(select(audit_log.c.actor).where(
+            audit_log.c.event == "revert_requested",
+            audit_log.c.entity == "incident",
+            audit_log.c.entity_id == str(incident_id),
+        )) == ("noid:expiry" if trigger == "expiry" else "ana")
 
     report = act.reconcile_engine(replayed, lambda _: native)
     assert original.id not in report["still_pending"]
+    assert report["expired_reverted"] == (1 if trigger == "expiry" else 0)
+    assert act.reconcile_engine(replayed, lambda _: native)["expired_reverted"] == 0
     assert elements == [{"ip": ip, "rule_id": f"nft-v4-{ip}-999"}]
     with session(replayed) as conn:
         reversal = conn.execute(select(actions).where(actions.c.kind == "revert")).one()

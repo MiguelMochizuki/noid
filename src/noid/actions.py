@@ -19,6 +19,7 @@ from .connector import ConnectorError, ConnectorTimeout, SimConnector
 from .correlate import resolve_asset
 from .db import (
     action_event,
+    action_events,
     actions,
     approvals,
     assets,
@@ -300,6 +301,9 @@ def register_revert(conn: Connection, incident_id: int, operator: str,
             actions.c.reverts_action_id == contain_id if contain_id is not None else True,
         ).order_by(actions.c.id.desc()).limit(1)).first()
         if existing is not None:
+            if contain_id is None:
+                audit(conn, operator, "revert_retry_requested", "action", existing.id,
+                      f"contencao {existing.reverts_action_id}")
             return existing.id, None
 
     contain = conn.execute(
@@ -341,6 +345,8 @@ def register_revert(conn: Connection, incident_id: int, operator: str,
     rid = res.inserted_primary_key[0]
     action_event(conn, rid, "registered",
                  f"reverte acao {contain.id}; operador {operator}")
+    if contain_id is not None:
+        action_event(conn, rid, "expiry_registered", f"contencao {contain.id} expirada")
     audit(conn, operator, "revert_requested", "incident", incident_id,
           f"acao {contain.id}")
 
@@ -470,13 +476,16 @@ def resume_native_revert(engine: Engine, rid: int, connector: NftConnector) -> O
 
 
 def reconcile_engine(engine: Engine, connector_factory, *, automatic=False) -> dict:
-    expired_reversals = set()
     with session(engine) as conn:
         connector = connector_factory(conn)
-        report = reconcile(conn, connector, expired_reversals=expired_reversals)
+        report = reconcile(conn, connector)
         if not isinstance(connector, NftConnector):
             return report
         pending = conn.execute(open_native_reversals().order_by(actions.c.id)).all()
+        expired_reversals = set(conn.scalars(select(action_events.c.action_id).where(
+            action_events.c.event == "expiry_registered",
+            action_events.c.action_id.in_([reversal.id for reversal in pending]),
+        )))
         for reversal in pending:
             if reversal.id not in report["still_pending"]:
                 report["still_pending"].append(reversal.id)
@@ -495,8 +504,7 @@ def reconcile_engine(engine: Engine, connector_factory, *, automatic=False) -> d
     return report
 
 
-def reconcile(conn: Connection, connector: SimConnector | NftConnector, *,
-              expired_reversals: set[int] | None = None) -> dict:
+def reconcile(conn: Connection, connector: SimConnector | NftConnector) -> dict:
     """Retoma pendencias apos reinicio e vence contencoes expiradas.
 
     Uma expiracao so aparece como concluida apos a reversao confirmada.
@@ -532,8 +540,6 @@ def reconcile(conn: Connection, connector: SimConnector | NftConnector, *,
         if isinstance(connector, NftConnector):
             rid, _ = register_revert(conn, act.incident_id, "noid:expiry", connector,
                                      contain_id=act.id)
-            if expired_reversals is not None:
-                expired_reversals.add(rid)
             if rid not in report["still_pending"]:
                 report["still_pending"].append(rid)
             continue

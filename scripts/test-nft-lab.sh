@@ -4,6 +4,11 @@ set -eu
 
 recovery="${NOID_TEST_POSTGRES_RECOVERY:-0}"
 reversal_recovery="${NOID_TEST_POSTGRES_REVERSAL_RECOVERY:-0}"
+crash_before_delete="${NOID_TEST_POSTGRES_CRASH_BEFORE_DELETE:-0}"
+case "$crash_before_delete" in 0|1) ;; *) exit 2 ;; esac
+if [ "$crash_before_delete" = 1 ]; then
+    reversal_recovery=1
+fi
 timeout_remove="${NOID_TEST_TIMEOUT_FIRST_REMOVE:-0}"
 case "$recovery$reversal_recovery$timeout_remove" in
     000|100|010|001) ;;
@@ -110,6 +115,7 @@ fi
 docker run -d --name "$server" --network "$network" --cap-drop ALL --cap-add NET_ADMIN \
     --mount "type=bind,src=$repo/src,dst=/noid/src,readonly" \
     -e PYTHONPATH=/noid/src -e "NOID_DATABASE_URL=$database_url" -e "NOID_TEST_POSTGRES_RECOVERY=$recovery" \
+    -e "NOID_TEST_POSTGRES_CRASH_BEFORE_DELETE=$crash_before_delete" \
     -e "NOID_TEST_POSTGRES_REVERSAL_RECOVERY=$reversal_recovery" -e "NOID_TEST_TIMEOUT_FIRST_REMOVE=$timeout_remove" \
     -e NOID_CONNECTOR=nftables -e NOID_NFT_SEGMENT=iot-cam -e NOID_NFT_PORT=8080 \
     -e "NOID_ACCESS_JSON=$access" -e NOID_AUTO_REMEDIATE=1 \
@@ -163,13 +169,18 @@ fi
 if [ "$NOID_TEST_POSTGRES_REVERSAL_RECOVERY" = 1 ] &&
    [ "$1" = delete ] && [ "$2" = element ] && [ "$3" = inet ] &&
    [ "$4" = noid_lab ] && [ "$5" = blocked_v4 ]; then
-    printf '%s\n' delete >> /tmp/noid-kernel-delete-attempts
-    if [ ! -e /tmp/noid-kernel-delete ]; then
-        /usr/sbin/nft "$@" || exit "$?"
-        touch /tmp/noid-kernel-delete
+    if [ ! -e /tmp/noid-reversal-crash ]; then
+        if [ "$NOID_TEST_POSTGRES_CRASH_BEFORE_DELETE" = 0 ]; then
+            /usr/sbin/nft "$@" || exit "$?"
+            printf '%s\n' delete >> /tmp/noid-kernel-deletes
+        fi
+        touch /tmp/noid-reversal-crash
         kill -KILL "$(cat /tmp/noid-worker.pid)"
         exit 0
     fi
+    /usr/sbin/nft "$@" || exit "$?"
+    printf '%s\n' delete >> /tmp/noid-kernel-deletes
+    exit 0
 fi
 exec /usr/sbin/nft "$@"
 WRAPPER
@@ -509,16 +520,24 @@ except URLError as exc:
         raise
 PY
 tries=0
-until docker exec "$server" sh -c 'test -f /tmp/noid-kernel-delete && ! kill -0 "$(cat /tmp/noid-worker.pid)" 2>/dev/null'; do
+until docker exec "$server" sh -c 'test -f /tmp/noid-reversal-crash && ! kill -0 "$(cat /tmp/noid-worker.pid)" 2>/dev/null'; do
     tries=$((tries + 1))
     [ "$tries" -lt 40 ] || exit 1
     sleep 0.25
 done
-if docker exec "$server" nft "get element inet noid_lab blocked_v4 { $target_ip }" >/dev/null 2>&1; then
-    echo 'FAIL: kernel rule still present after crash during reversal' >&2
-    exit 1
+if [ "$crash_before_delete" = 1 ]; then
+    docker exec "$server" nft "get element inet noid_lab blocked_v4 { $target_ip }" >/dev/null
+    docker exec "$server" test ! -e /tmp/noid-kernel-deletes
+    expect_target_blocked
+    crash_state='kernel rule present, target blocked, neighbor reachable'
+else
+    if docker exec "$server" nft "get element inet noid_lab blocked_v4 { $target_ip }" >/dev/null 2>&1; then
+        echo 'FAIL: kernel rule still present after crash during reversal' >&2
+        exit 1
+    fi
+    probe "$target"
+    crash_state='kernel rule absent, both clients reachable'
 fi
-probe "$target"
 probe "$neighbor"
 pending=$(docker exec "$postgres" psql -U noid -d noid -Atc \
   "select id || ':' || status from actions where kind = 'revert'")
@@ -528,7 +547,7 @@ case "$pending" in
 esac
 reversal_id=${pending%%:*}
 case "$reversal_id" in *[!0-9]*|'') exit 1;; esac
-printf '%s\n' "Crash observed: kernel rule absent, both clients reachable, PostgreSQL reversal was $pending."
+printf '%s\n' "Crash observed: $crash_state, PostgreSQL reversal was $pending."
 docker exec -d "$server" /tmp/noid-launch
 docker exec -i "$server" python - "$incident" "$reversal_id" <<'PY'
 import json
@@ -564,7 +583,7 @@ while monotonic() < deadline:
 else:
     raise AssertionError("Worker did not finish the same durable reversal")
 PY
-deletes=$(docker exec "$server" sh -c 'wc -l < /tmp/noid-kernel-delete-attempts')
+deletes=$(docker exec "$server" sh -c 'wc -l < /tmp/noid-kernel-deletes')
 test "$deletes" -eq 1
 printf '%s\n' 'Recovery: the same PostgreSQL reversal completed with one native delete.'
 else

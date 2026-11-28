@@ -266,3 +266,7 @@ O laboratório encerra o Noid após a remoção do elemento no kernel e antes
 da confirmação no PostgreSQL. Ao reiniciar, o worker confirma a ausência
 do elemento e conclui a mesma ação de reversão. O teste também sonda o
 alvo e o vizinho enquanto o processo está fora do ar.
+
+A variante `NOID_TEST_POSTGRES_CRASH_BEFORE_DELETE=1 sh scripts/test-nft-lab.sh`
+interrompe o Noid antes da remoção. Após reiniciar, a mesma intenção
+pendente remove o elemento e confirma a recuperação do acesso.
