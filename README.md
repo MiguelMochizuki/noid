@@ -1,6 +1,6 @@
 # Noid
 
-Agente autônomo de resposta defensiva: do alerta à contenção aprovada, com evidência e reversão.
+Xeque-mate na intrusão: contenção aprovada, evidência na mesa e reversão em um clique.
 
 [Leia a RFC do Noid](docs/rfc-noid.md)
 
