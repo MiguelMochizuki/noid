@@ -95,7 +95,7 @@ def post(url, body, key, retries=5):
                 time.sleep(2 ** attempt)
                 continue
             return {"error": f"HTTP {e.code}: {e.read()[:300].decode(errors='replace')}"}, attempt
-        except (urllib.error.URLError, TimeoutError) as e:
+        except (urllib.error.URLError, TimeoutError, OSError) as e:
             if attempt < retries - 1:
                 time.sleep(2 ** attempt)
                 continue
