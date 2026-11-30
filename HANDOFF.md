@@ -169,7 +169,7 @@ uv venv .venv && uv pip install -e ".[dev]"
 ## Product story below the hero
 
 - User request (2026-11-30): the page had only a short text below the hero. Expand it into a product walkthrough, using decocms.com, tako.ai and tela.com as references, with chat and kanban UI showing the agents at work as the user scrolls. Replace the header "Teste o Noid" button with "Agende uma demo", pointing to an e-mail for now.
-- Branch `feat/landing-product-story` (from `style/app-views-polish`, which holds the latest landing commit).
+- Branch `feat/landing-product-story` (from `style/app-views-polish`, which holds the latest landing commit). Pushed and open as PR #65 (https://github.com/MiguelMochizuki/noid/pull/65), which also carries the local commit `11759af` (operator panel drawer and top bar; it removes the simulated-connector banner text). Next: review and merge, then delete the branch locally and on the remote.
 - **Header:** now `position: fixed`, so the demo CTA stays visible. Links: `Como funciona`, `Agentes` and the white pill `Agende uma demo` (`mailto:`). Under 640px the `Agentes` link hides; under 480px both text links hide.
 - **Sections, in order** (all Portuguese, same black/Manrope/mono style, palette taken from `src/noid/app/tokens.css`):
   1. `#sobre`: the existing intro, now with `Agende uma demo` and `Ver como funciona` buttons.
