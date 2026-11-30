@@ -226,3 +226,10 @@ uv venv .venv && uv pip install -e ".[dev]"
 - Loops are CSS animations gated by `.guards.is-live`, which an IntersectionObserver sets while the bento is on screen. Under reduced motion they don't run and every component rests in a readable state. To inspect a frame: pause the `ui-*` entries of `document.getAnimations()` and set their `currentTime`.
 - Old guard vignettes (approval buttons, TTL bar, refusal box, log lines) and their CSS were removed.
 - **Checks (Chrome):** desktop 1384px, 820px and 390px iframes, with the loops frozen at 1.9, 3.9, 4.3 and 5.3s; layout as above, agent colors on the timeline, no horizontal overflow.
+
+## Control section: flatter components, ASCII-only highlights
+
+- User feedback (2026-11-30): too many cards inside cards; the green radial glow (tako.ai-style) is not part of the Noid identity, and glows or highlights must always be ASCII. A stripped-down mono version was tried next and rejected as too simple ("ficou pior, muito simplificado"), so it was discarded (never committed).
+- Kept the animated product components, now one level deep: each component card sits straight in its bento cell. The bordered inner panel (dot grid and tone glow) is gone, and the evidence chips are plain mono text.
+- Removed non-ASCII glows the session had added: the radial glow behind `#controle`, the glow on status dots, the live dot ring, the time-bar segment glow, the lock flash and the timeline dot rings. In the agents section, the active agent no longer gets a tinted background or border; its index lights up in its color and a `_` blinks after its typed log line (`ascii-blink`). Black depth shadows, the brand ring (intro and chat avatar), the CTA band's dark vignette and the ASCII halo and hero bloom stay.
+- **Checks (Chrome):** desktop 1384px and a 390px iframe with the loops frozen at 5.3s; no horizontal overflow.

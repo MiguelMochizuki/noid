@@ -531,12 +531,16 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
   /* Agents */
   .agents { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; margin-top: 56px; list-style: none; }
-  .agent { position: relative; display: flex; flex-direction: column; gap: 12px; min-height: 280px; padding: 20px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); transition: border-color .5s, background .5s; }
-  .agent.is-active { border-color: color-mix(in srgb, var(--agent) 55%, var(--line)); background: color-mix(in srgb, var(--agent) 5%, var(--surface)); }
+  .agent { position: relative; display: flex; flex-direction: column; gap: 12px; min-height: 280px; padding: 20px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); }
+  /* The working agent is marked in ASCII: its index lights up and a cursor blinks after its log. */
+  .agent-index { transition: color .4s; }
+  .agent.is-active .agent-index { color: var(--agent); }
+  .agent.is-active .agent-log::after { content: "_"; animation: ascii-blink 1s steps(1) infinite; }
+  @keyframes ascii-blink { 50% { opacity: 0; } }
   .agent:not(:last-child)::after { content: ""; position: absolute; top: 32px; right: -15px; width: 16px; height: 1px; background: var(--line-strong); }
   .agent-index { color: var(--quiet); font: 11px var(--font-mono); }
   .agent h3 { display: flex; align-items: center; gap: 9px; color: #fff; font-size: 17px; font-weight: 600; letter-spacing: -.02em; }
-  .agent h3::before { content: ""; width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--agent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--agent) 18%, transparent); }
+  .agent h3::before { content: ""; width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--agent); }
   .agent p { color: #9a9a9a; font-size: 14px; line-height: 1.6; }
   .agent-log { min-height: 3.4em; margin-top: auto; padding-top: 12px; border-top: 1px dashed var(--line-strong); color: var(--agent); font: 11px/1.6 var(--font-mono); overflow-wrap: anywhere; }
   .agent-log::before { content: "› "; color: var(--quiet); }
@@ -544,8 +548,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   /* Control: one bordered bento (3 + 2 cells) after the "Enterprise ready" block on tako.ai,
      with a small animated product component per guarantee. Tone is green, or orange for what
      Noid refuses. */
-  #controle { position: relative; }
-  #controle::before { content: ""; position: absolute; z-index: -1; top: calc(clamp(96px, 12vw, 168px) - 90px); left: 50%; width: min(1000px, 100%); height: 320px; transform: translateX(-50%); background: radial-gradient(ellipse 50% 60% at 50% 0%, rgb(82 196 122 / 13%), transparent 75%); pointer-events: none; }
   .split-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 24px 48px; }
   .split-head .btn { flex: none; }
   .guards { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 1px; margin-top: 48px; overflow: hidden; border: 1px solid var(--line); border-radius: 20px; background: var(--line); }
@@ -556,32 +558,20 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .guard h3 { max-width: 30ch; color: var(--muted); font-size: 14.5px; font-weight: 400; line-height: 1.5; letter-spacing: -.005em; }
   .guard h3 b { color: #fff; font-weight: 600; }
   .status { display: inline-flex; flex: none; align-items: center; gap: 6px; padding: 3px 10px; border: 1px solid rgb(var(--tone) / 35%); border-radius: 999px; background: rgb(var(--tone) / 10%); color: rgb(var(--tone)); font-size: 11px; font-weight: 600; line-height: 1.5; white-space: nowrap; }
-  .status::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; box-shadow: 0 0 6px currentColor; }
+  .status::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
   .guard > p { color: var(--muted); font-size: 13.5px; line-height: 1.55; }
 
-  /* Each cell shows a small working piece of the product. Loops run only while the bento is on
-     screen (.is-live); without motion each component rests in a readable state. */
-  .ui-panel {
-    position: relative;
-    display: grid;
-    place-items: center;
-    height: 236px;
-    padding: 16px;
-    overflow: hidden;
-    border: 1px solid var(--line);
-    border-radius: 14px;
-    background:
-      radial-gradient(circle at 50% 55%, rgb(var(--tone) / 8%), transparent 62%),
-      radial-gradient(rgb(255 255 255 / 5%) 1px, transparent 1.3px) 0 0 / 14px 14px,
-      #0d0d0d;
-  }
-  .ui-card { position: relative; width: min(100%, 300px); padding: 12px 14px; border: 1px solid #2a2a2a; border-radius: 12px; background: linear-gradient(#171717, #121212); box-shadow: 0 24px 48px -24px #000, inset 0 1px rgb(255 255 255 / 4%); color: var(--ink-2); font-size: 12px; line-height: 1.45; }
+  /* Each cell shows a small working piece of the product, placed straight in the cell (no inner
+     panel). Loops run only while the bento is on screen (.is-live); without motion each component
+     rests in a readable state. No glows here: highlights on this page are ASCII. */
+  .ui-panel { display: grid; place-items: center; min-height: 236px; }
+  .ui-card { position: relative; width: min(100%, 320px); padding: 12px 14px; border: 1px solid #2a2a2a; border-radius: 12px; background: linear-gradient(#171717, #121212); box-shadow: 0 24px 48px -24px #000, inset 0 1px rgb(255 255 255 / 4%); color: var(--ink-2); font-size: 12px; line-height: 1.45; }
   .ui-head { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 11.5px; white-space: nowrap; }
   .ui-head b { color: #fff; font-weight: 600; }
   .ui-head time { margin-left: auto; color: var(--quiet); font: 10.5px var(--font-mono); }
   .ui-title { display: block; margin-top: 9px; color: #fff; font-size: 14px; font-weight: 600; letter-spacing: -.01em; }
-  .ui-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
-  .ui-chips span { padding: 1px 6px; border: 1px solid var(--line-strong); border-radius: 5px; color: var(--muted); font: 10.5px/1.5 var(--font-mono); }
+  .ui-chips { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 6px; }
+  .ui-chips span { color: var(--muted); font: 10.5px/1.5 var(--font-mono); }
   .ui-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; }
   .ui-seg { display: inline-flex; padding: 2px; border: 1px solid var(--line-strong); border-radius: 8px; background: #0e0e0e; }
   .ui-seg span { padding: 2px 8px; border-radius: 6px; color: var(--quiet); font: 10.5px/1.5 var(--font-mono); }
@@ -598,12 +588,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
   /* Time limit */
   .ui-live { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; color: var(--green); font-size: 10.5px; font-weight: 600; }
-  .ui-live::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 3px var(--green-soft); }
+  .ui-live::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--green); }
   .ui-clock { margin-top: 10px; color: #fff; font: 500 30px/1 var(--font-mono); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
   .ui-clock small { margin-left: 8px; color: var(--muted); font-size: 11px; letter-spacing: 0; }
   .ui-bar { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 3px; margin-top: 12px; }
   .ui-bar i { height: 14px; border-radius: 2px; background: #242424; }
-  .ui-bar .on { background: rgb(82 196 122 / 70%); box-shadow: 0 0 6px rgb(82 196 122 / 30%); }
+  .ui-bar .on { background: rgb(82 196 122 / 70%); }
   .ui-bar .now { background: var(--green); }
   .ui-scale { display: flex; justify-content: space-between; margin-top: 6px; color: var(--quiet); font: 10px var(--font-mono); }
 
@@ -640,7 +630,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .ui-log { width: min(100%, 400px); padding: 10px 14px; }
   .ui-log ol { list-style: none; }
   .ui-log li { position: relative; display: grid; grid-template-columns: 14px 76px minmax(0, 1fr) auto; align-items: center; gap: 8px; height: 29px; font-size: 11.5px; }
-  .ui-log li i { justify-self: center; width: 8px; height: 8px; border-radius: 50%; background: var(--agent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--agent) 18%, transparent); }
+  .ui-log li i { justify-self: center; width: 8px; height: 8px; border-radius: 50%; background: var(--agent); }
   .ui-log li:not(:last-child)::before { content: ""; position: absolute; top: 20px; left: 6.5px; width: 1px; height: 18px; background: var(--line-strong); }
   .ui-log b { color: #fff; font-weight: 600; }
   .ui-log span { overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
@@ -664,7 +654,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     .js .guards.is-live .ui-request { animation: ui-request 7s var(--ease) infinite; }
     .js .guards.is-live .ui-reject { animation: ui-reject 7s var(--ease) infinite; }
     .js .guards.is-live .ui-asset { animation: ui-shake 7s infinite; }
-    .js .guards.is-live .ui-lock { animation: ui-lock 7s infinite; }
     .js .guards.is-live .ui-route { animation: ui-route 7s var(--ease) infinite; }
     .js .guards.is-live .ui-log li { animation: ui-log-in 9s var(--ease) infinite both; animation-delay: calc(var(--i) * .6s); }
   }
@@ -712,7 +701,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   }
   @keyframes ui-reject { 0%, 33% { max-width: 0; opacity: 0; } 42%, 100% { max-width: 90px; opacity: 1; } }
   @keyframes ui-shake { 0%, 32%, 46%, 100% { transform: none; } 35% { transform: translateX(-5px); } 38% { transform: translateX(4px); } 41% { transform: translateX(-2px); } }
-  @keyframes ui-lock { 0%, 31%, 62%, 100% { box-shadow: none; } 36% { box-shadow: 0 0 0 6px rgb(255 142 55 / 16%), 0 0 26px rgb(255 142 55 / 45%); } }
   @keyframes ui-route { 0%, 48% { opacity: 0; transform: translateY(4px); } 56%, 88% { opacity: 1; transform: none; } 96%, 100% { opacity: 0; } }
   @keyframes ui-log-in { 0% { opacity: 0; transform: translateY(6px); } 6%, 78% { opacity: 1; transform: none; } 86%, 100% { opacity: 0; transform: none; } }
 
