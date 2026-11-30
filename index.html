@@ -2420,17 +2420,15 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   addEventListener("resize", () => { layoutCursors(true); if (stepParam === null) sync(); });
   if (document.fonts) document.fonts.ready.then(() => layoutCursors(true));
 
-  /* Scrolling in stops, downward only. Each downward gesture (wheel, trackpad, ArrowDown,
-     PageDown, Space) glides to the next stop: the hero, the intro, each of the five story
-     steps (window pinned, caption centered under the header; on phones just under the pinned
-     window), the agents, the control grid, the FAQ, the closing call and the end of the page.
-     A section that fits under the header is centered there; a taller one is aligned just under
-     the header, and a gesture never travels more than one screen, so nothing is skipped.
-     Scrolling is never locked: a new downward gesture during a glide jumps to the glide's end
-     and moves on to the next stop (the story cuts the step's animation to its end state the
-     same way); only the momentum tail of the gesture that started a glide is swallowed, so one
-     trackpad flick moves one stop. Scrolling up is always the normal, continuous scroll (and
-     stops a glide at once). In-page links glide to their stop.
+  /* Scrolling: free and native everywhere except the "como funciona" story. There, each
+     downward gesture (wheel, trackpad, ArrowDown, PageDown, Space) glides to the next step:
+     the window pinned and the caption centered under the header (on phones, just under the
+     pinned window). Arriving from above, the first downward gesture near the story lands on
+     step 1; past step 5 the page scrolls freely again. Scrolling is never locked: a new
+     downward gesture during a glide jumps to the glide's end and moves on (the story cuts the
+     step's animation to its end state the same way); only the momentum tail of the gesture
+     that started a glide is swallowed, so one trackpad flick moves one step. Scrolling up is
+     always continuous (and stops a glide at once). In-page links glide to their section.
      Touch scrolling is left alone. */
   if (stepParam === null) {
     const HEADER_BOTTOM = 74, GAP = 24, GESTURE_GAP = 110;
@@ -2466,12 +2464,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       perguntas: () => contentTarget(document.getElementById("perguntas")),
     };
     const clampY = (y) => Math.max(0, Math.min(maxScroll(), Math.round(y)));
-    function stops() {
-      const cta = document.querySelector(".cta-band").getBoundingClientRect();
-      const list = [0, named.sobre(), ...stepEls.map((_, i) => stepTarget(i)), named.agentes(), named.controle(), named.perguntas(),
-        blockTarget(cta.top + scrollY, cta.bottom + scrollY), maxScroll()].map(clampY).sort((p, q) => p - q);
-      return list.filter((y, i) => i === 0 || y - list[i - 1] > 8);
-    }
     let glide = 0, glideEnd = 0, lastWheel = 0, heldGesture = false;
     const stopGlide = () => { if (glide) cancelAnimationFrame(glide); glide = 0; };
     // A new downward gesture during a glide cuts it short: jump to where it was going.
@@ -2489,12 +2481,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       };
       glide = requestAnimationFrame(frame);
     }
-    // Glides down to the next stop, or one screen when the next stop is well over a screen away;
-    // false at the very end of the page.
+    // Inside the story (or just above step 1), glides down to the next step; false elsewhere,
+    // where the page scrolls freely.
     function stepDown() {
-      const y = scrollY, next = stops().find((t) => t > y + 4);
-      if (next === undefined) return false;
-      glideTo(next - y > innerHeight * 1.15 ? y + innerHeight * .85 : next);
+      const y = scrollY, steps = stepEls.map((_, i) => clampY(stepTarget(i)));
+      if (y < steps[0] - innerHeight * .85 || y >= steps[steps.length - 1] - 4) return false;
+      glideTo(steps.find((t) => t > y + 4));
       return true;
     }
     addEventListener("wheel", (event) => {
