@@ -526,6 +526,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .cursors { position: absolute; inset: 0; z-index: 5; overflow: hidden; pointer-events: none; }
   .cursor { position: absolute; top: 0; left: 0; display: flex; align-items: flex-start; gap: 2px; opacity: 0; transition: transform 1s var(--ease), opacity .4s; will-change: transform; }
   .cursor.is-on { opacity: 1; }
+  .cursor[data-agent="voce"] svg { width: 18px; height: 18px; }
   .cursor svg { width: 16px; height: 16px; fill: var(--agent); stroke: #000; stroke-width: 1.4; stroke-linejoin: round; filter: drop-shadow(0 2px 3px rgb(0 0 0 / 60%)); }
   .cursor span { margin-top: 11px; padding: 1px 7px; border-radius: 999px; background: var(--agent); color: #000; font-size: 10px; font-weight: 700; white-space: nowrap; box-shadow: 0 4px 10px rgb(0 0 0 / 50%); }
 
@@ -582,8 +583,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .ui-btn-ghost { margin-left: auto; padding: 3px 10px; border-color: var(--line-strong); background: transparent; color: #fff; font-size: 11px; }
   .ui-note { display: flex; align-items: center; gap: 6px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line-strong); color: var(--muted); font-size: 11.5px; white-space: nowrap; }
   .ui-approve .ui-note { opacity: 0; }
+  .ui-btn:has(> .ui-cursor) { z-index: 3; }
   .ui-cursor { position: absolute; z-index: 2; top: 50%; left: 50%; display: flex; align-items: flex-start; gap: 2px; opacity: 0; pointer-events: none; }
-  .ui-cursor svg { width: 15px; height: 15px; fill: #fff; stroke: #000; stroke-width: 1.4; stroke-linejoin: round; filter: drop-shadow(0 2px 3px rgb(0 0 0 / 60%)); }
+  .ui-cursor svg { width: 17px; height: 17px; fill: #fff; stroke: #000; stroke-width: 1.4; stroke-linejoin: round; filter: drop-shadow(0 2px 3px rgb(0 0 0 / 60%)); }
   .ui-cursor span { margin-top: 10px; padding: 1px 6px; border-radius: 999px; background: #fff; color: #000; font-size: 9.5px; font-weight: 700; }
 
   /* Time limit */
@@ -865,7 +867,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         <h2 id="about-title">Do alerta à contenção. Com você no controle.</h2>
         <p class="sub"><strong>Agente autônomo de resposta defensiva para redes corporativas.</strong> Um alerta chega, o Noid investiga, identifica o dispositivo e propõe a contenção, com aprovação do operador e reversão.</p>
         <div class="actions">
-          <a class="btn btn-primary" data-demo href="mailto:bringel@withnoid.com?subject=Quero%20agendar%20uma%20demo%20do%20Noid">Agende uma demo <span class="btn-icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8h9m-4-4 4 4-4 4" /></svg></span></a>
           <a class="btn" href="#como-funciona">Ver como funciona</a>
         </div>
       </div>
@@ -1017,7 +1018,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
                   </ol>
                 </div>
                 <div class="cursors">
-                  <span class="cursor" data-agent="voce"><svg viewBox="0 0 18 18"><path d="M3 2l11 6.5-5 1.2-2.4 4.8z" /></svg><span>Você</span></span>
+                  <span class="cursor" data-agent="voce"><svg viewBox="0 0 18 18"><path d="M3.5 1.5v13l3.2-3.1 2.2 5 2.3-1-2.2-4.9h4.5z" /></svg></span>
                   <span class="cursor" data-agent="correlacao"><svg viewBox="0 0 18 18"><path d="M3 2l11 6.5-5 1.2-2.4 4.8z" /></svg><span>Correlação</span></span>
                   <span class="cursor" data-agent="triagem"><svg viewBox="0 0 18 18"><path d="M3 2l11 6.5-5 1.2-2.4 4.8z" /></svg><span>Triagem</span></span>
                   <span class="cursor" data-agent="contencao"><svg viewBox="0 0 18 18"><path d="M3 2l11 6.5-5 1.2-2.4 4.8z" /></svg><span>Contenção</span></span>
@@ -1088,7 +1089,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
             <div class="ui-chips"><span>vlan-30</span><span>porta 23</span><span>112 tentativas</span></div>
             <div class="ui-foot">
               <div class="ui-seg"><span>1 h</span><span class="is-on">4 h</span><span>24 h</span></div>
-              <span class="ui-btn ui-btn-ok"><span class="lbl-a">Aprovar</span><span class="lbl-b">✓ Aprovado</span><span class="ui-cursor"><svg viewBox="0 0 18 18"><path d="M3 2l11 6.5-5 1.2-2.4 4.8z" /></svg><span>Você</span></span></span>
+              <span class="ui-btn ui-btn-ok"><span class="lbl-a">Aprovar</span><span class="lbl-b">✓ Aprovado</span><span class="ui-cursor"><svg viewBox="0 0 18 18"><path d="M3.5 1.5v13l3.2-3.1 2.2 5 2.3-1-2.2-4.9h4.5z" /></svg></span></span>
             </div>
             <div class="ui-note">Ana aprovou às 02:16 · prazo de 4 h</div>
           </div>
@@ -1118,7 +1119,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         </div>
         <div class="ui-panel" aria-hidden="true">
           <div class="ui-card ui-rules">
-            <div class="ui-head"><b>Firewall</b>regras ativas<span class="ui-btn ui-btn-ghost ui-revert"><span>Reverter</span><span class="ui-cursor"><svg viewBox="0 0 18 18"><path d="M3 2l11 6.5-5 1.2-2.4 4.8z" /></svg><span>Você</span></span></span></div>
+            <div class="ui-head"><b>Firewall</b>regras ativas<span class="ui-btn ui-btn-ghost ui-revert"><span>Reverter</span><span class="ui-cursor"><svg viewBox="0 0 18 18"><path d="M3.5 1.5v13l3.2-3.1 2.2 5 2.3-1-2.2-4.9h4.5z" /></svg></span></span></div>
             <ol>
               <li><span class="n">14</span><span class="act allow">allow</span><code>vlan-30 → dns</code></li>
               <li class="target"><span class="n">15</span><span class="act block">block</span><code>10.0.30.42 → any</code></li>
@@ -1224,7 +1225,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     <a data-demo href="mailto:bringel@withnoid.com?subject=Quero%20agendar%20uma%20demo%20do%20Noid">Agende uma demo</a>
     <a href="mailto:bringel@withnoid.com">bringel@withnoid.com</a>
   </div>
-  <div class="footer-base"><span>Noid · 2026</span><span>Segurança é com agente.</span></div>
+  <div class="footer-base"><span>Segurança é com agente.</span></div>
 </footer>
 
 <script>
