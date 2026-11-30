@@ -25,23 +25,19 @@
     - Orange is now explicitly authorized by the user for the threat; green represents the protective response. The signal trajectory and interception provide the visual explanation; an accessible description remains on the scene container.
     - The perimeter lattice was replaced by the full-screen background mesh described below.
     - The render remains self-contained, uses a single scene canvas (the separate typography-fragments canvas was removed), with no external libraries, targets 30 fps, and supports deterministic `?t=<ms>` frames. Reduced-motion mode displays the protected network and fully reconstructed `agente` word, with no moving fragments. Hidden/offscreen animation pauses without a timeline jump on resuming.
-  - **Below the first viewport:** enterprise positioning and three brief steps (identify, investigate, contain), preserving operator approval, evidence review and reversal. These are the actual header link destinations.
+  - **Below the first viewport:** a product story, described in "Product story below the hero" at the end of this file. It replaced the earlier three brief steps.
 - Validation: a direct Node renderer harness checked 1440×900, 768×1024, 375×812 and 320×640, including deterministic frames, loop continuity, resize, visibility, reduced motion, and narrative transitions. Confirmed an orange threat during the attack and its absence after protection. Desktop and phone glyph output was inspected in local PNGs. JavaScript syntax, HTML IDs, anchor targets and `git diff --check` passed. Full browser layout verification remains pending under the local-file URL restriction; renderer previews are not browser screenshots.
 - The devault.design ASCII library was evaluated and rejected. Its pieces are images and videos, not text, downloading requires a login, and no license was found.
 
-## Next steps (expand the scroll)
+## Next steps
 
-Content comes from the docs on `docs/noid-rfc`. Keep the same ASCII style:
-
-1. **Como funciona:** expand the brief three-step section with the four 60-second demo steps (alert → identify device → AI explains with evidence → operator approves → verify → revert, with timeline) as an ASCII flow.
-2. **Para quem:** enterprise networks full of devices that can't run security software (cameras, printers, VoIP, access control), the on-call security analyst, and the security or infrastructure manager as the buyer.
-3. **Por que importa:** Sony/Dyn US$ 2,7M (IoT-linked), IBM's R$ 7,19M average per breach in Brazil, and existing budget (Forescout, ClearPass). Link the sources. Don't present JBS or MGM as IoT cases.
-4. **Limites:** human approval for every network action, rollback, lab pilot, simulated connector in the demo. Don't overstate.
-5. **Conversion CTA:** still undecided (team contact, RFC link, or pilot interest). The current header CTA only navigates to the product overview.
+1. **Demo e-mail:** every "Agende uma demo" link uses the placeholder `contato@noid.com.br`. Replace it in every `data-demo` link and in the footer contact link (search for `contato@noid.com.br`). Later this may become a scheduling page or form.
+2. Get user review of the new sections in the browser before any deploy.
+3. Optional: a client logo or pilot results strip once there is a real pilot (the references use one; we have none yet, so nothing was invented).
 
 ## Open questions
 
-- What should the CTA point to, and with what contact?
+- Which e-mail address (or scheduling link) should the demo CTA use?
 - Hackathon rule: the guide reserves coding for event day. Confirm the landing page is acceptable as pitch material.
 - Rename the README and repo to Noid?
 
@@ -53,6 +49,7 @@ Open `index.html` in a browser, or serve the folder:
 python3 -m http.server 8000
 # then visit http://localhost:8000
 # freeze the animation on one frame: http://localhost:8000/?t=1500
+# freeze the product story on a step (0–5): http://localhost:8000/?step=4#como-funciona
 ```
 
 ## Latest refinement checks
@@ -168,3 +165,21 @@ uv venv .venv && uv pip install -e ".[dev]"
 .venv/bin/noid serve          # open http://localhost:8080/app
 .venv/bin/python -m pytest -q
 ```
+
+## Product story below the hero
+
+- User request (2026-11-30): the page had only a short text below the hero. Expand it into a product walkthrough, using decocms.com, tako.ai and tela.com as references, with chat and kanban UI showing the agents at work as the user scrolls. Replace the header "Teste o Noid" button with "Agende uma demo", pointing to an e-mail for now.
+- Branch `feat/landing-product-story` (from `style/app-views-polish`, which holds the latest landing commit).
+- **Header:** now `position: fixed`, so the demo CTA stays visible. Links: `Como funciona`, `Agentes` and the white pill `Agende uma demo` (`mailto:`). Under 640px the `Agentes` link hides; under 480px both text links hide.
+- **Sections, in order** (all Portuguese, same black/Manrope/mono style, palette taken from `src/noid/app/tokens.css`):
+  1. `#sobre`: the existing intro, now with `Agende uma demo` and `Ver como funciona` buttons.
+  2. `#problema`: devices without agents, three stat cards (Sony/Dyn US$ 2,7 mi and IBM R$ 7,19 mi with source links; a 02:14 on-call card) and two persona cards (on-call analyst, Security/Infra manager).
+  3. `#como-funciona`: a pinned app mockup that follows five scroll steps, like the decocms "O loop" section. Steps 1–3 play in the chat (inbound alert, device card, evidence and recommendation, with operator questions typed into the composer and agent typing indicators). Steps 4–5 switch to the kanban: an approval popover with TTL, the operator cursor clicks Aprovar, the incident card moves (FLIP animation) to Em contenção and then Contidos, agent cursors (same names and colors as `/app`) follow it, and an audit timeline with Reverter appears. Scrolling back restores earlier states instantly.
+  4. `#agentes`: the five agents from `src/noid/app/agents-data.js`, lit one at a time with a typed log line while in view.
+  5. `#controle`: four guardrail cards (approval, TTL and reversal, protected assets, audit trail), each with a small UI vignette.
+  6. `#perguntas`: five `<details>` answers kept within what the RFC supports (no software on devices, approval required, TTL and rollback, local model for triage, lab pilot stage).
+  7. Closing CTA band over a light ASCII canvas with a green ring, then a footer with links and contact.
+- **Claims:** no logos, customer results or invented metrics. The mock's IPs use documentation ranges (`203.0.113.0/24`) and the device names are examples.
+- **Motion:** reveals on scroll, the story, the agent relay and the CTA field all respect `prefers-reduced-motion` (end states, no typing or sliding). The CTA canvas runs at ~20 fps only while visible. Without JS, all content is visible (reveal hiding only applies under `html.js`).
+- **Debug:** `?step=0..5` freezes the story on that step's end state (the scroll no longer drives it), like `?t=` for the hero.
+- **Checks:** JS syntax for all three scripts (`node --check`), unique IDs, all in-page anchors resolve, `git diff --check`. Checked live in Chrome at 1414×820: each story step (chat steps 1–3, approval popover, move to Em contenção, Contidos with timeline), problem, agents, control, FAQ and CTA sections. Checked at 570×741 (Chrome's narrowest window): pinned mockup with steps underneath, 3-column kanban, and no horizontal overflow from top to bottom. No console errors. Not yet checked on a real phone or at 320–375px.

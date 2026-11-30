@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Noid</title>
 <meta name="description" content="Noid é um agente autônomo de resposta defensiva para redes corporativas: investiga o alerta, identifica o dispositivo e o contém com aprovação e reversão.">
+<script>document.documentElement.classList.add("js");</script>
 <!-- Embedded Manrope font license:
 Copyright 2018 The Manrope Project Authors (https://github.com/googlefonts/manrope)
 
@@ -138,7 +139,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
   /* A single floating capsule, with a smaller pill for the primary navigation action. */
   .site-header {
-    position: absolute;
+    position: fixed;
     z-index: 3;
     top: 20px;
     left: 50%;
@@ -267,13 +268,373 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .profile-copy { flex: 1 1 280px; }
   .profile h2 { font-size: clamp(36px, 4vw, 52px); font-weight: 500; line-height: 1.1; letter-spacing: -.035em; }
   .profile p { margin-top: 12px; max-width: 48ch; color: #bdbdbd; font-size: 17px; line-height: 1.6; }
-  .workflow { display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px; margin-top: 80px; padding-top: 32px; border-top: 1px solid #2c2c2c; }
-  .workflow h3 { font-size: 18px; font-weight: 600; line-height: 1.35; letter-spacing: -.02em; }
-  .workflow h3 span { display: block; margin-bottom: 18px; color: #969696; font-family: var(--font-mono); font-size: 11px; font-weight: 400; line-height: 1.5; letter-spacing: .025em; }
-  .workflow p { margin-top: 12px; color: #aaa; font-size: 16px; line-height: 1.7; }
-  footer { width: min(100% - 48px, 960px); margin: 0 auto; padding: 24px 0 32px; border-top: 1px solid #2c2c2c; color: #969696; font-family: var(--font-mono); font-size: 12px; line-height: 1.5; }
+  .profile strong { color: #fff; font-weight: 600; }
+  .profile .eyebrow { margin: 0 0 14px; }
 
+  /* ---------- Product sections below the hero ----------
+     Palette and component shapes follow the operator app (src/noid/app/tokens.css),
+     so the mockups read as the real product. */
+  :root {
+    --surface: #0a0a0a;
+    --surface-2: #121212;
+    --surface-3: #1a1a1a;
+    --line: #222;
+    --line-strong: #2f2f2f;
+    --ink-2: #d7d7d7;
+    --muted: #969696;
+    --quiet: #6e6e6e;
+    --orange: #ff8e37;
+    --orange-soft: rgb(255 142 55 / 14%);
+    --green-soft: rgb(82 196 122 / 14%);
+    --blue: #84a9ff;
+    --ease: cubic-bezier(.22, 1, .36, 1);
+    --wrap: min(100% - 48px, 1120px);
+  }
+  .eyebrow { color: var(--muted); font: 500 11px/1.4 var(--font-mono); letter-spacing: .12em; text-transform: uppercase; }
+  .section { width: var(--wrap); margin: 0 auto; padding-top: clamp(96px, 12vw, 168px); }
+  .section-head { max-width: 740px; }
+  .section-head h2, .cta-band h2 { margin-top: 16px; font-size: clamp(32px, 4.4vw, 56px); font-weight: 500; line-height: 1.08; letter-spacing: -.04em; text-wrap: balance; }
+  .section-head > p { margin-top: 18px; max-width: 58ch; color: #aaa; font-size: 17px; line-height: 1.65; }
+  .content .actions { margin-top: 28px; }
 
+  /* Buttons share the header pill's shape. */
+  .actions { display: flex; flex-wrap: wrap; gap: 12px; }
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    min-height: 46px;
+    padding: 0 20px;
+    border: 1px solid var(--line-strong);
+    border-radius: 999px;
+    color: var(--ink-2);
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: -.01em;
+    white-space: nowrap;
+    transition: background 150ms, border-color 150ms, color 150ms;
+  }
+  .btn:hover { border-color: var(--muted); color: #fff; }
+  .btn-primary { padding-inline: 20px 7px; border-color: var(--fg); background: var(--fg); color: #111; }
+  .btn-primary:hover { border-color: #d7d7d7; background: #d7d7d7; color: #111; }
+  .btn-icon { display: grid; place-items: center; width: 32px; height: 32px; flex: none; border-radius: 50%; background: #111; color: #fff; }
+
+  /* Reveal on scroll. Only hidden when JS runs, so the page reads fine without it. */
+  .js .reveal { opacity: 0; transform: translateY(22px); transition: opacity .8s var(--ease), transform .8s var(--ease); transition-delay: calc(var(--d, 0) * 90ms); }
+  .js .reveal.is-in { opacity: 1; transform: none; }
+
+  /* Problem */
+  .devices { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 28px; list-style: none; }
+  .devices li { padding: 6px 12px; border: 1px solid var(--line-strong); border-radius: 999px; color: var(--ink-2); font: 12px/1.4 var(--font-mono); }
+  .devices li::before { content: "~ "; color: var(--quiet); }
+  .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 56px; }
+  .stat { display: flex; flex-direction: column; gap: 14px; padding: 28px; border: 1px solid var(--line); border-radius: 20px; background: var(--surface); }
+  .stat strong { font-size: clamp(40px, 4.6vw, 60px); font-weight: 500; line-height: 1; letter-spacing: -.05em; }
+  .stat-clock strong { color: var(--orange); font-family: var(--font-mono); letter-spacing: -.04em; }
+  .stat p { color: #aaa; font-size: 15px; line-height: 1.6; }
+  .stat .src { margin-top: auto; padding-top: 6px; color: var(--quiet); font: 11px/1.5 var(--font-mono); }
+  .src a { text-decoration: underline; text-decoration-color: #444; text-underline-offset: 3px; }
+  .src a:hover { color: #fff; }
+  .audience { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 16px; }
+  .persona { padding: 28px; border: 1px solid var(--line); border-radius: 20px; }
+  .persona .eyebrow { margin-bottom: 12px; }
+  .persona h3 { font-size: 20px; font-weight: 600; line-height: 1.3; letter-spacing: -.02em; }
+  .persona p { margin-top: 10px; max-width: 48ch; color: #aaa; font-size: 15px; line-height: 1.65; }
+
+  /* How it works: steps scroll by while the app mockup stays pinned and follows them. */
+  .story-grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(32px, 5vw, 80px); margin-top: 24px; }
+  .story-steps { grid-column: 1; grid-row: 1; padding: 16svh 0 24svh; list-style: none; }
+  .story-step { display: flex; flex-direction: column; justify-content: center; min-height: 64svh; opacity: .3; transition: opacity .5s var(--ease); }
+  .story-step.is-active { opacity: 1; }
+  .step-index { color: var(--muted); font: 11px/1.4 var(--font-mono); letter-spacing: .08em; }
+  .story-step h3 { margin-top: 14px; font-size: clamp(24px, 2.6vw, 34px); font-weight: 500; line-height: 1.15; letter-spacing: -.035em; }
+  .story-step p { margin-top: 12px; max-width: 42ch; color: #aaa; font-size: 16px; line-height: 1.65; }
+  .step-agents { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 16px; }
+  .story-stage { position: sticky; top: max(96px, calc(50svh - 300px)); grid-column: 2; grid-row: 1; align-self: start; height: min(600px, calc(100svh - 128px)); }
+
+  .agent-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 9px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--agent) 15%, transparent);
+    color: var(--agent);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.6;
+    white-space: nowrap;
+  }
+  .agent-tag::before { content: ""; width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--agent); }
+  [data-agent="correlacao"] { --agent: #6ea8fe; }
+  [data-agent="investigacao"] { --agent: #b18cff; }
+  [data-agent="triagem"] { --agent: #5fd4e0; }
+  [data-agent="contencao"] { --agent: #f28bd0; }
+  [data-agent="expiracao"] { --agent: #e6d36a; }
+  [data-agent="voce"] { --agent: #fff; }
+
+  .mock {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    overflow: hidden;
+    border: 1px solid var(--line-strong);
+    border-radius: 20px;
+    background: var(--surface);
+    box-shadow: 0 50px 120px -50px rgb(82 196 122 / 22%), 0 30px 60px -30px #000;
+    color: var(--ink-2);
+    font-size: 13px;
+    line-height: 1.5;
+  }
+  .mock-bar { display: flex; flex: none; align-items: center; gap: 12px; height: 44px; padding: 0 14px; border-bottom: 1px solid var(--line); }
+  .mock-dots { display: flex; gap: 6px; }
+  .mock-dots i { width: 10px; height: 10px; border-radius: 50%; background: #2a2a2a; }
+  .mock-title { color: var(--muted); font: 12px/1 var(--font-mono); }
+  .mock-title b { color: #fff; font-weight: 500; }
+  .mock-live { display: inline-flex; align-items: center; gap: 7px; margin-left: auto; color: var(--green); font: 11px/1 var(--font-mono); }
+  .mock-live::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 3px var(--green-soft); }
+  .mock-body { display: flex; flex: 1; min-height: 0; }
+  .mock-rail { display: flex; flex: none; flex-direction: column; align-items: center; gap: 6px; width: 54px; padding: 12px 0; border-right: 1px solid var(--line); }
+  .rail-item { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; color: var(--quiet); transition: background .4s, color .4s; }
+  .rail-item svg { width: 17px; height: 17px; }
+  .mock[data-view="chat"] .rail-chat, .mock[data-view="board"] .rail-board { background: var(--surface-3); color: #fff; }
+  .mock-views { position: relative; flex: 1; min-width: 0; }
+  .mv { position: absolute; inset: 0; display: flex; flex-direction: column; transition: opacity .5s var(--ease), transform .5s var(--ease), visibility 0s; }
+  .mock[data-view="chat"] .mv-board, .mock[data-view="board"] .mv-chat { visibility: hidden; opacity: 0; transform: translateY(10px); transition: opacity .35s, transform .35s, visibility 0s .35s; }
+
+  /* Mock chat */
+  .mv-chat { padding: 0 18px; }
+  .chat-thread {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    justify-content: flex-end;
+    gap: 16px;
+    min-height: 0;
+    padding: 20px 0 14px;
+    overflow: hidden;
+    -webkit-mask-image: linear-gradient(to bottom, transparent, #000 64px);
+    mask-image: linear-gradient(to bottom, transparent, #000 64px);
+  }
+  .msg { display: none; flex: none; gap: 10px; min-width: 0; }
+  .msg.is-shown { display: flex; animation: msg-in .5s var(--ease) both; }
+  .msg.is-static { animation: none; }
+  .mock.is-instant .mv, .mock.is-instant .approve, .mock.is-instant .audit { transition: none; }
+  @keyframes msg-in { from { opacity: 0; transform: translateY(10px); } }
+  .msg-user { justify-content: flex-end; }
+  .msg-user .bubble { max-width: 80%; padding: 8px 13px; border: 1px solid var(--line-strong); border-radius: 14px 14px 4px 14px; background: var(--surface-3); color: #fff; }
+  .msg-avatar { flex: none; width: 26px; height: 26px; border-radius: 50%; background: radial-gradient(circle closest-side, transparent 58%, #174629 70%, #67e790 84%, #bcffd1 90%, #295c36 98%, transparent); }
+  .msg-inbound .msg-avatar { background: radial-gradient(circle closest-side, var(--orange) 30%, rgb(255 142 55 / 25%) 34%, transparent 70%); }
+  .msg-main { flex: 1; min-width: 0; }
+  .msg-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-bottom: 5px; color: var(--muted); font-size: 11.5px; font-weight: 600; }
+  .msg-meta time { color: var(--quiet); font-size: 11px; font-weight: 400; }
+  .msg-meta .threat { color: var(--orange); }
+  .msg-inbound .bubble { padding: 10px 13px; border: 1px solid rgb(255 142 55 / 35%); border-radius: 4px 14px 14px 14px; background: linear-gradient(var(--orange-soft), var(--orange-soft)), var(--surface); }
+  .bubble strong { color: #fff; font-weight: 600; }
+  .bubble code, .chip { padding: 1px 6px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface-2); color: #fff; font: 11px/1.5 var(--font-mono); white-space: nowrap; }
+  .device-card { display: grid; grid-template-columns: auto 1fr; gap: 5px 14px; margin-top: 8px; padding: 11px 13px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface-2); font-size: 12px; }
+  .device-card dt { color: var(--quiet); font: 11px/1.6 var(--font-mono); }
+  .device-card dd { min-width: 0; color: #fff; overflow-wrap: anywhere; }
+  .evidence { display: grid; gap: 4px; margin-top: 6px; list-style: none; }
+  .evidence li { position: relative; padding-left: 14px; }
+  .evidence li::before { content: ""; position: absolute; top: .75em; left: 2px; width: 5px; height: 1px; background: var(--quiet); }
+  .verdict { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 10px; padding: 9px 12px; border: 1px solid rgb(255 142 55 / 35%); border-radius: 10px; background: var(--orange-soft); color: var(--orange); font-size: 12.5px; }
+  .verdict strong { color: var(--orange); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .chip { color: var(--muted); }
+  .typing { display: none; flex: none; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
+  .typing.is-shown { display: flex; }
+  .typing-dots { display: inline-flex; gap: 4px; }
+  .typing-dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--muted); animation: dot 1s infinite ease-in-out; }
+  .typing-dots i:nth-child(2) { animation-delay: .15s; }
+  .typing-dots i:nth-child(3) { animation-delay: .3s; }
+  @keyframes dot { 0%, 80%, 100% { opacity: .25; transform: none; } 40% { opacity: 1; transform: translateY(-3px); } }
+  .composer { display: flex; flex: none; align-items: center; gap: 8px; margin-bottom: 16px; padding: 7px 7px 7px 14px; border: 1px solid var(--line-strong); border-radius: 14px; background: var(--surface-2); color: var(--quiet); }
+  .composer-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .composer-text.has-text { color: #fff; }
+  .composer-send { display: grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: 9px; background: #fff; color: #111; }
+
+  /* Mock kanban: the same columns and cursors as the Tasks view in /app. */
+  .mv-board { padding: 14px 14px 0; }
+  .board-head { display: flex; flex: none; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+  .board-head h4 { color: #fff; font-size: 15px; font-weight: 600; letter-spacing: -.01em; }
+  .board-head span { color: var(--muted); font: 11px var(--font-mono); }
+  .board { display: grid; flex: 1; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; min-height: 0; }
+  .col { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .col-head { display: flex; align-items: center; gap: 6px; height: 24px; color: #fff; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+  .col-head::before { content: ""; width: 7px; height: 7px; flex: none; border: 1px solid var(--muted); border-radius: 50%; }
+  .col[data-col="review"] .col-head::before { border-color: var(--orange); background: var(--orange-soft); }
+  .col[data-col="containing"] .col-head::before { border-color: var(--blue); background: var(--blue); }
+  .col[data-col="contained"] .col-head::before { border-color: var(--green); background: var(--green); }
+  .col-head span { overflow: hidden; text-overflow: ellipsis; }
+  .col-count { color: var(--muted); font: 400 11px var(--font-mono); }
+  .col-cards { display: flex; flex-direction: column; gap: 8px; }
+  .col-cards:empty::before { content: ""; display: block; height: 64px; border: 1.5px dashed var(--line-strong); border-radius: 11px; }
+  .card { position: relative; display: flex; flex-direction: column; gap: 7px; padding: 10px; border: 1px solid var(--line-strong); border-radius: 11px; background: var(--surface-2); transition: border-color .5s, box-shadow .5s; }
+  .card h5 { color: #fff; font-size: 12px; font-weight: 600; line-height: 1.3; }
+  .card-machine { overflow: hidden; color: var(--muted); font: 10.5px/1.4 var(--font-mono); text-overflow: ellipsis; white-space: nowrap; }
+  .pill { align-self: flex-start; padding: 1px 7px; border: 1px solid var(--line-strong); border-radius: 999px; color: var(--muted); font-size: 10px; font-weight: 600; white-space: nowrap; }
+  .pill-threat { border-color: rgb(255 142 55 / 40%); background: var(--orange-soft); color: var(--orange); }
+  .pill-safe { border-color: rgb(82 196 122 / 40%); background: var(--green-soft); color: var(--green); }
+  .pill-run { border-color: rgb(132 169 255 / 40%); color: var(--blue); }
+  .card-ttl { display: none; gap: 4px; color: var(--quiet); font: 10px var(--font-mono); }
+  .card-ttl i { display: block; height: 3px; overflow: hidden; border-radius: 2px; background: var(--line-strong); }
+  .card-ttl i::before { content: ""; display: block; width: 98%; height: 100%; background: var(--green); }
+  .card[data-state] { border-color: #4a4a4a; box-shadow: 0 14px 30px -14px #000; }
+  .card[data-state] .pill { display: none; }
+  .card[data-state="threat"] .pill-threat, .card[data-state="running"] .pill-run, .card[data-state="safe"] .pill-safe { display: inline-block; }
+  .card[data-state="safe"] { border-color: rgb(82 196 122 / 50%); }
+  .card[data-state="safe"] .card-ttl { display: grid; }
+  .approve {
+    position: absolute;
+    z-index: 4;
+    top: 46%;
+    left: 50%;
+    width: min(290px, 88%);
+    padding: 16px;
+    border: 1px solid var(--line-strong);
+    border-radius: 14px;
+    background: #151515;
+    box-shadow: 0 30px 60px -20px #000;
+    opacity: 0;
+    transform: translate(-50%, -46%) scale(.97);
+    transition: opacity .3s, transform .35s var(--ease);
+    pointer-events: none;
+  }
+  .approve.is-shown { opacity: 1; transform: translate(-50%, -50%); }
+  .approve h5 { color: #fff; font-size: 13.5px; font-weight: 600; }
+  .approve p { margin-top: 4px; color: var(--muted); font-size: 12px; }
+  .approve-ttl { display: flex; align-items: center; gap: 6px; margin-top: 12px; color: var(--quiet); font: 10.5px var(--font-mono); }
+  .approve-ttl span { padding: 3px 8px; border: 1px solid var(--line-strong); border-radius: 6px; }
+  .approve-ttl .is-on { border-color: #fff; color: #fff; }
+  .approve-row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+  .approve-row span { padding: 6px 12px; border: 1px solid var(--line-strong); border-radius: 8px; color: var(--muted); font-size: 12px; font-weight: 600; transition: transform .15s, background .15s; }
+  .approve-row .approve-ok { border-color: #fff; background: #fff; color: #111; }
+  .approve-row .approve-ok.is-pressed { transform: scale(.93); background: #cfcfcf; }
+  .audit {
+    position: absolute;
+    z-index: 3;
+    right: 14px;
+    bottom: 14px;
+    left: 14px;
+    padding: 12px 14px;
+    border: 1px solid var(--line-strong);
+    border-radius: 12px;
+    background: rgb(18 18 18 / 95%);
+    opacity: 0;
+    transform: translateY(12px);
+    transition: opacity .45s, transform .45s var(--ease);
+  }
+  .audit.is-shown { opacity: 1; transform: none; }
+  .audit-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; color: #fff; font-size: 12px; font-weight: 600; }
+  .audit-revert { padding: 3px 10px; border: 1px solid var(--line-strong); border-radius: 7px; font-size: 11px; }
+  .audit ol { display: grid; gap: 2px; color: var(--muted); font: 11px/1.55 var(--font-mono); list-style: none; }
+  .audit li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .audit time { margin-right: 8px; color: var(--quiet); }
+  .audit .ok { color: var(--green); }
+  .cursors { position: absolute; inset: 0; z-index: 5; overflow: hidden; pointer-events: none; }
+  .cursor { position: absolute; top: 0; left: 0; display: flex; align-items: flex-start; gap: 2px; opacity: 0; transition: transform 1s var(--ease), opacity .4s; will-change: transform; }
+  .cursor.is-on { opacity: 1; }
+  .cursor svg { width: 16px; height: 16px; fill: var(--agent); stroke: #000; stroke-width: 1.4; stroke-linejoin: round; filter: drop-shadow(0 2px 3px rgb(0 0 0 / 60%)); }
+  .cursor span { margin-top: 11px; padding: 1px 7px; border-radius: 999px; background: var(--agent); color: #000; font-size: 10px; font-weight: 700; white-space: nowrap; box-shadow: 0 4px 10px rgb(0 0 0 / 50%); }
+
+  /* Agents */
+  .agents { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; margin-top: 56px; list-style: none; }
+  .agent { position: relative; display: flex; flex-direction: column; gap: 12px; min-height: 280px; padding: 20px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); transition: border-color .5s, background .5s; }
+  .agent.is-active { border-color: color-mix(in srgb, var(--agent) 55%, var(--line)); background: color-mix(in srgb, var(--agent) 5%, var(--surface)); }
+  .agent:not(:last-child)::after { content: ""; position: absolute; top: 32px; right: -15px; width: 16px; height: 1px; background: var(--line-strong); }
+  .agent-index { color: var(--quiet); font: 11px var(--font-mono); }
+  .agent h3 { display: flex; align-items: center; gap: 9px; color: #fff; font-size: 17px; font-weight: 600; letter-spacing: -.02em; }
+  .agent h3::before { content: ""; width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--agent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--agent) 18%, transparent); }
+  .agent p { color: #9a9a9a; font-size: 14px; line-height: 1.6; }
+  .agent-log { min-height: 3.4em; margin-top: auto; padding-top: 12px; border-top: 1px dashed var(--line-strong); color: var(--agent); font: 11px/1.6 var(--font-mono); overflow-wrap: anywhere; }
+  .agent-log::before { content: "› "; color: var(--quiet); }
+
+  /* Control */
+  .guards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 56px; }
+  .guard { display: flex; flex-direction: column; gap: 24px; padding: 28px; border: 1px solid var(--line); border-radius: 20px; background: var(--surface); }
+  .guard h3 { font-size: 20px; font-weight: 600; line-height: 1.3; letter-spacing: -.02em; }
+  .guard p { margin-top: 8px; max-width: 46ch; color: #aaa; font-size: 15px; line-height: 1.65; }
+  .guard-visual { margin-top: auto; padding: 16px; border: 1px solid var(--line-strong); border-radius: 14px; background: var(--surface-2); color: var(--ink-2); font-size: 13px; line-height: 1.5; }
+  .guard-visual .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+  .guard-visual .approve-ttl { margin-top: 10px; }
+  .guard-visual .approve-row { margin-top: 0; }
+  .guard-visual b { color: #fff; font-weight: 600; }
+  .guard-visual .muted { color: var(--muted); font-size: 12px; }
+  .ttl-bar { height: 4px; margin: 12px 0 8px; overflow: hidden; border-radius: 2px; background: var(--line-strong); }
+  .ttl-bar i { display: block; width: 72%; height: 100%; background: var(--green); }
+  .js .guard.is-in .ttl-bar i { animation: ttl 9s linear infinite; }
+  @keyframes ttl { from { width: 100%; } to { width: 8%; } }
+  .refused { border-color: rgb(255 142 55 / 35%); background: linear-gradient(var(--orange-soft), var(--orange-soft)), var(--surface-2); }
+  .refused b { color: var(--orange); }
+  .log-lines { display: grid; gap: 3px; color: var(--muted); font: 11.5px/1.55 var(--font-mono); list-style: none; }
+  .log-lines li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .log-lines time { margin-right: 10px; color: var(--quiet); }
+  .log-lines .ok { color: var(--green); }
+
+  /* FAQ */
+  .faq { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); gap: clamp(32px, 6vw, 96px); }
+  .faq .section-head > p a { color: #fff; text-decoration: underline; text-decoration-color: #555; text-underline-offset: 4px; }
+  .faq-list { border-top: 1px solid var(--line); }
+  .faq details { border-bottom: 1px solid var(--line); }
+  .faq summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 22px 0; font-size: 18px; font-weight: 500; letter-spacing: -.015em; cursor: pointer; list-style: none; }
+  .faq summary::-webkit-details-marker { display: none; }
+  .faq summary::after { content: "+"; flex: none; color: var(--muted); font: 20px/1 var(--font-mono); transition: transform .3s var(--ease); }
+  .faq details[open] summary::after { transform: rotate(45deg); }
+  .faq summary:focus-visible { outline: 2px solid var(--green); outline-offset: 4px; }
+  .faq details p { max-width: 62ch; padding-bottom: 22px; color: #aaa; font-size: 16px; line-height: 1.7; }
+
+  /* Closing CTA, over a quiet ASCII field that echoes the hero mesh. */
+  .cta-band { position: relative; isolation: isolate; width: var(--wrap); margin: clamp(96px, 12vw, 168px) auto 0; padding: clamp(72px, 10vw, 128px) 24px; overflow: hidden; border: 1px solid var(--line); border-radius: 28px; text-align: center; }
+  .cta-field { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; }
+  .cta-band::after { content: ""; position: absolute; inset: 0; z-index: -1; background: radial-gradient(ellipse 55% 60% at 50% 50%, rgb(0 0 0 / 88%) 35%, transparent 100%); }
+  .cta-band h2 { max-width: 17ch; margin-inline: auto; }
+  .cta-band p { max-width: 50ch; margin: 18px auto 0; color: #bdbdbd; font-size: 17px; line-height: 1.6; }
+  .cta-band .actions { justify-content: center; margin-top: 32px; }
+
+  .site-footer { display: grid; grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr)); gap: 32px; width: var(--wrap); margin: 96px auto 0; padding: 40px 0 32px; border-top: 1px solid var(--line); }
+  .footer-tag { max-width: 34ch; margin-top: 12px; color: var(--muted); font-size: 14px; line-height: 1.6; }
+  .footer-col h2 { margin-bottom: 12px; color: var(--quiet); font: 500 11px/1.4 var(--font-mono); letter-spacing: .12em; text-transform: uppercase; }
+  .footer-col a { display: block; padding: 4px 0; color: var(--ink-2); font-size: 14px; overflow-wrap: anywhere; transition: color 150ms; }
+  .footer-col a:hover { color: #fff; }
+  .footer-base { display: flex; flex-wrap: wrap; grid-column: 1 / -1; justify-content: space-between; gap: 12px; padding-top: 24px; border-top: 1px solid var(--line); color: var(--quiet); font: 12px/1.5 var(--font-mono); }
+
+  @media (max-width: 1000px) {
+    .agents { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .agent:last-child { grid-column: 1 / -1; }
+    .agent { min-height: 0; }
+    .agent::after { display: none; }
+    .stats { grid-template-columns: 1fr; }
+    .stat { display: grid; grid-template-columns: minmax(150px, 1fr) minmax(0, 2fr); align-items: start; gap: 8px 24px; }
+    .stat strong { grid-row: span 2; }
+    .stat .src { grid-column: 2; }
+  }
+  @media (max-width: 900px) {
+    /* The mockup pins to the top; steps scroll underneath it. */
+    .story-grid { grid-template-columns: minmax(0, 1fr); gap: 0; }
+    .story-stage { z-index: 2; top: 76px; grid-column: 1; grid-row: 1; height: min(56svh, 470px); padding-bottom: 14px; background: var(--bg); }
+    .story-stage::after { content: ""; position: absolute; top: 100%; right: 0; left: 0; height: 40px; background: linear-gradient(var(--bg), transparent); pointer-events: none; }
+    /* Covers the strip above the pinned mockup so passing steps don't show behind the header. */
+    .story-stage::before { content: ""; position: absolute; right: -20px; bottom: 100%; left: -20px; height: 80px; background: var(--bg); pointer-events: none; }
+    .story-steps { grid-column: 1; grid-row: 2; padding: 6svh 0 22svh; }
+    .story-step { justify-content: flex-start; min-height: 46svh; padding-top: 3svh; }
+    .faq { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (max-width: 640px) {
+    .nav-link + .nav-link { display: none; }
+    .audience, .guards { grid-template-columns: minmax(0, 1fr); }
+    .mock-rail { display: none; }
+    .board { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .col[data-col="review"] { display: none; }
+    .card { padding: 8px; }
+    .card h5 { font-size: 11px; }
+    .audit li:nth-child(-n + 2) { display: none; }
+    .mv-chat { padding: 0 12px; }
+    .site-footer { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .site-footer > :first-child { grid-column: 1 / -1; }
+  }
   @media (max-width: 600px) {
     .site-header { top: 14px; width: calc(100% - 32px); min-height: 50px; padding: 6px 6px 6px 18px; gap: 12px; }
     .wordmark { font-size: 21px; }
@@ -281,12 +642,19 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     .nav-cta { padding-inline-start: 14px; gap: 10px; }
     .hero { min-height: 640px; max-height: 900px; }
     .profile p { font-size: 16px; }
-    .content { width: calc(100% - 40px); padding: 70px 0 48px; }
-    .workflow { grid-template-columns: 1fr; gap: 30px; margin-top: 48px; }
-    .workflow h3 span { margin-bottom: 8px; }
-    footer { width: calc(100% - 40px); }
+    .content { width: calc(100% - 40px); padding: 70px 0 0; }
+    .section, .cta-band, .site-footer { width: calc(100% - 40px); }
+    .section-head > p, .cta-band p { font-size: 16px; }
+    .agents { grid-template-columns: minmax(0, 1fr); }
+    .agent:last-child { grid-column: auto; }
+    .stat { display: flex; padding: 24px; }
+    .persona, .guard { padding: 24px; }
+    .cta-band { border-radius: 22px; }
   }
-  #como-funciona { scroll-margin-top: 80px; }
+  @media (max-width: 480px) {
+    .nav-link { display: none; }
+  }
+  #como-funciona, #agentes, #controle, #perguntas { scroll-margin-top: 80px; }
   @media (prefers-reduced-motion: no-preference) {
     html { scroll-behavior: smooth; }
     .profile-ring { animation: ring-breathe 4.8s ease-in-out infinite; }
@@ -298,6 +666,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   }
   @media (prefers-reduced-motion: reduce) {
     a { transition: none !important; }
+    .js .reveal { opacity: 1; transform: none; transition: none; }
+    .msg.is-shown { animation: none; }
+    .mv, .cursor, .approve, .audit, .story-step { transition: none; }
+    .typing-dots i { animation: none; opacity: .6; }
   }
   @media (max-width: 340px) {
     .nav-cta { padding-inline-start: 13px; }
@@ -311,7 +683,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   <a class="wordmark" href="#inicio" aria-label="Noid — início">noid</a>
   <nav class="site-nav" aria-label="Navegação principal">
     <a class="nav-link" href="#como-funciona">Como funciona</a>
-    <a class="nav-cta" href="/app#home">Teste o Noid <span class="nav-cta-icon" aria-hidden="true">
+    <a class="nav-link" href="#agentes">Agentes</a>
+    <!-- Demo CTAs: every link with data-demo points to this address. Swap it in one search. -->
+    <a class="nav-cta" data-demo href="mailto:contato@noid.com.br?subject=Quero%20agendar%20uma%20demo%20do%20Noid">Agende uma demo <span class="nav-cta-icon" aria-hidden="true">
       <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
         <path d="M3.5 8h9m-4-4 4 4-4 4" />
       </svg>
@@ -341,25 +715,365 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         <p class="eyebrow">Noid / resposta defensiva</p>
         <h2 id="about-title">Do alerta à contenção. Com você no controle.</h2>
         <p class="sub"><strong>Agente autônomo de resposta defensiva para redes corporativas.</strong> Um alerta chega, o Noid investiga, identifica o dispositivo e propõe a contenção, com aprovação do operador e reversão.</p>
-      </div>
-    </div>
-    <div class="workflow" id="como-funciona" role="group" aria-label="Como funciona">
-      <div>
-        <h3><span>01 / identificar</span>Encontre o dispositivo.</h3>
-        <p>Identifique o ativo da rede associado ao alerta.</p>
-      </div>
-      <div>
-        <h3><span>02 / investigar</span>Entenda o alerta.</h3>
-        <p>Revise a investigação e as evidências antes de agir.</p>
-      </div>
-      <div>
-        <h3><span>03 / conter</span>Aprove a resposta.</h3>
-        <p>O operador aprova a ação de rede, com verificação e possibilidade de reversão.</p>
+        <div class="actions">
+          <a class="btn btn-primary" data-demo href="mailto:contato@noid.com.br?subject=Quero%20agendar%20uma%20demo%20do%20Noid">Agende uma demo <span class="btn-icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8h9m-4-4 4 4-4 4" /></svg></span></a>
+          <a class="btn" href="#como-funciona">Ver como funciona</a>
+        </div>
       </div>
     </div>
   </section>
+
+  <!-- Problem: why devices without agents need a faster response. -->
+  <section class="section" id="problema" aria-labelledby="problem-title">
+    <div class="section-head reveal">
+      <p class="eyebrow">O problema</p>
+      <h2 id="problem-title">Sua rede está cheia de dispositivos que não rodam software de segurança.</h2>
+      <p>Câmeras, impressoras e telefones ficam conectados o tempo todo e não aceitam antivírus nem EDR. Quando um deles é cooptado, o alerta chega como um IP, e alguém precisa descobrir o que é, se é grave e se dá para isolar sem derrubar um serviço.</p>
+      <ul class="devices" aria-label="Exemplos de dispositivos">
+        <li>câmeras IP</li><li>gravadores (NVR)</li><li>impressoras</li><li>telefones VoIP</li><li>controle de acesso</li><li>painéis e TVs</li>
+      </ul>
+    </div>
+    <div class="stats">
+      <article class="stat reveal" style="--d: 0">
+        <strong>US$ 2,7 mi</strong>
+        <p>em receita líquida que a Sony estimou ter perdido no ataque à Dyn, em 2016, feito com câmeras e gravadores comprometidos.</p>
+        <p class="src">Fonte: <a href="https://www.justice.gov/usao-nh/pr/individual-pleads-guilty-participating-internet-things-cyberattack-2016" target="_blank" rel="noopener">Departamento de Justiça dos EUA</a></p>
+      </article>
+      <article class="stat reveal" style="--d: 1">
+        <strong>R$ 7,19 mi</strong>
+        <p>é o custo médio de uma violação de dados no Brasil, segundo o estudo de 2025 da IBM. O número vale para violações em geral, não só IoT.</p>
+        <p class="src">Fonte: <a href="https://brasil.newsroom.ibm.com/2025-07-30-Relatorio-da-IBM-Custo-medio-de-uma-violacao-de-dados-no-Brasil-atinge-R-7%2C19-milhoes" target="_blank" rel="noopener">IBM e Ponemon Institute</a></p>
+      </article>
+      <article class="stat stat-clock reveal" style="--d: 2">
+        <strong>02:14</strong>
+        <p>O alerta chega de madrugada. Enquanto o analista de plantão cruza IP, segmento e registros, o dispositivo continua conectado e enviando dados.</p>
+      </article>
+    </div>
+    <div class="audience">
+      <article class="persona reveal">
+        <p class="eyebrow">Para quem responde</p>
+        <h3>O analista de plantão</h3>
+        <p>Recebe o incidente já investigado: o dispositivo identificado, a explicação do que mudou e a evidência na mão para decidir.</p>
+      </article>
+      <article class="persona reveal" style="--d: 1">
+        <p class="eyebrow">Para quem decide</p>
+        <h3>O gestor de Segurança ou Infraestrutura</h3>
+        <p>Encurta o caminho entre o alerta e a contenção usando o firewall que a empresa já tem, com aprovação, prazo e auditoria.</p>
+      </article>
+    </div>
+  </section>
+
+  <!-- How it works: a pinned app mockup that follows the steps (chat first, then the kanban). -->
+  <section class="section story" id="como-funciona" aria-labelledby="story-title">
+    <div class="section-head reveal">
+      <p class="eyebrow">Como funciona</p>
+      <h2 id="story-title">Do alerta à contenção, numa conversa.</h2>
+      <p>Você acompanha o Noid pelo chat e pelo quadro de tarefas. Os agentes investigam, explicam e preparam a resposta. A decisão de mexer na rede é sua.</p>
+    </div>
+    <div class="story-grid">
+      <ol class="story-steps">
+        <li class="story-step">
+          <span class="step-index">01 / 05</span>
+          <h3>O alerta chega.</h3>
+          <p>Um sensor de rede dispara com um IP. O Noid abre o incidente e começa a investigar na mesma hora, sem esperar ninguém.</p>
+          <div class="step-agents"><span class="agent-tag" data-agent="correlacao">Correlação</span></div>
+        </li>
+        <li class="story-step">
+          <span class="step-index">02 / 05</span>
+          <h3>O dispositivo é identificado.</h3>
+          <p>O Noid cruza horário, segmento e concessões de DHCP para dizer qual equipamento está por trás do IP. Aqui, a câmera da recepção.</p>
+          <div class="step-agents"><span class="agent-tag" data-agent="correlacao">Correlação</span></div>
+        </li>
+        <li class="story-step">
+          <span class="step-index">03 / 05</span>
+          <h3>A IA explica, com evidência.</h3>
+          <p>Compara o tráfego com o histórico da câmera, explica o que mudou e mostra os registros que sustentam a recomendação.</p>
+          <div class="step-agents"><span class="agent-tag" data-agent="investigacao">Investigação</span><span class="agent-tag" data-agent="triagem">Triagem</span></div>
+        </li>
+        <li class="story-step">
+          <span class="step-index">04 / 05</span>
+          <h3>Você aprova a contenção.</h3>
+          <p>Nenhuma regra de rede é aplicada sem um operador. Você escolhe o prazo e aprova; o incidente avança sozinho no quadro.</p>
+          <div class="step-agents"><span class="agent-tag" data-agent="voce">Você</span><span class="agent-tag" data-agent="contencao">Contenção</span></div>
+        </li>
+        <li class="story-step">
+          <span class="step-index">05 / 05</span>
+          <h3>O Noid verifica e registra.</h3>
+          <p>A regra entra no firewall, o Noid confirma que só a câmera foi isolada e registra quem aprovou e com base em quê. Quando o prazo vence, a contenção é desfeita. Você pode reverter antes.</p>
+          <div class="step-agents"><span class="agent-tag" data-agent="contencao">Contenção</span><span class="agent-tag" data-agent="expiracao">Expiração</span></div>
+        </li>
+      </ol>
+
+      <div class="story-stage">
+        <div class="mock" data-view="chat" aria-hidden="true">
+          <div class="mock-bar">
+            <span class="mock-dots"><i></i><i></i><i></i></span>
+            <span class="mock-title">noid / <b class="mock-view-name">Home</b></span>
+            <span class="mock-live">ao vivo</span>
+          </div>
+          <div class="mock-body">
+            <div class="mock-rail">
+              <span class="rail-item rail-chat"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z" /></svg></span>
+              <span class="rail-item rail-board"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><rect x="2" y="2.5" width="3.2" height="11" rx="1" /><rect x="6.4" y="2.5" width="3.2" height="7" rx="1" /><rect x="10.8" y="2.5" width="3.2" height="9" rx="1" /></svg></span>
+              <span class="rail-item"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="6" cy="5.5" r="2.3" /><path d="M2 13c.6-2.3 2.1-3.4 4-3.4s3.4 1.1 4 3.4M10.5 3.4a2.3 2.3 0 0 1 0 4.3M12 9.8c1 .5 1.7 1.6 2 3.2" /></svg></span>
+              <span class="rail-item"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M3 4h10M3 8h10M3 12h6" /></svg></span>
+            </div>
+            <div class="mock-views">
+              <div class="mv mv-chat">
+                <div class="chat-thread">
+                  <div class="msg msg-inbound" data-at="1">
+                    <span class="msg-avatar"></span>
+                    <div class="msg-main">
+                      <div class="msg-meta"><span class="threat">Novo incidente</span><time>02:14</time></div>
+                      <div class="bubble"><strong>Conexões de saída incomuns</strong> de <code>10.0.30.42</code> para <code>203.0.113.45:23</code>. Origem: sensor Suricata.</div>
+                    </div>
+                  </div>
+                  <div class="msg" data-at="1" data-agent="correlacao">
+                    <span class="msg-avatar"></span>
+                    <div class="msg-main">
+                      <div class="msg-meta">Noid <span class="agent-tag" data-agent="correlacao">Correlação</span><time>02:14</time></div>
+                      <div class="bubble">Abri o <code>INC-0142</code> e comecei a investigar. Estou cruzando o IP com o inventário da rede.</div>
+                    </div>
+                  </div>
+                  <div class="msg msg-user" data-at="2"><div class="bubble">Que dispositivo é esse?</div></div>
+                  <div class="msg" data-at="2" data-agent="correlacao">
+                    <span class="msg-avatar"></span>
+                    <div class="msg-main">
+                      <div class="msg-meta">Noid <span class="agent-tag" data-agent="correlacao">Correlação</span><time>02:14</time></div>
+                      <div class="bubble">É a <strong>câmera da recepção</strong>.
+                        <dl class="device-card">
+                          <dt>nome</dt><dd>cam-recepcao-02</dd>
+                          <dt>tipo</dt><dd>Câmera IP</dd>
+                          <dt>segmento</dt><dd>vlan-30 · Recepção</dd>
+                          <dt>ip</dt><dd>10.0.30.42 · DHCP há 41 dias</dd>
+                        </dl>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="msg msg-user" data-at="3"><div class="bubble">Por que isso é suspeito?</div></div>
+                  <div class="msg" data-at="3" data-agent="triagem">
+                    <span class="msg-avatar"></span>
+                    <div class="msg-main">
+                      <div class="msg-meta">Noid <span class="agent-tag" data-agent="investigacao">Investigação</span><span class="agent-tag" data-agent="triagem">Triagem</span><time>02:15</time></div>
+                      <div class="bubble">Três sinais, todos no dossiê:
+                        <ul class="evidence">
+                          <li>Nenhuma conexão com esse destino nos últimos 30 dias.</li>
+                          <li>Porta 23 (Telnet), comum no recrutamento de botnets.</li>
+                          <li>112 tentativas em 4 minutos.</li>
+                        </ul>
+                        <div class="verdict">Recomendação: <strong>conter por 4 h</strong></div>
+                        <div class="chips"><span class="chip">alerta #8812</span><span class="chip">fluxos 02:10–02:14</span><span class="chip">lease DHCP</span></div>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="typing"><span class="typing-dots"><i></i><i></i><i></i></span><span class="typing-label">Noid está investigando</span></div>
+                </div>
+                <div class="composer"><span class="composer-text">Pergunte ao Noid…</span><span class="composer-send"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 13V3M4 7l4-4 4 4" /></svg></span></div>
+              </div>
+
+              <div class="mv mv-board">
+                <div class="board-head"><h4>Tarefas</h4><span>5 agentes ativos</span></div>
+                <div class="board">
+                  <div class="col" data-col="review">
+                    <div class="col-head"><span>Revisão de identidade</span><b class="col-count">1</b></div>
+                    <div class="col-cards"><div class="card" id="mk-printer"><h5>IP reutilizado por dois ativos</h5><div class="card-machine">10.0.40.17 · impressora?</div><span class="pill pill-threat">revisão humana</span></div><div class="card"><h5>MAC desconhecido no segmento</h5><div class="card-machine">10.0.20.88 · sem inventário</div><span class="pill pill-threat">revisão humana</span></div></div>
+                  </div>
+                  <div class="col" data-col="open">
+                    <div class="col-head"><span>Abertos</span><b class="col-count">2</b></div>
+                    <div class="col-cards"><div class="card" id="mk-hero" data-state="threat"><h5>Saída incomum para a porta 23</h5><div class="card-machine">cam-recepcao-02 · vlan-30</div><span class="pill pill-threat">conter recomendado</span><span class="pill pill-run">aplicando regra…</span><span class="pill pill-safe">isolada · verificada</span><div class="card-ttl"><i></i>expira em 3h59</div></div><div class="card" id="mk-voip"><h5>Varredura de portas interna</h5><div class="card-machine">voip-sala-07 · vlan-50</div><span class="pill">em análise</span></div><div class="card"><h5>Consultas DNS fora do horário</h5><div class="card-machine">tv-hall-01 · vlan-60</div><span class="pill">observar</span></div></div>
+                  </div>
+                  <div class="col" data-col="containing">
+                    <div class="col-head"><span>Em contenção</span><b class="col-count">0</b></div>
+                    <div class="col-cards"></div>
+                  </div>
+                  <div class="col" data-col="contained">
+                    <div class="col-head"><span>Contidos</span><b class="col-count">1</b></div>
+                    <div class="col-cards"><div class="card" id="mk-nvr"><h5>Beaconing para domínio novo</h5><div class="card-machine">nvr-02 · vlan-30</div><span class="pill pill-safe">1h12 restante</span></div><div class="card"><h5>Upload grande para IP externo</h5><div class="card-machine">imp-financeiro · vlan-40</div><span class="pill pill-safe">2h40 restante</span></div></div>
+                  </div>
+                </div>
+                <div class="approve">
+                  <h5>Conter cam-recepcao-02?</h5>
+                  <p>Bloqueia o tráfego roteado da câmera. A câmera vizinha segue operando.</p>
+                  <div class="approve-ttl">prazo <span>1 h</span><span class="is-on">4 h</span><span>24 h</span></div>
+                  <div class="approve-row"><span>Cancelar</span><span class="approve-ok">Aprovar</span></div>
+                </div>
+                <div class="audit">
+                  <div class="audit-head"><span>INC-0142 · linha do tempo</span><span class="audit-revert">Reverter</span></div>
+                  <ol>
+                    <li><time>02:14</time>alerta recebido · Correlação</li>
+                    <li><time>02:14</time>câmera identificada · Correlação</li>
+                    <li><time>02:15</time>parecer: conter por 4 h · Triagem</li>
+                    <li><time>02:16</time>aprovado por Ana, operadora</li>
+                    <li><time>02:16</time>regra aplicada no firewall · Contenção</li>
+                    <li class="ok"><time>02:16</time>isolamento verificado ✓</li>
+                  </ol>
+                </div>
+                <div class="cursors">
+                  <span class="cursor" data-agent="voce"><svg viewBox="0 0 18 18"><path d="M3 2l11 6.5-5 1.2-2.4 4.8z" /></svg><span>Você</span></span>
+                  <span class="cursor" data-agent="correlacao"><svg viewBox="0 0 18 18"><path d="M3 2l11 6.5-5 1.2-2.4 4.8z" /></svg><span>Correlação</span></span>
+                  <span class="cursor" data-agent="triagem"><svg viewBox="0 0 18 18"><path d="M3 2l11 6.5-5 1.2-2.4 4.8z" /></svg><span>Triagem</span></span>
+                  <span class="cursor" data-agent="contencao"><svg viewBox="0 0 18 18"><path d="M3 2l11 6.5-5 1.2-2.4 4.8z" /></svg><span>Contenção</span></span>
+                  <span class="cursor" data-agent="expiracao"><svg viewBox="0 0 18 18"><path d="M3 2l11 6.5-5 1.2-2.4 4.8z" /></svg><span>Expiração</span></span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Agents: the five roles that work every incident (same names and colors as /app). -->
+  <section class="section" id="agentes" aria-labelledby="agents-title">
+    <div class="section-head reveal">
+      <p class="eyebrow">Agentes</p>
+      <h2 id="agents-title">Cinco agentes trabalham em cada incidente.</h2>
+      <p>Cada um tem uma função e deixa rastro no log de auditoria. No quadro de tarefas, você vê onde cada um está trabalhando agora.</p>
+    </div>
+    <ol class="agents">
+      <li class="agent reveal" data-agent="correlacao" style="--d: 0" data-log="alerta #8812 → INC-0142|10.0.30.42 → cam-recepcao-02|evidência anexada: fluxos.csv">
+        <span class="agent-index">01</span><h3>Correlação</h3>
+        <p>Recebe os alertas do sensor, identifica a máquina pelo IP e pelo segmento e abre ou alimenta o incidente.</p>
+        <div class="agent-log">alerta #8812 → INC-0142</div>
+      </li>
+      <li class="agent reveal" data-agent="investigacao" style="--d: 1" data-log="203.0.113.45: 0 conexões em 30 dias|vlan-30: 2 incidentes no segmento|recomenda: conter">
+        <span class="agent-index">02</span><h3>Investigação</h3>
+        <p>Cruza o histórico da máquina, os destinos e outros incidentes do segmento e recomenda conter ou observar.</p>
+        <div class="agent-log">203.0.113.45: 0 conexões em 30 dias</div>
+      </li>
+      <li class="agent reveal" data-agent="triagem" style="--d: 2" data-log="modelo local: resumo pronto|motivo: porta 23, padrão de botnet|recomendação validada pelas regras">
+        <span class="agent-index">03</span><h3>Triagem</h3>
+        <p>Roda um modelo local sobre o dossiê e devolve resumo, motivo e recomendação. Sem modelo, usa só as regras.</p>
+        <div class="agent-log">modelo local: resumo pronto</div>
+      </li>
+      <li class="agent reveal" data-agent="contencao" style="--d: 3" data-log="aguardando aprovação do operador|regra aplicada no firewall|estado verificado ✓">
+        <span class="agent-index">04</span><h3>Contenção</h3>
+        <p>Aplica a quarentena aprovada no firewall, verifica o estado da regra e reconcilia ações pendentes.</p>
+        <div class="agent-log">aguardando aprovação do operador</div>
+      </li>
+      <li class="agent reveal" data-agent="expiracao" style="--d: 4" data-log="INC-0142 expira em 3h59|INC-0131 revertido no prazo|reversão registrada na auditoria">
+        <span class="agent-index">05</span><h3>Expiração</h3>
+        <p>Desfaz as contenções cujo prazo terminou e registra a reversão.</p>
+        <div class="agent-log">INC-0142 expira em 3h59</div>
+      </li>
+    </ol>
+  </section>
+
+  <!-- Control: the guardrails that keep a wrong action cheap. -->
+  <section class="section" id="controle" aria-labelledby="control-title">
+    <div class="section-head reveal">
+      <p class="eyebrow">Controle</p>
+      <h2 id="control-title">Autônomo para investigar. Sob o seu comando para agir.</h2>
+      <p>O Noid foi desenhado para que uma ação errada custe pouco: toda contenção é aprovada, tem prazo, pode ser desfeita e fica registrada.</p>
+    </div>
+    <div class="guards">
+      <article class="guard reveal">
+        <div>
+          <h3>Aprovação em toda ação de rede</h3>
+          <p>O agente investiga e recomenda sozinho. Isolar um dispositivo depende sempre de um operador.</p>
+        </div>
+        <div class="guard-visual" aria-hidden="true">
+          <div class="row"><b>Conter cam-recepcao-02?</b><div class="approve-row"><span>Cancelar</span><span class="approve-ok">Aprovar</span></div></div>
+          <div class="approve-ttl">prazo <span>1 h</span><span class="is-on">4 h</span><span>24 h</span></div>
+        </div>
+      </article>
+      <article class="guard reveal" style="--d: 1">
+        <div>
+          <h3>Prazo e reversão</h3>
+          <p>Toda contenção tem validade. Quando o prazo acaba, o agente Expiração desfaz a regra, e você pode reverter antes com um clique.</p>
+        </div>
+        <div class="guard-visual" aria-hidden="true">
+          <div class="row"><b>INC-0142 · contido</b><span class="audit-revert">Reverter</span></div>
+          <div class="ttl-bar"><i></i></div>
+          <span class="muted">expira em 3h59 · o agente Expiração desfaz a regra</span>
+        </div>
+      </article>
+      <article class="guard reveal">
+        <div>
+          <h3>Ativos protegidos</h3>
+          <p>Servidores críticos e identidades ambíguas não são contidos. O pedido é recusado e vai para revisão humana.</p>
+        </div>
+        <div class="guard-visual refused" aria-hidden="true">
+          <div class="row"><b>Contenção recusada</b><span class="pill pill-threat">ativo protegido</span></div>
+          <span class="muted">erp-01 está na lista de ativos protegidos. O incidente foi para revisão.</span>
+        </div>
+      </article>
+      <article class="guard reveal" style="--d: 1">
+        <div>
+          <h3>Trilha de auditoria</h3>
+          <p>Cada passo guarda quem aprovou, qual evidência orientou a decisão e o resultado da ação.</p>
+        </div>
+        <div class="guard-visual" aria-hidden="true">
+          <ol class="log-lines">
+            <li><time>02:15</time>parecer: conter por 4 h · Triagem</li>
+            <li><time>02:16</time>aprovado por Ana, operadora</li>
+            <li><time>02:16</time>regra aplicada no firewall</li>
+            <li class="ok"><time>02:16</time>isolamento verificado ✓</li>
+          </ol>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <section class="section faq" id="perguntas" aria-labelledby="faq-title">
+    <div class="section-head reveal">
+      <p class="eyebrow">Perguntas</p>
+      <h2 id="faq-title">O que costumam perguntar.</h2>
+      <p>Ficou alguma dúvida? <a data-demo href="mailto:contato@noid.com.br?subject=Quero%20agendar%20uma%20demo%20do%20Noid">Escreva para a gente.</a></p>
+    </div>
+    <div class="faq-list reveal">
+      <details>
+        <summary>Preciso instalar algo nas câmeras e impressoras?</summary>
+        <p>Não. O Noid trabalha na rede: lê os alertas de um sensor, como o Suricata, e age pelo firewall que você já usa. Os dispositivos continuam como estão.</p>
+      </details>
+      <details>
+        <summary>O Noid isola dispositivos sozinho?</summary>
+        <p>Não. Ele investiga e recomenda sozinho, mas toda mudança de rede precisa da aprovação de um operador. Ativos protegidos e identidades ambíguas não podem ser contidos.</p>
+      </details>
+      <details>
+        <summary>E se a recomendação estiver errada?</summary>
+        <p>Toda contenção tem prazo e pode ser revertida a qualquer momento. Cada decisão fica registrada com a evidência que a apoiou, para a equipe revisar depois.</p>
+      </details>
+      <details>
+        <summary>Os dados da minha rede saem da empresa?</summary>
+        <p>A triagem foi feita para rodar com um modelo local, dentro da sua infraestrutura. Sem modelo disponível, o Noid decide só pelas regras.</p>
+      </details>
+      <details>
+        <summary>Em que estágio o Noid está?</summary>
+        <p>Em piloto de laboratório: rede isolada, firewall OPNsense real e dispositivos sem agente, como câmeras. Estamos buscando empresas para o primeiro piloto em ambiente real.</p>
+      </details>
+    </div>
+  </section>
+
+  <section class="cta-band reveal" aria-labelledby="cta-title">
+    <canvas class="cta-field" aria-hidden="true"></canvas>
+    <h2 id="cta-title">Veja o Noid conter um incidente ao vivo.</h2>
+    <p>Mostramos o caminho completo, do alerta à reversão, e conversamos sobre os dispositivos da sua rede.</p>
+    <div class="actions">
+      <a class="btn btn-primary" data-demo href="mailto:contato@noid.com.br?subject=Quero%20agendar%20uma%20demo%20do%20Noid">Agende uma demo <span class="btn-icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8h9m-4-4 4 4-4 4" /></svg></span></a>
+    </div>
+  </section>
 </main>
-<footer>Noid · 2026</footer>
+
+<footer class="site-footer">
+  <div>
+    <a class="wordmark" href="#inicio" aria-label="Noid — início">noid</a>
+    <p class="footer-tag">Agente autônomo de resposta defensiva para redes corporativas.</p>
+  </div>
+  <nav class="footer-col" aria-labelledby="footer-product">
+    <h2 id="footer-product">Produto</h2>
+    <a href="#como-funciona">Como funciona</a>
+    <a href="#agentes">Agentes</a>
+    <a href="#controle">Controle</a>
+    <a href="#perguntas">Perguntas</a>
+  </nav>
+  <div class="footer-col">
+    <h2>Contato</h2>
+    <a data-demo href="mailto:contato@noid.com.br?subject=Quero%20agendar%20uma%20demo%20do%20Noid">Agende uma demo</a>
+    <a href="mailto:contato@noid.com.br">contato@noid.com.br</a>
+  </div>
+  <div class="footer-base"><span>Noid · 2026</span><span>Segurança é com agente.</span></div>
+</footer>
 
 <script>
 (() => {
@@ -1040,6 +1754,297 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   syncAnimation();
   if (document.fonts) document.fonts.ready.then(() => { layout(); window.__ready = true; });
   else window.__ready = true;
+})();
+</script>
+<script>
+// Product sections: scroll reveals, the pinned app story (chat, then kanban with agent
+// cursors), the agent relay and the closing ASCII field.
+// Debug: ?step=0..5 freezes the story on that step's end state, like ?t= for the hero.
+(() => {
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)");
+  const params = new URLSearchParams(location.search);
+  const stepParam = params.has("step") ? Math.max(0, Math.min(5, Math.round(Number(params.get("step"))) || 0)) : null;
+
+  /* Reveal on scroll */
+  const reveals = document.querySelectorAll(".reveal");
+  if ("IntersectionObserver" in window) {
+    const io = new IntersectionObserver((entries) => {
+      for (const entry of entries) if (entry.isIntersecting) { entry.target.classList.add("is-in"); io.unobserve(entry.target); }
+    }, { rootMargin: "0px 0px -8% 0px" });
+    reveals.forEach((el) => io.observe(el));
+  } else reveals.forEach((el) => el.classList.add("is-in"));
+
+  /* Story: the mockup follows the step in view */
+  const story = document.querySelector(".story");
+  const grid = story.querySelector(".story-grid");
+  const stage = story.querySelector(".story-stage");
+  const stepEls = [...story.querySelectorAll(".story-step")];
+  const mock = story.querySelector(".mock");
+  const viewName = mock.querySelector(".mock-view-name");
+  const msgs = [...mock.querySelectorAll(".msg")];
+  const typing = mock.querySelector(".typing"), typingLabel = typing.querySelector(".typing-label");
+  const composer = mock.querySelector(".composer-text"), placeholder = composer.textContent;
+  const boardView = mock.querySelector(".mv-board");
+  const cards = [...mock.querySelectorAll(".card")];
+  const hero = mock.querySelector("#mk-hero");
+  const columns = [...mock.querySelectorAll(".col")];
+  const listOf = (name) => mock.querySelector(`.col[data-col="${name}"] .col-cards`);
+  const approve = mock.querySelector(".approve"), approveOk = approve.querySelector(".approve-ok");
+  const audit = mock.querySelector(".audit");
+  const cursorEls = Object.fromEntries([...mock.querySelectorAll(".cursor")].map((el) => [el.dataset.agent, el]));
+  const TYPING = { 1: "Correlação está abrindo o incidente", 2: "Correlação está consultando o inventário", 3: "Investigação e Triagem estão analisando" };
+
+  // End state of each step. Moving forward, a step plays from the previous step's end state.
+  const base = { view: "chat", msgs: 0, col: "open", state: "threat", audit: false, cursors: {} };
+  const onBoard = { correlacao: "#mk-printer", triagem: "#mk-voip", contencao: ["#mk-hero", .35, .3] };
+  const END = [
+    base,
+    { ...base, msgs: 1 },
+    { ...base, msgs: 2 },
+    { ...base, msgs: 3 },
+    { ...base, view: "board", msgs: 3, col: "containing", state: "running", cursors: onBoard },
+    { ...base, view: "board", msgs: 3, col: "contained", state: "safe", audit: true, cursors: { ...onBoard, expiracao: ["#mk-hero .card-ttl", .3, .4] } },
+  ];
+
+  let timers = [];
+  const later = (ms, fn) => timers.push(setTimeout(fn, ms));
+  const clearTimers = () => { timers.forEach(clearTimeout); timers = []; };
+
+  const setView = (view) => { mock.dataset.view = view; viewName.textContent = view === "board" ? "Tarefas" : "Home"; };
+  const setComposer = (text) => { composer.textContent = text || placeholder; composer.classList.toggle("has-text", Boolean(text)); };
+  const showMsg = (msg) => { msg.classList.remove("is-static"); msg.classList.add("is-shown"); };
+  const updateCounts = () => columns.forEach((col) => { col.querySelector(".col-count").textContent = col.querySelector(".col-cards").children.length; });
+
+  // Cursor targets: a selector, or [selector, x fraction, y fraction] of the target box.
+  const cursorTargets = {};
+  function placeCursor(name, instant) {
+    const el = cursorEls[name], target = cursorTargets[name];
+    const [selector, fx = .72, fy = .55] = Array.isArray(target) ? target : [target];
+    const node = target && mock.querySelector(selector);
+    if (!node || !node.getClientRects().length) { el.classList.remove("is-on"); return; }
+    const origin = boardView.getBoundingClientRect(), box = node.getBoundingClientRect();
+    const x = box.left - origin.left + box.width * fx, y = box.top - origin.top + box.height * fy;
+    const jump = instant || !el.classList.contains("is-on");
+    if (jump) el.style.transition = "none";
+    el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+    if (jump) { void el.offsetWidth; el.style.transition = ""; }
+    el.classList.add("is-on");
+  }
+  const setCursor = (name, target) => { cursorTargets[name] = target; placeCursor(name, false); };
+  const layoutCursors = (instant) => Object.keys(cursorEls).forEach((name) => placeCursor(name, instant));
+
+  // FLIP: move the card in the DOM, then animate every card from where it was.
+  function flip(mutate) {
+    const first = new Map(cards.map((card) => [card, card.getBoundingClientRect()]));
+    mutate();
+    updateCounts();
+    layoutCursors(false);
+    if (reduce.matches || !hero.animate) return;
+    for (const card of cards) {
+      const a = first.get(card), b = card.getBoundingClientRect();
+      const dx = a.left - b.left, dy = a.top - b.top;
+      if (Math.abs(dx) < 1 && Math.abs(dy) < 1) continue;
+      const lifted = card === hero;
+      card.animate(lifted
+        ? [{ transform: `translate(${dx}px, ${dy}px)`, zIndex: 2 },
+           { transform: `translate(${dx * .45}px, ${dy * .45 - 12}px) rotate(-2deg) scale(1.03)`, zIndex: 2, offset: .5 },
+           { transform: "none", zIndex: 2 }]
+        : [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }],
+        { duration: lifted ? 850 : 450, easing: "cubic-bezier(.22, 1, .36, 1)" });
+    }
+  }
+  function moveHero(col, state, animate) {
+    const list = listOf(col);
+    const mutate = () => { hero.dataset.state = state; if (hero.parentElement !== list) list.prepend(hero); };
+    if (animate) flip(mutate);
+    else { mutate(); updateCounts(); }
+  }
+
+  function apply(s) {
+    mock.classList.add("is-instant");
+    setView(s.view);
+    msgs.forEach((msg) => {
+      const shown = Number(msg.dataset.at) <= s.msgs;
+      msg.classList.toggle("is-shown", shown);
+      msg.classList.toggle("is-static", shown);
+    });
+    typing.classList.remove("is-shown");
+    setComposer("");
+    moveHero(s.col, s.state, false);
+    approve.classList.remove("is-shown");
+    approveOk.classList.remove("is-pressed");
+    audit.classList.toggle("is-shown", s.audit);
+    Object.keys(cursorEls).forEach((name) => { cursorTargets[name] = s.cursors[name] ?? null; });
+    layoutCursors(true);
+    void mock.offsetWidth;
+    mock.classList.remove("is-instant");
+  }
+
+  // Chat: the operator's questions are typed into the composer; agents answer after a typing beat.
+  function playChat(group) {
+    let t = 200;
+    for (const msg of msgs.filter((m) => Number(m.dataset.at) === group)) {
+      if (msg.classList.contains("msg-user")) {
+        const text = msg.textContent.trim();
+        for (let i = 1; i <= text.length; i++) later(t + i * 30, () => setComposer(text.slice(0, i)));
+        t += text.length * 30 + 280;
+        later(t, () => { setComposer(""); showMsg(msg); });
+        t += 500;
+      } else if (msg.classList.contains("msg-inbound")) {
+        later(t, () => showMsg(msg));
+        t += 900;
+      } else {
+        later(t, () => { typingLabel.textContent = TYPING[group]; typing.classList.add("is-shown"); });
+        t += 1100;
+        later(t, () => { typing.classList.remove("is-shown"); showMsg(msg); });
+        t += 600;
+      }
+    }
+  }
+  const PLAY = {
+    1: () => playChat(1),
+    2: () => playChat(2),
+    3: () => playChat(3),
+    4: () => {
+      setView("board");
+      later(450, () => { setCursor("correlacao", "#mk-printer"); setCursor("triagem", "#mk-voip"); });
+      later(1000, () => { approve.classList.add("is-shown"); setCursor("voce", [".board", .9, .92]); });
+      later(1500, () => setCursor("voce", [".approve-ok", .45, .55]));
+      later(2600, () => approveOk.classList.add("is-pressed"));
+      later(2850, () => { approveOk.classList.remove("is-pressed"); approve.classList.remove("is-shown"); setCursor("voce", null); });
+      later(3050, () => setCursor("contencao", ["#mk-hero", .35, .3]));
+      later(3500, () => moveHero("containing", "running", true));
+    },
+    5: () => {
+      later(300, () => moveHero("contained", "safe", true));
+      later(1300, () => audit.classList.add("is-shown"));
+      later(1800, () => setCursor("expiracao", ["#mk-hero .card-ttl", .3, .4]));
+    },
+  };
+
+  let current = -1;
+  function go(step) {
+    if (step === current) return;
+    clearTimers();
+    stepEls.forEach((el, i) => el.classList.toggle("is-active", i === step - 1));
+    if (reduce.matches || step < current || step === 0) apply(END[step]);
+    else { apply(END[step - 1]); PLAY[step](); }
+    current = step;
+  }
+
+  // A step is active once its heading crosses a reading line: mid-screen on desktop,
+  // or the middle of the space left under the pinned mockup on narrow screens.
+  const narrow = matchMedia("(max-width: 900px)");
+  function pickStep() {
+    const vh = innerHeight;
+    if (grid.getBoundingClientRect().top > vh * .8) return 0;
+    let line = vh * .58;
+    if (narrow.matches) { const bottom = stage.getBoundingClientRect().bottom; line = bottom + (vh - bottom) * .5; }
+    let step = 1;
+    stepEls.forEach((el, i) => { if (el.querySelector("h3").getBoundingClientRect().top < line) step = i + 1; });
+    return step;
+  }
+  let queued = false;
+  const sync = () => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => { queued = false; go(pickStep()); });
+  };
+  if (stepParam !== null) {
+    stepEls.forEach((el, i) => el.classList.toggle("is-active", i === stepParam - 1));
+    apply(END[stepParam]);
+    current = stepParam;
+  } else {
+    addEventListener("scroll", sync, { passive: true });
+    sync();
+  }
+  addEventListener("resize", () => { layoutCursors(true); if (stepParam === null) sync(); });
+  if (document.fonts) document.fonts.ready.then(() => layoutCursors(true));
+
+  /* Agents: a relay that lights each agent in turn and types its latest log line */
+  const agentList = document.querySelector(".agents");
+  const agentEls = [...agentList.querySelectorAll(".agent")];
+  const agentLogs = agentEls.map((el) => el.dataset.log.split("|"));
+  const logLine = agentEls.map(() => 0);
+  let relayIndex = 0, relayTimer = 0, typeTimer = 0;
+  function typeLog(el, text) {
+    clearInterval(typeTimer);
+    let k = 0;
+    el.textContent = "";
+    typeTimer = setInterval(() => { el.textContent = text.slice(0, ++k); if (k >= text.length) clearInterval(typeTimer); }, 22);
+  }
+  function relayTick() {
+    const i = relayIndex;
+    agentEls.forEach((el, j) => el.classList.toggle("is-active", j === i));
+    logLine[i] = (logLine[i] + 1) % agentLogs[i].length;
+    typeLog(agentEls[i].querySelector(".agent-log"), agentLogs[i][logLine[i]]);
+    relayIndex = (i + 1) % agentEls.length;
+  }
+  function relay(on) {
+    clearInterval(relayTimer);
+    if (!on || reduce.matches) return;
+    relayTick();
+    relayTimer = setInterval(relayTick, 1900);
+  }
+  if ("IntersectionObserver" in window) {
+    new IntersectionObserver(([entry]) => relay(entry.isIntersecting && !document.hidden), { threshold: .25 }).observe(agentList);
+  }
+
+  /* Closing CTA: a quiet ASCII field with a green ring, echoing the hero mesh */
+  const field = document.querySelector(".cta-field"), fctx = field.getContext("2d");
+  if (!fctx) return;
+  const GLYPHS = " .:-=+*";
+  const CELL_W = 14, CELL_H = 20;
+  let fw = 0, fh = 0, fieldOn = false, fieldRaf = 0, fieldLast = 0, fieldStart = performance.now();
+  function sizeField() {
+    const box = field.getBoundingClientRect(), dpr = Math.min(devicePixelRatio || 1, 2);
+    fw = box.width; fh = box.height;
+    field.width = Math.round(fw * dpr); field.height = Math.round(fh * dpr);
+    fctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    fctx.font = `12px ${getComputedStyle(document.documentElement).getPropertyValue("--font-mono")}`;
+    fctx.textBaseline = "top";
+  }
+  function drawField(t) {
+    fctx.clearRect(0, 0, fw, fh);
+    const cols = Math.ceil(fw / CELL_W), rows = Math.ceil(fh / CELL_H);
+    const buckets = new Map();
+    for (let y = 0; y < rows; y++) {
+      for (let x = 0; x < cols; x++) {
+        const nx = (x - cols / 2) / (cols / 2), ny = (y - rows / 2) / (rows / 2);
+        const d = Math.hypot(nx, ny * .92);
+        const wave = (Math.sin(x * .21 + t * .0007) + Math.sin(y * .42 - t * .0011) + Math.sin((x + y) * .09 + t * .0005) + 3) / 6;
+        const ring = Math.exp(-((d - .8 - .035 * Math.sin(t * .0012 + x * .12)) ** 2) / .005);
+        const g = Math.min(GLYPHS.length - 1, Math.floor(wave * GLYPHS.length * .85 + ring * 3));
+        if (g <= 0) continue;
+        const key = ring > .3 ? `rgb(82 196 122 / ${(.25 + ring * .45).toFixed(2)})` : `rgb(255 255 255 / ${(.08 + wave * .14).toFixed(2)})`;
+        let list = buckets.get(key);
+        if (!list) buckets.set(key, list = []);
+        list.push(x * CELL_W, y * CELL_H, GLYPHS[g]);
+      }
+    }
+    for (const [color, list] of buckets) {
+      fctx.fillStyle = color;
+      for (let i = 0; i < list.length; i += 3) fctx.fillText(list[i + 2], list[i], list[i + 1]);
+    }
+  }
+  function fieldLoop(now) {
+    fieldRaf = requestAnimationFrame(fieldLoop);
+    if (now - fieldLast < 50) return;
+    fieldLast = now;
+    drawField(now - fieldStart);
+  }
+  function syncField() {
+    cancelAnimationFrame(fieldRaf);
+    if (reduce.matches || !fieldOn || document.hidden) drawField(4000);
+    else fieldRaf = requestAnimationFrame(fieldLoop);
+  }
+  sizeField();
+  new ResizeObserver(() => { sizeField(); drawField(performance.now() - fieldStart); }).observe(field);
+  if ("IntersectionObserver" in window) new IntersectionObserver(([entry]) => { fieldOn = entry.isIntersecting; syncField(); }).observe(field);
+  document.addEventListener("visibilitychange", () => { syncField(); relay(!document.hidden && agentList.getBoundingClientRect().top < innerHeight && agentList.getBoundingClientRect().bottom > 0); });
+  reduce.addEventListener("change", syncField);
+  if (document.fonts) document.fonts.ready.then(() => { sizeField(); syncField(); });
+  syncField();
 })();
 </script>
 </body>
