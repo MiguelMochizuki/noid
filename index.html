@@ -325,7 +325,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
 
   /* How it works: steps scroll by while the app mockup stays pinned and follows them. */
-  .story-grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(32px, 5vw, 80px); margin-top: clamp(72px, 7vw, 96px); }
+  .story-grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(32px, 5vw, 80px); }
   .story-steps { grid-column: 1; grid-row: 1; padding: 16svh 0 24svh; list-style: none; }
   .story-step { display: flex; flex-direction: column; justify-content: center; min-height: 64svh; opacity: .3; transition: opacity .5s var(--ease); }
   .story-step.is-active { opacity: 1; }
@@ -784,7 +784,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   }
   @media (max-width: 900px) {
     /* The mockup pins to the top; steps scroll underneath it. */
-    .story-grid { grid-template-columns: minmax(0, 1fr); gap: 0; margin-top: 88px; }
+    .story-grid { grid-template-columns: minmax(0, 1fr); gap: 0; }
     .story-stage { z-index: 2; top: 76px; grid-column: 1; grid-row: 1; height: min(56svh, 470px); padding-bottom: 14px; background: var(--bg); }
     .story-stage::after { content: ""; position: absolute; top: 100%; right: 0; left: 0; height: 40px; background: linear-gradient(var(--bg), transparent); pointer-events: none; }
     /* Covers the strip above the pinned mockup so passing steps don't show behind the header. */
@@ -899,10 +899,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   </section>
 
   <!-- How it works: a pinned app mockup that follows the steps (chat first, then the kanban). -->
-  <section class="section story" id="como-funciona" aria-labelledby="story-title">
-    <div class="section-head reveal">
-      <h2 id="story-title">Do alerta à contenção, numa conversa.</h2>
-    </div>
+  <section class="section story" id="como-funciona" aria-label="Como funciona">
     <div class="story-grid">
       <ol class="story-steps">
         <li class="story-step">
