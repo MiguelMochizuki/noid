@@ -1,5 +1,6 @@
 // Inline line icons (24px grid, stroke = currentColor).
 const paths = {
+  sidebar: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/>',
   home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/>',
   tasks: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M9 4v16M15 4v16"/>',
   agents: '<path d="M13 2 4 14h6l-1 8 11-13h-7l0-7z"/>',

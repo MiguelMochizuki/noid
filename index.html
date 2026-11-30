@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Noid</title>
 <meta name="description" content="Noid é um agente autônomo de resposta defensiva para redes corporativas: investiga o alerta, identifica o dispositivo e o contém com aprovação e reversão.">
+<script>document.documentElement.classList.add("js");</script>
 <!-- Embedded Manrope font license:
 Copyright 2018 The Manrope Project Authors (https://github.com/googlefonts/manrope)
 
@@ -138,7 +139,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
   /* A single floating capsule, with a smaller pill for the primary navigation action. */
   .site-header {
-    position: absolute;
+    position: fixed;
     z-index: 3;
     top: 20px;
     left: 50%;
@@ -191,15 +192,32 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     justify-content: center;
     gap: 12px;
     min-height: 38px;
-    padding: 0 16px;
+    padding: 0 8px 0 16px;
     border: 1px solid var(--fg);
     border-radius: 999px;
     background: var(--fg);
     color: #111;
     font-weight: 600;
+    white-space: nowrap;
     transition: background 150ms, border-color 150ms;
   }
   .nav-cta:hover { background: #d7d7d7; border-color: #d7d7d7; }
+  .nav-cta-icon {
+    display: grid;
+    place-items: center;
+    width: 21px;
+    height: 21px;
+    flex: none;
+    border: 1.5px solid #111;
+    border-radius: 50%;
+    background: transparent;
+    color: #111;
+    transition: background 150ms, color 150ms;
+  }
+  /* Hollow at rest; the filled icon comes back on hover and keyboard focus. */
+  .nav-cta:hover .nav-cta-icon, .nav-cta:focus-visible .nav-cta-icon,
+  .btn-primary:hover .btn-icon, .btn-primary:focus-visible .btn-icon { background: #111; color: #fff; }
+  .nav-cta-icon svg, .btn-icon svg { width: 12px; height: 12px; }
 
   /* The scene frames the headline, rather than appearing in a separate block below it. */
   .hero { position: relative; isolation: isolate; height: min(100svh, 1050px); min-height: 650px; }
@@ -256,26 +274,538 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .profile-copy { flex: 1 1 280px; }
   .profile h2 { font-size: clamp(36px, 4vw, 52px); font-weight: 500; line-height: 1.1; letter-spacing: -.035em; }
   .profile p { margin-top: 12px; max-width: 48ch; color: #bdbdbd; font-size: 17px; line-height: 1.6; }
-  .workflow { display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px; margin-top: 80px; padding-top: 32px; border-top: 1px solid #2c2c2c; }
-  .workflow h3 { font-size: 18px; font-weight: 600; line-height: 1.35; letter-spacing: -.02em; }
-  .workflow h3 span { display: block; margin-bottom: 18px; color: #969696; font-family: var(--font-mono); font-size: 11px; font-weight: 400; line-height: 1.5; letter-spacing: .025em; }
-  .workflow p { margin-top: 12px; color: #aaa; font-size: 16px; line-height: 1.7; }
-  footer { width: min(100% - 48px, 960px); margin: 0 auto; padding: 24px 0 32px; border-top: 1px solid #2c2c2c; color: #969696; font-family: var(--font-mono); font-size: 12px; line-height: 1.5; }
+  .profile strong { color: #fff; font-weight: 600; }
+
+  /* ---------- Product sections below the hero ----------
+     Palette and component shapes follow the operator app (src/noid/app/tokens.css),
+     so the mockups read as the real product. */
+  :root {
+    --surface: #0a0a0a;
+    --surface-2: #121212;
+    --surface-3: #1a1a1a;
+    --line: #222;
+    --line-strong: #2f2f2f;
+    --ink-2: #d7d7d7;
+    --muted: #969696;
+    --quiet: #6e6e6e;
+    --orange: #ff8e37;
+    --orange-soft: rgb(255 142 55 / 14%);
+    --green-soft: rgb(82 196 122 / 14%);
+    --blue: #84a9ff;
+    --ease: cubic-bezier(.22, 1, .36, 1);
+    --wrap: min(100% - 48px, 1120px);
+  }
+  .section { width: var(--wrap); margin: 0 auto; padding-top: clamp(96px, 12vw, 168px); }
+  .section-head { max-width: 740px; }
+  .section-head h2, .cta-band h2 { font-size: clamp(32px, 4.4vw, 56px); font-weight: 500; line-height: 1.08; letter-spacing: -.04em; text-wrap: balance; }
+  .section-head > p { margin-top: 18px; max-width: 58ch; color: #aaa; font-size: 17px; line-height: 1.65; }
+  .content .actions { margin-top: 28px; }
+
+  /* Buttons share the header pill's shape. */
+  .actions { display: flex; flex-wrap: wrap; gap: 12px; }
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    min-height: 46px;
+    padding: 0 20px;
+    border: 1px solid var(--line-strong);
+    border-radius: 999px;
+    color: var(--ink-2);
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: -.01em;
+    white-space: nowrap;
+    transition: background 150ms, border-color 150ms, color 150ms;
+  }
+  .btn:hover { border-color: var(--muted); color: #fff; }
+  .btn-primary { padding-inline: 20px 10px; border-color: var(--fg); background: var(--fg); color: #111; }
+  .btn-primary:hover { border-color: #d7d7d7; background: #d7d7d7; color: #111; }
+  .btn-icon { display: grid; place-items: center; width: 26px; height: 26px; flex: none; border: 1.5px solid #111; border-radius: 50%; background: transparent; color: #111; transition: background 150ms, color 150ms; }
+
+  /* Reveal on scroll. Only hidden when JS runs, so the page reads fine without it. */
+  .js .reveal { opacity: 0; transform: translateY(22px); transition: opacity .8s var(--ease), transform .8s var(--ease); transition-delay: calc(var(--d, 0) * 90ms); }
+  .js .reveal.is-in { opacity: 1; transform: none; }
 
 
+  /* How it works: steps scroll by while the app mockup stays pinned and follows them. */
+  .story-grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(32px, 5vw, 80px); margin-top: 24px; }
+  .story-steps { grid-column: 1; grid-row: 1; padding: 16svh 0 24svh; list-style: none; }
+  .story-step { display: flex; flex-direction: column; justify-content: center; min-height: 64svh; opacity: .3; transition: opacity .5s var(--ease); }
+  .story-step.is-active { opacity: 1; }
+  .step-index { color: var(--muted); font: 11px/1.4 var(--font-mono); letter-spacing: .08em; }
+  .story-step h3 { margin-top: 14px; font-size: clamp(24px, 2.6vw, 34px); font-weight: 500; line-height: 1.15; letter-spacing: -.035em; }
+  .story-step p { margin-top: 12px; max-width: 42ch; color: #aaa; font-size: 16px; line-height: 1.65; }
+  .step-agents { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 16px; }
+  .story-stage { position: sticky; top: max(96px, calc(50svh - 300px)); grid-column: 2; grid-row: 1; align-self: start; height: min(600px, calc(100svh - 128px)); }
+
+  .agent-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 9px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--agent) 15%, transparent);
+    color: var(--agent);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.6;
+    white-space: nowrap;
+  }
+  .agent-tag::before { content: ""; width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--agent); }
+  [data-agent="correlacao"] { --agent: #6ea8fe; }
+  [data-agent="investigacao"] { --agent: #b18cff; }
+  [data-agent="triagem"] { --agent: #5fd4e0; }
+  [data-agent="contencao"] { --agent: #f28bd0; }
+  [data-agent="expiracao"] { --agent: #e6d36a; }
+  [data-agent="voce"] { --agent: #fff; }
+
+  .mock {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    overflow: hidden;
+    border: 1px solid var(--line-strong);
+    border-radius: 20px;
+    background: var(--surface);
+    box-shadow: 0 30px 60px -30px #000;
+    color: var(--ink-2);
+    font-size: 13px;
+    line-height: 1.5;
+  }
+  /* ASCII halo drawn around the window (see the story script); it bleeds past the column,
+     so main clips horizontal overflow at the viewport edges. */
+  main { overflow-x: clip; }
+  .mock-halo { position: absolute; top: -56px; left: -56px; z-index: -1; width: calc(100% + 112px); height: calc(100% + 112px); pointer-events: none; }
+  .mock-bar { display: flex; flex: none; align-items: center; gap: 12px; height: 44px; padding: 0 14px; border-bottom: 1px solid var(--line); }
+  .mock-dots { display: flex; gap: 6px; }
+  .mock-dots i { width: 10px; height: 10px; border-radius: 50%; background: #2a2a2a; }
+  .mock-title { color: var(--muted); font: 12px/1 var(--font-mono); }
+  .mock-title b { color: #fff; font-weight: 500; }
+  .mock-body { display: flex; flex: 1; min-height: 0; }
+  .mock-rail { display: flex; flex: none; flex-direction: column; align-items: center; gap: 6px; width: 54px; padding: 12px 0; border-right: 1px solid var(--line); }
+  .rail-item { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; color: var(--quiet); transition: background .4s, color .4s; }
+  .rail-item svg { width: 17px; height: 17px; }
+  .mock[data-view="chat"] .rail-chat, .mock[data-view="board"] .rail-board { background: var(--surface-3); color: #fff; }
+  .mock-views { position: relative; flex: 1; min-width: 0; }
+  .mv { position: absolute; inset: 0; display: flex; flex-direction: column; transition: opacity .5s var(--ease), transform .5s var(--ease), visibility 0s; }
+  .mock[data-view="chat"] .mv-board, .mock[data-view="board"] .mv-chat { visibility: hidden; opacity: 0; transform: translateY(10px); transition: opacity .35s, transform .35s, visibility 0s .35s; }
+
+  /* Mock chat */
+  .mv-chat { padding: 0 18px; }
+  .chat-thread {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    justify-content: flex-end;
+    gap: 16px;
+    min-height: 0;
+    padding: 20px 0 14px;
+    overflow: hidden;
+    -webkit-mask-image: linear-gradient(to bottom, transparent, #000 64px);
+    mask-image: linear-gradient(to bottom, transparent, #000 64px);
+  }
+  .msg { display: none; flex: none; gap: 10px; min-width: 0; }
+  .msg.is-shown { display: flex; animation: msg-in .5s var(--ease) both; }
+  .msg.is-static { animation: none; }
+  .mock.is-instant .mv, .mock.is-instant .approve, .mock.is-instant .audit { transition: none; }
+  @keyframes msg-in { from { opacity: 0; transform: translateY(10px); } }
+  .msg-user { justify-content: flex-end; }
+  .msg-user .bubble { max-width: 80%; padding: 8px 13px; border: 1px solid var(--line-strong); border-radius: 14px 14px 4px 14px; background: var(--surface-3); color: #fff; }
+  .msg-avatar { flex: none; width: 26px; height: 26px; border-radius: 50%; background: radial-gradient(circle closest-side, transparent 58%, #174629 70%, #67e790 84%, #bcffd1 90%, #295c36 98%, transparent); }
+  .msg-inbound .msg-avatar { background: radial-gradient(circle closest-side, var(--orange) 30%, rgb(255 142 55 / 25%) 34%, transparent 70%); }
+  .msg-main { flex: 1; min-width: 0; }
+  .msg-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-bottom: 5px; color: var(--muted); font-size: 11.5px; font-weight: 600; }
+  .msg-meta time { color: var(--quiet); font-size: 11px; font-weight: 400; }
+  .msg-meta .threat { color: var(--orange); }
+  .msg-inbound .bubble { padding: 10px 13px; border: 1px solid rgb(255 142 55 / 35%); border-radius: 4px 14px 14px 14px; background: linear-gradient(var(--orange-soft), var(--orange-soft)), var(--surface); }
+  .bubble strong { color: #fff; font-weight: 600; }
+  .bubble code, .chip { padding: 1px 6px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface-2); color: #fff; font: 11px/1.5 var(--font-mono); white-space: nowrap; }
+  .device-card { display: grid; grid-template-columns: auto 1fr; gap: 5px 14px; margin-top: 8px; padding: 11px 13px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface-2); font-size: 12px; }
+  .device-card dt { color: var(--quiet); font: 11px/1.6 var(--font-mono); }
+  .device-card dd { min-width: 0; color: #fff; overflow-wrap: anywhere; }
+  .evidence { display: grid; gap: 4px; margin-top: 6px; list-style: none; }
+  .evidence li { position: relative; padding-left: 14px; }
+  .evidence li::before { content: ""; position: absolute; top: .75em; left: 2px; width: 5px; height: 1px; background: var(--quiet); }
+  .verdict { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 10px; padding: 9px 12px; border: 1px solid rgb(255 142 55 / 35%); border-radius: 10px; background: var(--orange-soft); color: var(--orange); font-size: 12.5px; }
+  .verdict strong { color: var(--orange); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .chip { color: var(--muted); }
+  .typing { display: none; flex: none; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
+  .typing.is-shown { display: flex; }
+  .typing-dots { display: inline-flex; gap: 4px; }
+  .typing-dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--muted); animation: dot 1s infinite ease-in-out; }
+  .typing-dots i:nth-child(2) { animation-delay: .15s; }
+  .typing-dots i:nth-child(3) { animation-delay: .3s; }
+  @keyframes dot { 0%, 80%, 100% { opacity: .25; transform: none; } 40% { opacity: 1; transform: translateY(-3px); } }
+  .composer { display: flex; flex: none; align-items: center; gap: 8px; margin-bottom: 16px; padding: 7px 7px 7px 14px; border: 1px solid var(--line-strong); border-radius: 14px; background: var(--surface-2); color: var(--quiet); }
+  .composer-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .composer-text.has-text { color: #fff; }
+  .composer-send { display: grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: 9px; background: #fff; color: #111; }
+
+  /* Mock kanban: the same columns and cursors as the Tasks view in /app. */
+  .mv-board { padding: 14px 14px 0; }
+  .board-head { display: flex; flex: none; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+  .board-head h4 { color: #fff; font-size: 15px; font-weight: 600; letter-spacing: -.01em; }
+  .board-head span { color: var(--muted); font: 11px var(--font-mono); }
+  .board { display: grid; flex: 1; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; min-height: 0; }
+  .col { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .col-head { display: flex; align-items: center; gap: 6px; height: 24px; color: #fff; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+  .col-head::before { content: ""; width: 7px; height: 7px; flex: none; border: 1px solid var(--muted); border-radius: 50%; }
+  .col[data-col="review"] .col-head::before { border-color: var(--orange); background: var(--orange-soft); }
+  .col[data-col="containing"] .col-head::before { border-color: var(--blue); background: var(--blue); }
+  .col[data-col="contained"] .col-head::before { border-color: var(--green); background: var(--green); }
+  .col-head span { overflow: hidden; text-overflow: ellipsis; }
+  .col-count { color: var(--muted); font: 400 11px var(--font-mono); }
+  .col-cards { display: flex; flex-direction: column; gap: 8px; }
+  .col-cards:empty::before { content: ""; display: block; height: 64px; border: 1.5px dashed var(--line-strong); border-radius: 11px; }
+  .card { position: relative; display: flex; flex-direction: column; gap: 7px; padding: 10px; border: 1px solid var(--line-strong); border-radius: 11px; background: var(--surface-2); transition: border-color .5s, box-shadow .5s; }
+  .card h5 { color: #fff; font-size: 12px; font-weight: 600; line-height: 1.3; }
+  .card-machine { overflow: hidden; color: var(--muted); font: 10.5px/1.4 var(--font-mono); text-overflow: ellipsis; white-space: nowrap; }
+  .pill { align-self: flex-start; padding: 1px 7px; border: 1px solid var(--line-strong); border-radius: 999px; color: var(--muted); font-size: 10px; font-weight: 600; white-space: nowrap; }
+  .pill-threat { border-color: rgb(255 142 55 / 40%); background: var(--orange-soft); color: var(--orange); }
+  .pill-safe { border-color: rgb(82 196 122 / 40%); background: var(--green-soft); color: var(--green); }
+  .pill-run { border-color: rgb(132 169 255 / 40%); color: var(--blue); }
+  .card-ttl { display: none; gap: 4px; color: var(--quiet); font: 10px var(--font-mono); }
+  .card-ttl i { display: block; height: 3px; overflow: hidden; border-radius: 2px; background: var(--line-strong); }
+  .card-ttl i::before { content: ""; display: block; width: 98%; height: 100%; background: var(--green); }
+  .card[data-state] { border-color: #4a4a4a; box-shadow: 0 14px 30px -14px #000; }
+  .card[data-state] .pill { display: none; }
+  .card[data-state="threat"] .pill-threat, .card[data-state="running"] .pill-run, .card[data-state="safe"] .pill-safe { display: inline-block; }
+  .card[data-state="safe"] { border-color: rgb(82 196 122 / 50%); }
+  .card[data-state="safe"] .card-ttl { display: grid; }
+  .approve {
+    position: absolute;
+    z-index: 4;
+    top: 46%;
+    left: 50%;
+    width: min(290px, 88%);
+    padding: 16px;
+    border: 1px solid var(--line-strong);
+    border-radius: 14px;
+    background: #151515;
+    box-shadow: 0 30px 60px -20px #000;
+    opacity: 0;
+    transform: translate(-50%, -46%) scale(.97);
+    transition: opacity .3s, transform .35s var(--ease);
+    pointer-events: none;
+  }
+  .approve.is-shown { opacity: 1; transform: translate(-50%, -50%); }
+  .approve h5 { color: #fff; font-size: 13.5px; font-weight: 600; }
+  .approve p { margin-top: 4px; color: var(--muted); font-size: 12px; }
+  .approve-ttl { display: flex; align-items: center; gap: 6px; margin-top: 12px; color: var(--quiet); font: 10.5px var(--font-mono); }
+  .approve-ttl span { padding: 3px 8px; border: 1px solid var(--line-strong); border-radius: 6px; }
+  .approve-ttl .is-on { border-color: #fff; color: #fff; }
+  .approve-row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+  .approve-row span { padding: 6px 12px; border: 1px solid var(--line-strong); border-radius: 8px; color: var(--muted); font-size: 12px; font-weight: 600; transition: transform .15s, background .15s; }
+  .approve-row .approve-ok { border-color: #fff; background: #fff; color: #111; }
+  .approve-row .approve-ok.is-pressed { transform: scale(.93); background: #cfcfcf; }
+  .audit {
+    position: absolute;
+    z-index: 3;
+    right: 14px;
+    bottom: 14px;
+    left: 14px;
+    padding: 12px 14px;
+    border: 1px solid var(--line-strong);
+    border-radius: 12px;
+    background: rgb(18 18 18 / 95%);
+    opacity: 0;
+    transform: translateY(12px);
+    transition: opacity .45s, transform .45s var(--ease);
+  }
+  .audit.is-shown { opacity: 1; transform: none; }
+  .audit-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; color: #fff; font-size: 12px; font-weight: 600; }
+  .audit-revert { padding: 3px 10px; border: 1px solid var(--line-strong); border-radius: 7px; font-size: 11px; }
+  .audit ol { display: grid; gap: 2px; color: var(--muted); font: 11px/1.55 var(--font-mono); list-style: none; }
+  .audit li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .audit time { margin-right: 8px; color: var(--quiet); }
+  .audit .ok { color: var(--green); }
+  .cursors { position: absolute; inset: 0; z-index: 5; overflow: hidden; pointer-events: none; }
+  .cursor { position: absolute; top: 0; left: 0; display: flex; align-items: flex-start; gap: 2px; opacity: 0; transition: transform 1s var(--ease), opacity .4s; will-change: transform; }
+  .cursor.is-on { opacity: 1; }
+  .cursor svg { width: 16px; height: 16px; fill: var(--agent); stroke: #000; stroke-width: 1.4; stroke-linejoin: round; filter: drop-shadow(0 2px 3px rgb(0 0 0 / 60%)); }
+  .cursor span { margin-top: 11px; padding: 1px 7px; border-radius: 999px; background: var(--agent); color: #000; font-size: 10px; font-weight: 700; white-space: nowrap; box-shadow: 0 4px 10px rgb(0 0 0 / 50%); }
+
+  /* Agents */
+  .agents { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; margin-top: 56px; list-style: none; }
+  .agent { position: relative; display: flex; flex-direction: column; gap: 12px; min-height: 280px; padding: 20px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); }
+  /* The working agent is marked in ASCII: its index lights up and a cursor blinks after its log. */
+  .agent-index { transition: color .4s; }
+  .agent.is-active .agent-index { color: var(--agent); }
+  .agent.is-active .agent-log::after { content: "_"; animation: ascii-blink 1s steps(1) infinite; }
+  @keyframes ascii-blink { 50% { opacity: 0; } }
+  .agent:not(:last-child)::after { content: ""; position: absolute; top: 32px; right: -15px; width: 16px; height: 1px; background: var(--line-strong); }
+  .agent-index { color: var(--quiet); font: 11px var(--font-mono); }
+  .agent h3 { display: flex; align-items: center; gap: 9px; color: #fff; font-size: 17px; font-weight: 600; letter-spacing: -.02em; }
+  .agent h3::before { content: ""; width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--agent); }
+  .agent p { color: #9a9a9a; font-size: 14px; line-height: 1.6; }
+  .agent-log { min-height: 3.4em; margin-top: auto; padding-top: 12px; border-top: 1px dashed var(--line-strong); color: var(--agent); font: 11px/1.6 var(--font-mono); overflow-wrap: anywhere; }
+  .agent-log::before { content: "› "; color: var(--quiet); }
+
+  /* Control: one bordered bento (3 + 2 cells) after the "Enterprise ready" block on tako.ai,
+     with a small animated product component per guarantee. Tone is green, or orange for what
+     Noid refuses. */
+  .split-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 24px 48px; }
+  .split-head .btn { flex: none; }
+  .guards { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 1px; margin-top: 48px; overflow: hidden; border: 1px solid var(--line); border-radius: 20px; background: var(--line); }
+  .guard { --tone: 82 196 122; display: flex; flex-direction: column; gap: 18px; grid-column: span 2; padding: 24px; background: var(--surface); }
+  .guard:nth-child(n + 4) { grid-column: span 3; }
+  .guard[data-tone="threat"] { --tone: 255 142 55; }
+  .guard-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+  .guard h3 { max-width: 30ch; color: var(--muted); font-size: 14.5px; font-weight: 400; line-height: 1.5; letter-spacing: -.005em; }
+  .guard h3 b { color: #fff; font-weight: 600; }
+  .status { display: inline-flex; flex: none; align-items: center; gap: 6px; padding: 3px 10px; border: 1px solid rgb(var(--tone) / 35%); border-radius: 999px; background: rgb(var(--tone) / 10%); color: rgb(var(--tone)); font-size: 11px; font-weight: 600; line-height: 1.5; white-space: nowrap; }
+  .status::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+  .guard > p { color: var(--muted); font-size: 13.5px; line-height: 1.55; }
+
+  /* Each cell shows a small working piece of the product, placed straight in the cell (no inner
+     panel). Loops run only while the bento is on screen (.is-live); without motion each component
+     rests in a readable state. No glows here: highlights on this page are ASCII. */
+  .ui-panel { display: grid; place-items: center; min-height: 236px; }
+  .ui-card { position: relative; width: min(100%, 320px); padding: 12px 14px; border: 1px solid #2a2a2a; border-radius: 12px; background: linear-gradient(#171717, #121212); box-shadow: 0 24px 48px -24px #000, inset 0 1px rgb(255 255 255 / 4%); color: var(--ink-2); font-size: 12px; line-height: 1.45; }
+  .ui-head { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 11.5px; white-space: nowrap; }
+  .ui-head b { color: #fff; font-weight: 600; }
+  .ui-head time { margin-left: auto; color: var(--quiet); font: 10.5px var(--font-mono); }
+  .ui-title { display: block; margin-top: 9px; color: #fff; font-size: 14px; font-weight: 600; letter-spacing: -.01em; }
+  .ui-chips { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 6px; }
+  .ui-chips span { color: var(--muted); font: 10.5px/1.5 var(--font-mono); }
+  .ui-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; }
+  .ui-seg { display: inline-flex; padding: 2px; border: 1px solid var(--line-strong); border-radius: 8px; background: #0e0e0e; }
+  .ui-seg span { padding: 2px 8px; border-radius: 6px; color: var(--quiet); font: 10.5px/1.5 var(--font-mono); }
+  .ui-seg .is-on { background: #282828; color: #fff; }
+  .ui-btn { position: relative; display: inline-grid; padding: 5px 12px; border: 1px solid #fff; border-radius: 8px; background: #fff; color: #111; font-size: 12px; font-weight: 600; line-height: 1.4; }
+  .ui-btn > span:not(.ui-cursor) { grid-area: 1 / 1; text-align: center; white-space: nowrap; }
+  .ui-btn .lbl-b { opacity: 0; }
+  .ui-btn-ghost { margin-left: auto; padding: 3px 10px; border-color: var(--line-strong); background: transparent; color: #fff; font-size: 11px; }
+  .ui-note { display: flex; align-items: center; gap: 6px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line-strong); color: var(--muted); font-size: 11.5px; white-space: nowrap; }
+  .ui-approve .ui-note { opacity: 0; }
+  .ui-cursor { position: absolute; z-index: 2; top: 50%; left: 50%; display: flex; align-items: flex-start; gap: 2px; opacity: 0; pointer-events: none; }
+  .ui-cursor svg { width: 15px; height: 15px; fill: #fff; stroke: #000; stroke-width: 1.4; stroke-linejoin: round; filter: drop-shadow(0 2px 3px rgb(0 0 0 / 60%)); }
+  .ui-cursor span { margin-top: 10px; padding: 1px 6px; border-radius: 999px; background: #fff; color: #000; font-size: 9.5px; font-weight: 700; }
+
+  /* Time limit */
+  .ui-live { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; color: var(--green); font-size: 10.5px; font-weight: 600; }
+  .ui-live::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--green); }
+  .ui-clock { margin-top: 10px; color: #fff; font: 500 30px/1 var(--font-mono); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .ui-clock small { margin-left: 8px; color: var(--muted); font-size: 11px; letter-spacing: 0; }
+  .ui-bar { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 3px; margin-top: 12px; }
+  .ui-bar i { height: 14px; border-radius: 2px; background: #242424; }
+  .ui-bar .on { background: rgb(82 196 122 / 70%); }
+  .ui-bar .now { background: var(--green); }
+  .ui-scale { display: flex; justify-content: space-between; margin-top: 6px; color: var(--quiet); font: 10px var(--font-mono); }
+
+  /* Reversal */
+  .ui-rules ol { display: grid; margin-top: 10px; list-style: none; font: 11px/1 var(--font-mono); }
+  .ui-rules li { position: relative; display: grid; grid-template-columns: 22px 44px 1fr; align-items: center; height: 26px; padding: 0 6px; overflow: hidden; border-radius: 6px; color: var(--ink-2); }
+  .ui-rules li code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ui-rules .n { color: var(--quiet); }
+  .act { font-weight: 600; }
+  .act.allow { color: var(--green); }
+  .act.block { color: var(--orange); }
+  .ui-rules .target { background: var(--orange-soft); }
+  .ui-rules .target::after { content: ""; position: absolute; top: 50%; right: 6px; left: 6px; height: 1px; background: rgb(255 142 55 / 85%); transform: scaleX(0); transform-origin: left; }
+  .ui-device { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line-strong); color: #fff; font: 11px var(--font-mono); }
+  .ui-flip { display: inline-grid; }
+  .ui-flip > * { grid-area: 1 / 1; justify-self: end; }
+  .ui-flip .b { opacity: 0; }
+
+  /* Protected assets (the resting state is the refusal) */
+  .ui-shield { display: grid; justify-items: center; gap: 12px; width: min(100%, 340px); }
+  .ui-request { display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px 5px 6px; border: 1px solid rgb(255 142 55 / 45%); border-radius: 999px; background: #151515; color: #fff; font-size: 12px; white-space: nowrap; box-shadow: 0 12px 24px -12px #000; }
+  .ui-request b { font-weight: 600; }
+  .ui-reject { overflow: hidden; color: var(--orange); font-size: 11px; font-weight: 600; }
+  .ui-asset { display: flex; align-items: center; gap: 12px; width: 100%; }
+  .ui-lock { display: grid; flex: none; place-items: center; width: 34px; height: 34px; border: 1px solid rgb(255 142 55 / 40%); border-radius: 10px; background: var(--orange-soft); color: var(--orange); }
+  .ui-lock svg { width: 16px; height: 16px; }
+  .ui-asset div { display: grid; min-width: 0; }
+  .ui-asset b { color: #fff; font-size: 13px; font-weight: 600; }
+  .ui-asset div span { color: var(--muted); font-size: 11px; }
+  .ui-asset .pill { margin-left: auto; align-self: center; }
+  .ui-route { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11.5px; }
+
+  /* Audit trail */
+  .ui-log { width: min(100%, 400px); padding: 10px 14px; }
+  .ui-log ol { list-style: none; }
+  .ui-log li { position: relative; display: grid; grid-template-columns: 14px 76px minmax(0, 1fr) auto; align-items: center; gap: 8px; height: 29px; font-size: 11.5px; }
+  .ui-log li i { justify-self: center; width: 8px; height: 8px; border-radius: 50%; background: var(--agent); }
+  .ui-log li:not(:last-child)::before { content: ""; position: absolute; top: 20px; left: 6.5px; width: 1px; height: 18px; background: var(--line-strong); }
+  .ui-log b { color: #fff; font-weight: 600; }
+  .ui-log span { overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
+  .ui-log time { color: var(--quiet); font: 10.5px var(--font-mono); }
+  .ui-log .ok { --agent: var(--green); }
+  .ui-log .ok b, .ui-log .ok span { color: var(--green); }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .js .guards.is-live .ui-approve .ui-cursor { animation: ui-cursor-approve 8s ease-in-out infinite; }
+    .js .guards.is-live .ui-btn-ok { animation: ui-btn-approve 8s ease infinite; }
+    .js .guards.is-live .ui-btn-ok .lbl-a { animation: ui-out 8s infinite; }
+    .js .guards.is-live .ui-btn-ok .lbl-b { animation: ui-in 8s infinite; }
+    .js .guards.is-live .ui-approve .ui-note { animation: ui-note-in 8s var(--ease) infinite; }
+    .js .guards.is-live .ui-bar .now { animation: ui-blink 1s steps(2, jump-none) infinite; }
+    .js .guards.is-live .ui-rules .ui-cursor { animation: ui-cursor-revert 9s ease-in-out infinite; }
+    .js .guards.is-live .ui-revert { animation: ui-press 9s infinite; }
+    .js .guards.is-live .ui-rules .target { animation: ui-row-out 9s var(--ease) infinite; }
+    .js .guards.is-live .ui-rules .target::after { animation: ui-strike 9s var(--ease) infinite; }
+    .js .guards.is-live .ui-flip .a { animation: ui-flip-out 9s infinite; }
+    .js .guards.is-live .ui-flip .b { animation: ui-flip-in 9s infinite; }
+    .js .guards.is-live .ui-request { animation: ui-request 7s var(--ease) infinite; }
+    .js .guards.is-live .ui-reject { animation: ui-reject 7s var(--ease) infinite; }
+    .js .guards.is-live .ui-asset { animation: ui-shake 7s infinite; }
+    .js .guards.is-live .ui-route { animation: ui-route 7s var(--ease) infinite; }
+    .js .guards.is-live .ui-log li { animation: ui-log-in 9s var(--ease) infinite both; animation-delay: calc(var(--i) * .6s); }
+  }
+  @keyframes ui-cursor-approve {
+    0%, 16% { opacity: 0; transform: translate(70px, 54px); }
+    26% { opacity: 1; transform: translate(70px, 54px); }
+    44% { opacity: 1; transform: translate(0, 0) scale(1); }
+    48% { transform: translate(0, 0) scale(.86); }
+    52% { transform: translate(0, 0) scale(1); }
+    66% { opacity: 1; transform: translate(10px, 8px); }
+    74%, 100% { opacity: 0; transform: translate(10px, 8px); }
+  }
+  @keyframes ui-btn-approve {
+    0%, 47% { border-color: #fff; background: #fff; color: #111; transform: none; }
+    49% { transform: scale(.93); }
+    52%, 90% { border-color: rgb(82 196 122 / 50%); background: rgb(82 196 122 / 16%); color: var(--green); transform: none; }
+    96%, 100% { border-color: #fff; background: #fff; color: #111; }
+  }
+  @keyframes ui-out { 0%, 49% { opacity: 1; } 52%, 90% { opacity: 0; } 96%, 100% { opacity: 1; } }
+  @keyframes ui-in { 0%, 49% { opacity: 0; } 52%, 90% { opacity: 1; } 96%, 100% { opacity: 0; } }
+  @keyframes ui-note-in { 0%, 54% { opacity: 0; transform: translateY(4px); } 60%, 88% { opacity: 1; transform: none; } 95%, 100% { opacity: 0; } }
+  @keyframes ui-blink { 50% { opacity: .25; } }
+  @keyframes ui-cursor-revert {
+    0%, 12% { opacity: 0; transform: translate(-64px, 74px); }
+    20% { opacity: 1; transform: translate(-64px, 74px); }
+    36% { opacity: 1; transform: translate(0, 0) scale(1); }
+    40% { transform: translate(0, 0) scale(.86); }
+    44% { transform: translate(0, 0) scale(1); }
+    58% { opacity: 1; transform: translate(-14px, 12px); }
+    66%, 100% { opacity: 0; transform: translate(-14px, 12px); }
+  }
+  @keyframes ui-press { 0%, 39% { background: transparent; transform: none; } 41% { background: #2a2a2a; transform: scale(.93); } 46%, 100% { background: transparent; transform: none; } }
+  @keyframes ui-strike { 0%, 42% { transform: scaleX(0); } 52%, 92% { transform: scaleX(1); } 100% { transform: scaleX(0); } }
+  @keyframes ui-row-out { 0%, 56% { height: 26px; opacity: 1; } 66%, 90% { height: 0; opacity: 0; } 98%, 100% { height: 26px; opacity: 1; } }
+  @keyframes ui-flip-out { 0%, 60% { opacity: 1; } 64%, 92% { opacity: 0; } 98%, 100% { opacity: 1; } }
+  @keyframes ui-flip-in { 0%, 60% { opacity: 0; } 64%, 92% { opacity: 1; } 98%, 100% { opacity: 0; } }
+  @keyframes ui-request {
+    0% { opacity: 0; transform: translateY(-28px); border-color: var(--line-strong); }
+    10% { opacity: 1; transform: translateY(-28px); border-color: var(--line-strong); }
+    32% { transform: translateY(10px); border-color: var(--line-strong); }
+    34% { border-color: rgb(255 142 55 / 45%); }
+    40% { transform: translateY(-6px); }
+    46%, 88% { opacity: 1; transform: none; border-color: rgb(255 142 55 / 45%); }
+    96%, 100% { opacity: 0; transform: none; }
+  }
+  @keyframes ui-reject { 0%, 33% { max-width: 0; opacity: 0; } 42%, 100% { max-width: 90px; opacity: 1; } }
+  @keyframes ui-shake { 0%, 32%, 46%, 100% { transform: none; } 35% { transform: translateX(-5px); } 38% { transform: translateX(4px); } 41% { transform: translateX(-2px); } }
+  @keyframes ui-route { 0%, 48% { opacity: 0; transform: translateY(4px); } 56%, 88% { opacity: 1; transform: none; } 96%, 100% { opacity: 0; } }
+  @keyframes ui-log-in { 0% { opacity: 0; transform: translateY(6px); } 6%, 78% { opacity: 1; transform: none; } 86%, 100% { opacity: 0; transform: none; } }
+
+  /* FAQ */
+  .faq { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); gap: clamp(32px, 6vw, 96px); }
+  .faq .section-head > p a { color: #fff; text-decoration: underline; text-decoration-color: #555; text-underline-offset: 4px; }
+  .faq-list { border-top: 1px solid var(--line); }
+  .faq details { border-bottom: 1px solid var(--line); }
+  .faq summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 22px 0; font-size: 18px; font-weight: 500; letter-spacing: -.015em; cursor: pointer; list-style: none; }
+  .faq summary::-webkit-details-marker { display: none; }
+  .faq summary::after { content: "+"; flex: none; color: var(--muted); font: 20px/1 var(--font-mono); transition: transform .3s var(--ease); }
+  .faq details[open]:not(.is-closing) summary::after { transform: rotate(45deg); }
+  .faq summary:focus-visible { outline: 2px solid var(--green); outline-offset: 4px; }
+  .faq-body { overflow: hidden; }
+  .faq details p { max-width: 62ch; padding-bottom: 22px; color: #aaa; font-size: 16px; line-height: 1.7; }
+
+  /* Closing CTA, over a quiet ASCII field that echoes the hero mesh. */
+  /* Full-bleed, no frame: a giant ASCII ring (drawn by the script) fades out on every edge. */
+  .cta-band { position: relative; isolation: isolate; margin-top: clamp(64px, 8vw, 120px); padding: clamp(160px, 18vw, 260px) 24px; overflow: hidden; text-align: center; }
+  .cta-field {
+    position: absolute;
+    inset: 0;
+    z-index: -2;
+    width: 100%;
+    height: 100%;
+    -webkit-mask-image: linear-gradient(to bottom, transparent, #000 12%, #000 88%, transparent), linear-gradient(to right, transparent, #000 6%, #000 94%, transparent);
+    -webkit-mask-composite: source-in;
+    mask-image: linear-gradient(to bottom, transparent, #000 12%, #000 88%, transparent), linear-gradient(to right, transparent, #000 6%, #000 94%, transparent);
+    mask-composite: intersect;
+  }
+  .cta-band::after { content: ""; position: absolute; inset: 0; z-index: -1; background: radial-gradient(ellipse 34% 30% at 50% 50%, rgb(0 0 0 / 70%) 25%, transparent 100%); }
+  .cta-band h2 { max-width: 17ch; margin-inline: auto; }
+  .cta-band p { max-width: 50ch; margin: 18px auto 0; color: #bdbdbd; font-size: 17px; line-height: 1.6; }
+  .cta-band .actions { justify-content: center; margin-top: 32px; }
+
+  .site-footer { display: grid; grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr)); gap: 32px; width: var(--wrap); margin: 96px auto 0; padding: 40px 0 32px; border-top: 1px solid var(--line); }
+  .footer-tag { max-width: 34ch; margin-top: 12px; color: var(--muted); font-size: 14px; line-height: 1.6; }
+  .footer-col h2 { margin-bottom: 12px; color: var(--quiet); font: 500 11px/1.4 var(--font-mono); letter-spacing: .12em; text-transform: uppercase; }
+  .footer-col a { display: block; padding: 4px 0; color: var(--ink-2); font-size: 14px; overflow-wrap: anywhere; transition: color 150ms; }
+  .footer-col a:hover { color: #fff; }
+  .footer-base { display: flex; flex-wrap: wrap; grid-column: 1 / -1; justify-content: space-between; gap: 12px; padding-top: 24px; border-top: 1px solid var(--line); color: var(--quiet); font: 12px/1.5 var(--font-mono); }
+
+  @media (max-width: 1000px) {
+    .agents { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .agent:last-child { grid-column: 1 / -1; }
+    .guards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .guard, .guard:nth-child(n + 4) { grid-column: auto; }
+    .guard:last-child { grid-column: 1 / -1; }
+    .agent { min-height: 0; }
+    .agent::after { display: none; }
+  }
+  @media (max-width: 900px) {
+    /* The mockup pins to the top; steps scroll underneath it. */
+    .story-grid { grid-template-columns: minmax(0, 1fr); gap: 0; }
+    .story-stage { z-index: 2; top: 76px; grid-column: 1; grid-row: 1; height: min(56svh, 470px); padding-bottom: 14px; background: var(--bg); }
+    .story-stage::after { content: ""; position: absolute; top: 100%; right: 0; left: 0; height: 40px; background: linear-gradient(var(--bg), transparent); pointer-events: none; }
+    /* Covers the strip above the pinned mockup so passing steps don't show behind the header. */
+    .story-stage::before { content: ""; position: absolute; right: -20px; bottom: 100%; left: -20px; height: 80px; background: var(--bg); pointer-events: none; }
+    .story-steps { grid-column: 1; grid-row: 2; padding: 6svh 0 22svh; }
+    .mock-halo { left: -20px; width: calc(100% + 40px); height: calc(100% + 84px); }
+    .story-step { justify-content: flex-start; min-height: 46svh; padding-top: 3svh; }
+    .faq { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (max-width: 640px) {
+    .nav-link + .nav-link { display: none; }
+    .guards { grid-template-columns: minmax(0, 1fr); }
+    .guard, .guard:nth-child(n + 4), .guard:last-child { grid-column: auto; }
+    .mock-rail { display: none; }
+    .board { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .col[data-col="review"] { display: none; }
+    .card { padding: 8px; }
+    .card h5 { font-size: 11px; }
+    .audit li:nth-child(-n + 2) { display: none; }
+    .mv-chat { padding: 0 12px; }
+    .site-footer { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .site-footer > :first-child { grid-column: 1 / -1; }
+  }
   @media (max-width: 600px) {
     .site-header { top: 14px; width: calc(100% - 32px); min-height: 50px; padding: 6px 6px 6px 18px; gap: 12px; }
     .wordmark { font-size: 21px; }
     .site-nav { gap: 12px; font-size: 13px; }
-    .nav-cta { min-height: 38px; padding: 0 14px; gap: 10px; }
-    .hero { min-height: 640px; max-height: 900px; }
+    .nav-cta { padding-inline-start: 14px; gap: 10px; }
+    .hero { min-height: 640px; max-height: 900px; overflow-x: clip; }
+    /* Stacked headline: "Segurança é com" over the keyword, each line spanning the side margins.
+       JS sets the exact sizes (--prefix-size, --keyword-size); the vw values are the no-JS fallback.
+       The keyword is fitted to "agente"; the wider "a gente" may overflow while it is shown. */
+    .hero-copy { width: calc(100% - 40px); max-width: none; }
+    .headline-prefix { display: block; width: max-content; margin-inline: auto; font-size: var(--prefix-size, calc((100vw - 40px) * .138)); line-height: 1.05; letter-spacing: -.055em; }
+    .headline-keyword { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; width: 100%; font-size: var(--keyword-size, calc((100vw - 40px) * .334)); line-height: .82; letter-spacing: -.055em; }
     .profile p { font-size: 16px; }
-    .content { width: calc(100% - 40px); padding: 70px 0 48px; }
-    .workflow { grid-template-columns: 1fr; gap: 30px; margin-top: 48px; }
-    .workflow h3 span { margin-bottom: 8px; }
-    footer { width: calc(100% - 40px); }
+    .content { width: calc(100% - 40px); padding: 70px 0 0; }
+    .section, .site-footer { width: calc(100% - 40px); }
+    .section-head > p, .cta-band p { font-size: 16px; }
+    .cta-band { padding: 200px 20px; }
+    /* The ring needs the room on phones; the heading and the button carry the message. */
+    .cta-band p { display: none; }
+    .agents { grid-template-columns: minmax(0, 1fr); }
+    .agent:last-child { grid-column: auto; }
+    .guard { padding: 20px; }
+    .split-head .btn { display: none; }
   }
-  #como-funciona { scroll-margin-top: 80px; }
+  @media (max-width: 480px) {
+    .nav-link { display: none; }
+  }
+  #como-funciona, #agentes, #controle, #perguntas { scroll-margin-top: 80px; }
   @media (prefers-reduced-motion: no-preference) {
     html { scroll-behavior: smooth; }
     .profile-ring { animation: ring-breathe 4.8s ease-in-out infinite; }
@@ -287,9 +817,13 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   }
   @media (prefers-reduced-motion: reduce) {
     a { transition: none !important; }
+    .js .reveal { opacity: 1; transform: none; transition: none; }
+    .msg.is-shown { animation: none; }
+    .mv, .cursor, .approve, .audit, .story-step { transition: none; }
+    .typing-dots i { animation: none; opacity: .6; }
   }
   @media (max-width: 340px) {
-    .nav-cta { padding-inline: 13px; gap: 10px; }
+    .nav-cta { padding-inline-start: 13px; }
   }
 </style>
 </head>
@@ -300,7 +834,13 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   <a class="wordmark" href="#inicio" aria-label="Noid — início">noid</a>
   <nav class="site-nav" aria-label="Navegação principal">
     <a class="nav-link" href="#como-funciona">Como funciona</a>
-    <a class="nav-cta" href="#sobre">Conhecer o Noid</a>
+    <a class="nav-link" href="#agentes">Agentes</a>
+    <!-- Demo CTAs: every link with data-demo points to this address. Swap it in one search. -->
+    <a class="nav-cta" data-demo href="mailto:contato@noid.com.br?subject=Quero%20agendar%20uma%20demo%20do%20Noid">Agende uma demo <span class="nav-cta-icon" aria-hidden="true">
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3.5 8h9m-4-4 4 4-4 4" />
+      </svg>
+    </span></a>
   </nav>
 </header>
 
@@ -323,28 +863,370 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     <div class="profile">
       <div class="profile-ring" aria-hidden="true"></div>
       <div class="profile-copy">
-        <p class="eyebrow">Noid / resposta defensiva</p>
         <h2 id="about-title">Do alerta à contenção. Com você no controle.</h2>
         <p class="sub"><strong>Agente autônomo de resposta defensiva para redes corporativas.</strong> Um alerta chega, o Noid investiga, identifica o dispositivo e propõe a contenção, com aprovação do operador e reversão.</p>
-      </div>
-    </div>
-    <div class="workflow" id="como-funciona" role="group" aria-label="Como funciona">
-      <div>
-        <h3><span>01 / identificar</span>Encontre o dispositivo.</h3>
-        <p>Identifique o ativo da rede associado ao alerta.</p>
-      </div>
-      <div>
-        <h3><span>02 / investigar</span>Entenda o alerta.</h3>
-        <p>Revise a investigação e as evidências antes de agir.</p>
-      </div>
-      <div>
-        <h3><span>03 / conter</span>Aprove a resposta.</h3>
-        <p>O operador aprova a ação de rede, com verificação e possibilidade de reversão.</p>
+        <div class="actions">
+          <a class="btn btn-primary" data-demo href="mailto:contato@noid.com.br?subject=Quero%20agendar%20uma%20demo%20do%20Noid">Agende uma demo <span class="btn-icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8h9m-4-4 4 4-4 4" /></svg></span></a>
+          <a class="btn" href="#como-funciona">Ver como funciona</a>
+        </div>
       </div>
     </div>
   </section>
+
+  <!-- How it works: a pinned app mockup that follows the steps (chat first, then the kanban). -->
+  <section class="section story" id="como-funciona" aria-labelledby="story-title">
+    <div class="section-head reveal">
+      <h2 id="story-title">Do alerta à contenção, numa conversa.</h2>
+      <p>Você acompanha o Noid pelo chat e pelo quadro de tarefas. Os agentes investigam, explicam e preparam a resposta. A decisão de mexer na rede é sua.</p>
+    </div>
+    <div class="story-grid">
+      <ol class="story-steps">
+        <li class="story-step">
+          <span class="step-index">01 / 05</span>
+          <h3>O alerta chega.</h3>
+          <p>Um sensor de rede dispara com um IP. O Noid abre o incidente e começa a investigar na mesma hora, sem esperar ninguém.</p>
+          <div class="step-agents"><span class="agent-tag" data-agent="correlacao">Correlação</span></div>
+        </li>
+        <li class="story-step">
+          <span class="step-index">02 / 05</span>
+          <h3>O dispositivo é identificado.</h3>
+          <p>O Noid cruza horário, segmento e concessões de DHCP para dizer qual equipamento está por trás do IP. Aqui, a câmera da recepção.</p>
+          <div class="step-agents"><span class="agent-tag" data-agent="correlacao">Correlação</span></div>
+        </li>
+        <li class="story-step">
+          <span class="step-index">03 / 05</span>
+          <h3>A IA explica, com evidência.</h3>
+          <p>Compara o tráfego com o histórico da câmera, explica o que mudou e mostra os registros que sustentam a recomendação.</p>
+          <div class="step-agents"><span class="agent-tag" data-agent="investigacao">Investigação</span><span class="agent-tag" data-agent="triagem">Triagem</span></div>
+        </li>
+        <li class="story-step">
+          <span class="step-index">04 / 05</span>
+          <h3>Você aprova a contenção.</h3>
+          <p>Nenhuma regra de rede é aplicada sem um operador. Você escolhe o prazo e aprova; o incidente avança sozinho no quadro.</p>
+          <div class="step-agents"><span class="agent-tag" data-agent="voce">Você</span><span class="agent-tag" data-agent="contencao">Contenção</span></div>
+        </li>
+        <li class="story-step">
+          <span class="step-index">05 / 05</span>
+          <h3>O Noid verifica e registra.</h3>
+          <p>A regra entra no firewall, o Noid confirma que só a câmera foi isolada e registra quem aprovou e com base em quê. Quando o prazo vence, a contenção é desfeita. Você pode reverter antes.</p>
+          <div class="step-agents"><span class="agent-tag" data-agent="contencao">Contenção</span><span class="agent-tag" data-agent="expiracao">Expiração</span></div>
+        </li>
+      </ol>
+
+      <div class="story-stage">
+        <canvas class="mock-halo" aria-hidden="true"></canvas>
+        <div class="mock" data-view="chat" aria-hidden="true">
+          <div class="mock-bar">
+            <span class="mock-dots"><i></i><i></i><i></i></span>
+            <span class="mock-title">noid / <b class="mock-view-name">Home</b></span>
+          </div>
+          <div class="mock-body">
+            <div class="mock-rail">
+              <span class="rail-item rail-chat"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z" /></svg></span>
+              <span class="rail-item rail-board"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><rect x="2" y="2.5" width="3.2" height="11" rx="1" /><rect x="6.4" y="2.5" width="3.2" height="7" rx="1" /><rect x="10.8" y="2.5" width="3.2" height="9" rx="1" /></svg></span>
+              <span class="rail-item"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="6" cy="5.5" r="2.3" /><path d="M2 13c.6-2.3 2.1-3.4 4-3.4s3.4 1.1 4 3.4M10.5 3.4a2.3 2.3 0 0 1 0 4.3M12 9.8c1 .5 1.7 1.6 2 3.2" /></svg></span>
+              <span class="rail-item"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M3 4h10M3 8h10M3 12h6" /></svg></span>
+            </div>
+            <div class="mock-views">
+              <div class="mv mv-chat">
+                <div class="chat-thread">
+                  <div class="msg msg-inbound" data-at="1">
+                    <span class="msg-avatar"></span>
+                    <div class="msg-main">
+                      <div class="msg-meta"><span class="threat">Novo incidente</span><time>02:14</time></div>
+                      <div class="bubble"><strong>Conexões de saída incomuns</strong> de <code>10.0.30.42</code> para <code>203.0.113.45:23</code>. Origem: sensor Suricata.</div>
+                    </div>
+                  </div>
+                  <div class="msg" data-at="1" data-agent="correlacao">
+                    <span class="msg-avatar"></span>
+                    <div class="msg-main">
+                      <div class="msg-meta">Noid <span class="agent-tag" data-agent="correlacao">Correlação</span><time>02:14</time></div>
+                      <div class="bubble">Abri o <code>INC-0142</code> e comecei a investigar. Estou cruzando o IP com o inventário da rede.</div>
+                    </div>
+                  </div>
+                  <div class="msg msg-user" data-at="2"><div class="bubble">Que dispositivo é esse?</div></div>
+                  <div class="msg" data-at="2" data-agent="correlacao">
+                    <span class="msg-avatar"></span>
+                    <div class="msg-main">
+                      <div class="msg-meta">Noid <span class="agent-tag" data-agent="correlacao">Correlação</span><time>02:14</time></div>
+                      <div class="bubble">É a <strong>câmera da recepção</strong>.
+                        <dl class="device-card">
+                          <dt>nome</dt><dd>cam-recepcao-02</dd>
+                          <dt>tipo</dt><dd>Câmera IP</dd>
+                          <dt>segmento</dt><dd>vlan-30 · Recepção</dd>
+                          <dt>ip</dt><dd>10.0.30.42 · DHCP há 41 dias</dd>
+                        </dl>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="msg msg-user" data-at="3"><div class="bubble">Por que isso é suspeito?</div></div>
+                  <div class="msg" data-at="3" data-agent="triagem">
+                    <span class="msg-avatar"></span>
+                    <div class="msg-main">
+                      <div class="msg-meta">Noid <span class="agent-tag" data-agent="investigacao">Investigação</span><span class="agent-tag" data-agent="triagem">Triagem</span><time>02:15</time></div>
+                      <div class="bubble">Três sinais, todos no dossiê:
+                        <ul class="evidence">
+                          <li>Nenhuma conexão com esse destino nos últimos 30 dias.</li>
+                          <li>Porta 23 (Telnet), comum no recrutamento de botnets.</li>
+                          <li>112 tentativas em 4 minutos.</li>
+                        </ul>
+                        <div class="verdict">Recomendação: <strong>conter por 4 h</strong></div>
+                        <div class="chips"><span class="chip">alerta #8812</span><span class="chip">fluxos 02:10–02:14</span><span class="chip">lease DHCP</span></div>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="typing"><span class="typing-dots"><i></i><i></i><i></i></span><span class="typing-label">Noid está investigando</span></div>
+                </div>
+                <div class="composer"><span class="composer-text">Pergunte ao Noid…</span><span class="composer-send"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 13V3M4 7l4-4 4 4" /></svg></span></div>
+              </div>
+
+              <div class="mv mv-board">
+                <div class="board-head"><h4>Tarefas</h4><span>5 agentes ativos</span></div>
+                <div class="board">
+                  <div class="col" data-col="review">
+                    <div class="col-head"><span>Revisão de identidade</span><b class="col-count">1</b></div>
+                    <div class="col-cards"><div class="card" id="mk-printer"><h5>IP reutilizado por dois ativos</h5><div class="card-machine">10.0.40.17 · impressora?</div><span class="pill pill-threat">revisão humana</span></div><div class="card"><h5>MAC desconhecido no segmento</h5><div class="card-machine">10.0.20.88 · sem inventário</div><span class="pill pill-threat">revisão humana</span></div></div>
+                  </div>
+                  <div class="col" data-col="open">
+                    <div class="col-head"><span>Abertos</span><b class="col-count">2</b></div>
+                    <div class="col-cards"><div class="card" id="mk-hero" data-state="threat"><h5>Saída incomum para a porta 23</h5><div class="card-machine">cam-recepcao-02 · vlan-30</div><span class="pill pill-threat">conter recomendado</span><span class="pill pill-run">aplicando regra…</span><span class="pill pill-safe">isolada · verificada</span><div class="card-ttl"><i></i>expira em 3h59</div></div><div class="card" id="mk-voip"><h5>Varredura de portas interna</h5><div class="card-machine">voip-sala-07 · vlan-50</div><span class="pill">em análise</span></div><div class="card"><h5>Consultas DNS fora do horário</h5><div class="card-machine">tv-hall-01 · vlan-60</div><span class="pill">observar</span></div></div>
+                  </div>
+                  <div class="col" data-col="containing">
+                    <div class="col-head"><span>Em contenção</span><b class="col-count">0</b></div>
+                    <div class="col-cards"></div>
+                  </div>
+                  <div class="col" data-col="contained">
+                    <div class="col-head"><span>Contidos</span><b class="col-count">1</b></div>
+                    <div class="col-cards"><div class="card" id="mk-nvr"><h5>Beaconing para domínio novo</h5><div class="card-machine">nvr-02 · vlan-30</div><span class="pill pill-safe">1h12 restante</span></div><div class="card"><h5>Upload grande para IP externo</h5><div class="card-machine">imp-financeiro · vlan-40</div><span class="pill pill-safe">2h40 restante</span></div></div>
+                  </div>
+                </div>
+                <div class="approve">
+                  <h5>Conter cam-recepcao-02?</h5>
+                  <p>Bloqueia o tráfego roteado da câmera. A câmera vizinha segue operando.</p>
+                  <div class="approve-ttl">prazo <span>1 h</span><span class="is-on">4 h</span><span>24 h</span></div>
+                  <div class="approve-row"><span>Cancelar</span><span class="approve-ok">Aprovar</span></div>
+                </div>
+                <div class="audit">
+                  <div class="audit-head"><span>INC-0142 · linha do tempo</span><span class="audit-revert">Reverter</span></div>
+                  <ol>
+                    <li><time>02:14</time>alerta recebido · Correlação</li>
+                    <li><time>02:14</time>câmera identificada · Correlação</li>
+                    <li><time>02:15</time>parecer: conter por 4 h · Triagem</li>
+                    <li><time>02:16</time>aprovado por Ana, operadora</li>
+                    <li><time>02:16</time>regra aplicada no firewall · Contenção</li>
+                    <li class="ok"><time>02:16</time>isolamento verificado ✓</li>
+                  </ol>
+                </div>
+                <div class="cursors">
+                  <span class="cursor" data-agent="voce"><svg viewBox="0 0 18 18"><path d="M3 2l11 6.5-5 1.2-2.4 4.8z" /></svg><span>Você</span></span>
+                  <span class="cursor" data-agent="correlacao"><svg viewBox="0 0 18 18"><path d="M3 2l11 6.5-5 1.2-2.4 4.8z" /></svg><span>Correlação</span></span>
+                  <span class="cursor" data-agent="triagem"><svg viewBox="0 0 18 18"><path d="M3 2l11 6.5-5 1.2-2.4 4.8z" /></svg><span>Triagem</span></span>
+                  <span class="cursor" data-agent="contencao"><svg viewBox="0 0 18 18"><path d="M3 2l11 6.5-5 1.2-2.4 4.8z" /></svg><span>Contenção</span></span>
+                  <span class="cursor" data-agent="expiracao"><svg viewBox="0 0 18 18"><path d="M3 2l11 6.5-5 1.2-2.4 4.8z" /></svg><span>Expiração</span></span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Agents: the five roles that work every incident (same names and colors as /app). -->
+  <section class="section" id="agentes" aria-labelledby="agents-title">
+    <div class="section-head reveal">
+      <h2 id="agents-title">Cinco agentes trabalham em cada incidente.</h2>
+      <p>Cada um tem uma função e deixa rastro no log de auditoria. No quadro de tarefas, você vê onde cada um está trabalhando agora.</p>
+    </div>
+    <ol class="agents">
+      <li class="agent reveal" data-agent="correlacao" style="--d: 0" data-log="alerta #8812 → INC-0142|10.0.30.42 → cam-recepcao-02|evidência anexada: fluxos.csv">
+        <span class="agent-index">01</span><h3>Correlação</h3>
+        <p>Recebe os alertas do sensor, identifica a máquina pelo IP e pelo segmento e abre ou alimenta o incidente.</p>
+        <div class="agent-log">alerta #8812 → INC-0142</div>
+      </li>
+      <li class="agent reveal" data-agent="investigacao" style="--d: 1" data-log="203.0.113.45: 0 conexões em 30 dias|vlan-30: 2 incidentes no segmento|recomenda: conter">
+        <span class="agent-index">02</span><h3>Investigação</h3>
+        <p>Cruza o histórico da máquina, os destinos e outros incidentes do segmento e recomenda conter ou observar.</p>
+        <div class="agent-log">203.0.113.45: 0 conexões em 30 dias</div>
+      </li>
+      <li class="agent reveal" data-agent="triagem" style="--d: 2" data-log="modelo local: resumo pronto|motivo: porta 23, padrão de botnet|recomendação validada pelas regras">
+        <span class="agent-index">03</span><h3>Triagem</h3>
+        <p>Roda um modelo local sobre o dossiê e devolve resumo, motivo e recomendação. Sem modelo, usa só as regras.</p>
+        <div class="agent-log">modelo local: resumo pronto</div>
+      </li>
+      <li class="agent reveal" data-agent="contencao" style="--d: 3" data-log="aguardando aprovação do operador|regra aplicada no firewall|estado verificado ✓">
+        <span class="agent-index">04</span><h3>Contenção</h3>
+        <p>Aplica a quarentena aprovada no firewall, verifica o estado da regra e reconcilia ações pendentes.</p>
+        <div class="agent-log">aguardando aprovação do operador</div>
+      </li>
+      <li class="agent reveal" data-agent="expiracao" style="--d: 4" data-log="INC-0142 expira em 3h59|INC-0131 revertido no prazo|reversão registrada na auditoria">
+        <span class="agent-index">05</span><h3>Expiração</h3>
+        <p>Desfaz as contenções cujo prazo terminou e registra a reversão.</p>
+        <div class="agent-log">INC-0142 expira em 3h59</div>
+      </li>
+    </ol>
+  </section>
+
+  <!-- Control: the guardrails that keep a wrong action cheap. -->
+  <section class="section" id="controle" aria-labelledby="control-title">
+    <div class="split-head reveal">
+      <div class="section-head">
+        <h2 id="control-title">Autônomo para investigar. Sob o seu comando para agir.</h2>
+        <p>O Noid foi desenhado para que uma ação errada custe pouco: toda contenção é aprovada, tem prazo, pode ser desfeita e fica registrada.</p>
+      </div>
+      <a class="btn" href="#perguntas">Perguntas frequentes <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3.5v9m-4-4 4 4 4-4" /></svg></a>
+    </div>
+    <div class="guards">
+      <article class="guard reveal" style="--d: 0">
+        <div class="guard-top">
+          <h3><b>Aprovação humana</b> antes de qualquer mudança na rede.</h3>
+          <span class="status">Sempre</span>
+        </div>
+        <div class="ui-panel" aria-hidden="true">
+          <div class="ui-card ui-approve">
+            <div class="ui-head"><span class="agent-tag" data-agent="contencao">Contenção</span>pede aprovação<time>02:16</time></div>
+            <b class="ui-title">Conter cam-recepcao-02</b>
+            <div class="ui-chips"><span>vlan-30</span><span>porta 23</span><span>112 tentativas</span></div>
+            <div class="ui-foot">
+              <div class="ui-seg"><span>1 h</span><span class="is-on">4 h</span><span>24 h</span></div>
+              <span class="ui-btn ui-btn-ok"><span class="lbl-a">Aprovar</span><span class="lbl-b">✓ Aprovado</span><span class="ui-cursor"><svg viewBox="0 0 18 18"><path d="M3 2l11 6.5-5 1.2-2.4 4.8z" /></svg><span>Você</span></span></span>
+            </div>
+            <div class="ui-note">Ana aprovou às 02:16 · prazo de 4 h</div>
+          </div>
+        </div>
+        <p>O agente recomenda. Quem isola é você.</p>
+      </article>
+      <article class="guard reveal" style="--d: 1">
+        <div class="guard-top">
+          <h3><b>Prazo de validade</b> em toda contenção aprovada.</h3>
+          <span class="status">Automático</span>
+        </div>
+        <div class="ui-panel" aria-hidden="true">
+          <div class="ui-card ui-ttl">
+            <div class="ui-head"><b>INC-0142</b>contida<span class="ui-live">ativa</span></div>
+            <div class="ui-clock" data-countdown="10032">02:47:12<small>restantes</small></div>
+            <div class="ui-bar"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on now"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+            <div class="ui-scale"><span>02:16 aprovada</span><span>06:16 expira</span></div>
+            <div class="ui-note"><span class="agent-tag" data-agent="expiracao">Expiração</span>desfaz a regra no fim</div>
+          </div>
+        </div>
+        <p>Quando vence, o agente Expiração desfaz a regra.</p>
+      </article>
+      <article class="guard reveal" style="--d: 2">
+        <div class="guard-top">
+          <h3><b>Reversão</b> em um clique, a qualquer momento.</h3>
+          <span class="status">Disponível</span>
+        </div>
+        <div class="ui-panel" aria-hidden="true">
+          <div class="ui-card ui-rules">
+            <div class="ui-head"><b>Firewall</b>regras ativas<span class="ui-btn ui-btn-ghost ui-revert"><span>Reverter</span><span class="ui-cursor"><svg viewBox="0 0 18 18"><path d="M3 2l11 6.5-5 1.2-2.4 4.8z" /></svg><span>Você</span></span></span></div>
+            <ol>
+              <li><span class="n">14</span><span class="act allow">allow</span><code>vlan-30 → dns</code></li>
+              <li class="target"><span class="n">15</span><span class="act block">block</span><code>10.0.30.42 → any</code></li>
+              <li><span class="n">16</span><span class="act allow">allow</span><code>vlan-50 → voip</code></li>
+            </ol>
+            <div class="ui-device"><span>cam-recepcao-02</span><span class="ui-flip"><span class="pill pill-threat a">isolada</span><span class="pill pill-safe b">online</span></span></div>
+          </div>
+        </div>
+        <p>A regra sai do firewall e a câmera volta ao ar.</p>
+      </article>
+      <article class="guard reveal" data-tone="threat" style="--d: 0">
+        <div class="guard-top">
+          <h3><b>Ativos protegidos</b> e identidades ambíguas nunca são contidos.</h3>
+          <span class="status">Bloqueado</span>
+        </div>
+        <div class="ui-panel" aria-hidden="true">
+          <div class="ui-shield">
+            <div class="ui-request"><span class="agent-tag" data-agent="contencao">Contenção</span><b>Conter erp-01</b><span class="ui-reject">✕ recusado</span></div>
+            <div class="ui-card ui-asset">
+              <span class="ui-lock"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><rect x="3" y="7" width="10" height="7" rx="2" /><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" /></svg></span>
+              <div><b>erp-01</b><span>Servidor ERP · vlan-10</span></div>
+              <span class="pill pill-threat">protegido</span>
+            </div>
+            <div class="ui-route"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8h9m-4-4 4 4-4 4" /></svg>Enviado para revisão humana</div>
+          </div>
+        </div>
+        <p>O pedido é recusado e vai para revisão humana.</p>
+      </article>
+      <article class="guard reveal" style="--d: 1">
+        <div class="guard-top">
+          <h3><b>Trilha de auditoria</b> com quem aprovou, a evidência e o resultado.</h3>
+          <span class="status">Registrado</span>
+        </div>
+        <div class="ui-panel" aria-hidden="true">
+          <div class="ui-card ui-log">
+            <ol>
+              <li data-agent="correlacao" style="--i: 0"><i></i><b>Correlação</b><span>alerta recebido</span><time>02:14</time></li>
+              <li data-agent="triagem" style="--i: 1"><i></i><b>Triagem</b><span>parecer: conter por 4 h</span><time>02:15</time></li>
+              <li data-agent="voce" style="--i: 2"><i></i><b>Ana</b><span>aprovou a contenção</span><time>02:16</time></li>
+              <li data-agent="contencao" style="--i: 3"><i></i><b>Contenção</b><span>regra aplicada no firewall</span><time>02:16</time></li>
+              <li class="ok" style="--i: 4"><i></i><b>Verificado</b><span>câmera isolada, vizinha online</span><time>02:16</time></li>
+            </ol>
+          </div>
+        </div>
+        <p>Cada passo fica pronto para a revisão da equipe.</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="section faq" id="perguntas" aria-labelledby="faq-title">
+    <div class="section-head reveal">
+      <h2 id="faq-title">O que costumam perguntar.</h2>
+      <p>Ficou alguma dúvida? <a data-demo href="mailto:contato@noid.com.br?subject=Quero%20agendar%20uma%20demo%20do%20Noid">Escreva para a gente.</a></p>
+    </div>
+    <div class="faq-list reveal">
+      <details>
+        <summary>Preciso instalar algo nas câmeras e impressoras?</summary>
+        <div class="faq-body"><p>Não. O Noid trabalha na rede: lê os alertas de um sensor, como o Suricata, e age pelo firewall que você já usa. Os dispositivos continuam como estão.</p></div>
+      </details>
+      <details>
+        <summary>O Noid isola dispositivos sozinho?</summary>
+        <div class="faq-body"><p>Não. Ele investiga e recomenda sozinho, mas toda mudança de rede precisa da aprovação de um operador. Ativos protegidos e identidades ambíguas não podem ser contidos.</p></div>
+      </details>
+      <details>
+        <summary>E se a recomendação estiver errada?</summary>
+        <div class="faq-body"><p>Toda contenção tem prazo e pode ser revertida a qualquer momento. Cada decisão fica registrada com a evidência que a apoiou, para a equipe revisar depois.</p></div>
+      </details>
+      <details>
+        <summary>Os dados da minha rede saem da empresa?</summary>
+        <div class="faq-body"><p>A triagem foi feita para rodar com um modelo local, dentro da sua infraestrutura. Sem modelo disponível, o Noid decide só pelas regras.</p></div>
+      </details>
+      <details>
+        <summary>Em que estágio o Noid está?</summary>
+        <div class="faq-body"><p>Em piloto de laboratório: rede isolada, firewall OPNsense real e dispositivos sem agente, como câmeras. Estamos buscando empresas para o primeiro piloto em ambiente real.</p></div>
+      </details>
+    </div>
+  </section>
+
+  <section class="cta-band reveal" aria-labelledby="cta-title">
+    <canvas class="cta-field" aria-hidden="true"></canvas>
+    <h2 id="cta-title">Veja o Noid conter um incidente ao vivo.</h2>
+    <p>Mostramos o caminho completo, do alerta à reversão, e conversamos sobre os dispositivos da sua rede.</p>
+    <div class="actions">
+      <a class="btn btn-primary" data-demo href="mailto:contato@noid.com.br?subject=Quero%20agendar%20uma%20demo%20do%20Noid">Agende uma demo <span class="btn-icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8h9m-4-4 4 4-4 4" /></svg></span></a>
+    </div>
+  </section>
 </main>
-<footer>Noid · 2026</footer>
+
+<footer class="site-footer">
+  <div>
+    <a class="wordmark" href="#inicio" aria-label="Noid — início">noid</a>
+    <p class="footer-tag">Agente autônomo de resposta defensiva para redes corporativas.</p>
+  </div>
+  <nav class="footer-col" aria-labelledby="footer-product">
+    <h2 id="footer-product">Produto</h2>
+    <a href="#como-funciona">Como funciona</a>
+    <a href="#agentes">Agentes</a>
+    <a href="#controle">Controle</a>
+    <a href="#perguntas">Perguntas</a>
+  </nav>
+  <div class="footer-col">
+    <h2>Contato</h2>
+    <a data-demo href="mailto:contato@noid.com.br?subject=Quero%20agendar%20uma%20demo%20do%20Noid">Agende uma demo</a>
+    <a href="mailto:contato@noid.com.br">contato@noid.com.br</a>
+  </div>
+  <div class="footer-base"><span>Noid · 2026</span><span>Segurança é com agente.</span></div>
+</footer>
 
 <script>
 (() => {
@@ -376,6 +1258,24 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   };
   splitWords(prefix, prefixLetters);
   splitWords(words.a, null);
+
+  // On phones the headline stacks (see the max-width: 600px CSS). Each line is sized so its
+  // text spans the copy width: measure at 100px, then scale. The keyword is fitted to
+  // "agente", the word that stays, so it ends centered between the side margins.
+  const headline = copy.querySelector("h1");
+  const stacked = matchMedia("(max-width: 600px)");
+  function fitHeadline() {
+    headline.style.removeProperty("--prefix-size");
+    headline.style.removeProperty("--keyword-size");
+    if (!stacked.matches) return;
+    headline.style.setProperty("--prefix-size", "100px");
+    headline.style.setProperty("--keyword-size", "100px");
+    const available = copy.clientWidth;
+    const prefixWidth = prefix.getBoundingClientRect().width, keywordWidth = words.b.getBoundingClientRect().width;
+    if (!available || !prefixWidth || !keywordWidth) return;
+    headline.style.setProperty("--prefix-size", `${(100 * available / prefixWidth).toFixed(2)}px`);
+    headline.style.setProperty("--keyword-size", `${(100 * available / keywordWidth).toFixed(2)}px`);
+  }
 
   // One-shot narrative, slowed down. Afterwards the network stays protected and keeps orbiting.
   const TAU = Math.PI * 2, SLOW = 1.35, ORBIT_MS = 32000, FRAME_MS = 1000 / 30;
@@ -414,6 +1314,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   let centers = [], edgeSamples = [], route = [], sources = { a: null, b: null };
   let glowTargets = [], wordBox, lineBox, auraReach = 90, headPulses = [], aura = 0;
   let orbitPhase = 0, orbitCos = 1, orbitSin = 0, orbitA = 1, orbitB = 1;
+  // Orbit footprint (fractions of the stage) and the projection's vertical center.
+  let spreadX = 0.47, spreadY = 0.43, centerY = 0;
   // Elliptical translation in 3D; ring surfaces keep their own rigid axial rotation.
   function orbit(point) { return orbitWith(point, orbitCos, orbitSin); }
   function orbitWith(point, c, n) {
@@ -429,7 +1331,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   }
   function project([x, y, z]) {
     const distance = 10 - z;
-    return [width / 2 + x * scale / distance, height * 0.53 - y * scale / distance, distance];
+    return [width / 2 + x * scale / distance, centerY - y * scale / distance, distance];
   }
   function plot(point, value, accent = 0, char = "") {
     const [x, y, distance] = project(point);
@@ -455,8 +1357,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     centers = rings.map(({ index }) => {
       // Canonical orbital plane. Translation is applied at draw time to the cached geometry.
       const angle = index / 8 * TAU, z = Math.sin(angle) * 0.5;
-      return [Math.cos(angle) * width * 0.47 * (10 - z) / scale,
-        Math.sin(angle) * height * 0.43 * (10 - z) / scale, z];
+      return [Math.cos(angle) * width * spreadX * (10 - z) / scale,
+        Math.sin(angle) * height * spreadY * (10 - z) / scale, z];
     });
     edgeSamples = [];
     for (let i = 0; i < 8; i++) {
@@ -493,6 +1395,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   }
 
   function layout() {
+    fitHeadline();
     width = stage.clientWidth; height = stage.clientHeight;
     const dpr = Math.min(devicePixelRatio || 1, 2);
     canvas.width = Math.round(width * dpr); canvas.height = Math.round(height * dpr);
@@ -509,14 +1412,19 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     cellW = ctx.measureText("M").width; cellH = fontSize * 1.15;
     cols = Math.floor(width / cellW); rows = Math.floor(height / cellH);
     gridSize = width < 600 ? 20 : 26;
-    scale = (width < 1000 ? width * 0.08 : Math.min(width * 0.11, height * 0.105)) * 14.5;
-    orbitA = width * 0.47 * 10 / scale;
-    orbitB = height * 0.43 * 10 / scale;
+    // Phones: bigger rings on a tighter orbit (see fitPhoneOrbit).
+    const phone = stacked.matches;
+    scale = (phone ? width * 0.11 : width < 1000 ? width * 0.08 : Math.min(width * 0.11, height * 0.105)) * 14.5;
+    spreadX = phone ? 0.36 : 0.47; spreadY = phone ? 0.3 : 0.43;
+    centerY = height * 0.53;
+    orbitA = width * spreadX * 10 / scale;
+    orbitB = height * spreadY * 10 / scale;
     depth = new Float32Array(cols * rows);
     brightness = new Float32Array(cols * rows);
     accents = new Float32Array(cols * rows);
     glyphs = new Array(cols * rows).fill("");
     prepareScene();
+    if (phone) fitPhoneOrbit();
     placeCopy();
     const stageRect = stage.getBoundingClientRect(), copyRect = copy.getBoundingClientRect();
     quiet = { left: copyRect.left - stageRect.left - 18, right: copyRect.right - stageRect.left + 18,
@@ -536,6 +1444,36 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     }
     prepareTypography();
     frame(currentTime);
+  }
+
+  // Phones: keep every ring, over a full orbit, between the floating header and the scroll
+  // cue, so none is hidden behind the header. Tighten the vertical spread if the footprint is
+  // too tall, then center the footprint in that band.
+  function fitPhoneOrbit() {
+    // The header is fixed: offsetTop is its distance from the top of the hero, whatever the scroll.
+    const header = document.querySelector(".site-header");
+    const top = header.offsetTop + header.offsetHeight + 16, bottom = height - 56;
+    const extent = () => {
+      let low = Infinity, high = -Infinity;
+      for (let k = 0; k < 48; k++) {
+        const p = k / 48 * TAU, c = Math.cos(p), n = Math.sin(p);
+        for (const ring of rings) {
+          const [, y, distance] = project(orbitWith(centers[ring.index], c, n));
+          const r = (ring.radius + 0.15) * scale / distance;
+          low = Math.min(low, y - r); high = Math.max(high, y + r);
+        }
+      }
+      return [low, high];
+    };
+    for (let pass = 0; pass < 4; pass++) {
+      const [low, high] = extent();
+      if (high - low <= bottom - top || spreadY < 0.12) break;
+      spreadY *= Math.max(0.6, 1 - (high - low - (bottom - top)) / (high - low));
+      orbitB = height * spreadY * 10 / scale;
+      prepareScene();
+    }
+    const [low, high] = extent();
+    centerY += (top + bottom) / 2 - (low + high) / 2;
   }
 
   // The orbit's perspective makes the upper rings read larger, so the visual center of the
@@ -563,7 +1501,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const descent = metrics.fontBoundingBoxDescent || fontSize * 0.25;
     const xHeight = metrics.actualBoundingBoxAscent || fontSize * 0.5;
     const baseline = (lineBox - ascent - descent) / 2 + ascent;
-    copy.style.top = `${(center - (baseline - xHeight / 2 - lineBox / 2)).toFixed(1)}px`;
+    // A stacked (two-line) headline is centered as a block.
+    const offset = stacked.matches ? 0 : baseline - xHeight / 2 - lineBox / 2;
+    copy.style.top = `${(center - offset).toFixed(1)}px`;
   }
 
   // Background mesh: a dark, continuous grid in screen space. Rings press into it,
@@ -876,11 +1816,17 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const fontSize = parseFloat(getComputedStyle(words.b).fontSize) || 60;
     auraReach = Math.max(40, fontSize * 1.05);
     // Letters light up in order of distance from "agente": the glow runs back along the sentence.
-    const reach = Math.max(1, wordRect.left - lineRect.left);
-    glowTargets = [{ el: words.b, delay: 0, fontSize, level: -1 }, ...prefixLetters.map(el => {
-      const rect = el.getBoundingClientRect(), distance = wordRect.left - (rect.left + rect.right) / 2;
-      return { el, delay: 0.12 + 0.7 * clamp(distance / reach), fontSize, level: -1 };
-    })];
+    // Stacked on phones, it rises from the center of "agente" into the line above.
+    const isStacked = stacked.matches;
+    const wordX = (wordRect.left + wordRect.right) / 2, wordY = (wordRect.top + wordRect.bottom) / 2;
+    const distanceOf = rect => isStacked
+      ? Math.hypot((rect.left + rect.right) / 2 - wordX, (rect.top + rect.bottom) / 2 - wordY)
+      : wordRect.left - (rect.left + rect.right) / 2;
+    const letterRects = prefixLetters.map(el => el.getBoundingClientRect());
+    const reach = isStacked ? Math.max(1, ...letterRects.map(distanceOf)) : Math.max(1, wordRect.left - lineRect.left);
+    const prefixSize = parseFloat(getComputedStyle(prefix).fontSize) || fontSize;
+    glowTargets = [{ el: words.b, delay: 0, fontSize, level: -1 }, ...prefixLetters.map((el, i) =>
+      ({ el, delay: 0.12 + 0.7 * clamp(distanceOf(letterRects[i]) / reach), fontSize: prefixSize, level: -1 }))];
   }
 
   // Flash, then settle to a soft glow that stays and breathes slightly.
@@ -1025,6 +1971,559 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   syncAnimation();
   if (document.fonts) document.fonts.ready.then(() => { layout(); window.__ready = true; });
   else window.__ready = true;
+})();
+</script>
+<script>
+// Product sections: scroll reveals, the pinned app story (chat, then kanban with agent
+// cursors), the agent relay and the closing ASCII field.
+// Debug: ?step=0..5 freezes the story on that step's end state, like ?t= for the hero.
+(() => {
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)");
+  const params = new URLSearchParams(location.search);
+  const stepParam = params.has("step") ? Math.max(0, Math.min(5, Math.round(Number(params.get("step"))) || 0)) : null;
+
+  /* Demo links open the mail app; when the page gets focus back, the link would still show its
+     focus ring. A mouse click drops focus; keyboard activation (detail 0) keeps it. */
+  document.querySelectorAll("[data-demo]").forEach((link) => link.addEventListener("click", (event) => {
+    if (event.detail > 0) link.blur();
+  }));
+
+  /* Reveal on scroll */
+  const reveals = document.querySelectorAll(".reveal");
+  if ("IntersectionObserver" in window) {
+    const io = new IntersectionObserver((entries) => {
+      for (const entry of entries) if (entry.isIntersecting) { entry.target.classList.add("is-in"); io.unobserve(entry.target); }
+    }, { rootMargin: "0px 0px -8% 0px" });
+    reveals.forEach((el) => io.observe(el));
+  } else reveals.forEach((el) => el.classList.add("is-in"));
+
+  /* Story: the mockup follows the step in view */
+  const story = document.querySelector(".story");
+  const grid = story.querySelector(".story-grid");
+  const stage = story.querySelector(".story-stage");
+  const stepEls = [...story.querySelectorAll(".story-step")];
+  const mock = story.querySelector(".mock");
+  const viewName = mock.querySelector(".mock-view-name");
+  const msgs = [...mock.querySelectorAll(".msg")];
+  const typing = mock.querySelector(".typing"), typingLabel = typing.querySelector(".typing-label");
+  const composer = mock.querySelector(".composer-text"), placeholder = composer.textContent;
+  const boardView = mock.querySelector(".mv-board");
+  const cards = [...mock.querySelectorAll(".card")];
+  const hero = mock.querySelector("#mk-hero");
+  const columns = [...mock.querySelectorAll(".col")];
+  const listOf = (name) => mock.querySelector(`.col[data-col="${name}"] .col-cards`);
+  const approve = mock.querySelector(".approve"), approveOk = approve.querySelector(".approve-ok");
+  const audit = mock.querySelector(".audit");
+  const cursorEls = Object.fromEntries([...mock.querySelectorAll(".cursor")].map((el) => [el.dataset.agent, el]));
+  const TYPING = { 1: "Correlação está abrindo o incidente", 2: "Correlação está consultando o inventário", 3: "Investigação e Triagem estão analisando" };
+
+  // End state of each step. Moving forward, a step plays from the previous step's end state.
+  const base = { view: "chat", msgs: 0, col: "open", state: "threat", audit: false, cursors: {} };
+  const onBoard = { correlacao: "#mk-printer", triagem: "#mk-voip", contencao: ["#mk-hero", .35, .3] };
+  const END = [
+    base,
+    { ...base, msgs: 1 },
+    { ...base, msgs: 2 },
+    { ...base, msgs: 3 },
+    { ...base, view: "board", msgs: 3, col: "containing", state: "running", cursors: onBoard },
+    { ...base, view: "board", msgs: 3, col: "contained", state: "safe", audit: true, cursors: { ...onBoard, expiracao: ["#mk-hero .card-ttl", .3, .4] } },
+  ];
+
+  let timers = [];
+  const later = (ms, fn) => timers.push(setTimeout(fn, ms));
+  const clearTimers = () => { timers.forEach(clearTimeout); timers = []; };
+
+  const setView = (view) => { mock.dataset.view = view; viewName.textContent = view === "board" ? "Tarefas" : "Home"; };
+  const setComposer = (text) => { composer.textContent = text || placeholder; composer.classList.toggle("has-text", Boolean(text)); };
+  const showMsg = (msg) => { msg.classList.remove("is-static"); msg.classList.add("is-shown"); };
+  const updateCounts = () => columns.forEach((col) => { col.querySelector(".col-count").textContent = col.querySelector(".col-cards").children.length; });
+
+  // Cursor targets: a selector, or [selector, x fraction, y fraction] of the target box.
+  const cursorTargets = {};
+  function placeCursor(name, instant) {
+    const el = cursorEls[name], target = cursorTargets[name];
+    const [selector, fx = .72, fy = .55] = Array.isArray(target) ? target : [target];
+    const node = target && mock.querySelector(selector);
+    if (!node || !node.getClientRects().length) { el.classList.remove("is-on"); return; }
+    const origin = boardView.getBoundingClientRect(), box = node.getBoundingClientRect();
+    const x = box.left - origin.left + box.width * fx, y = box.top - origin.top + box.height * fy;
+    const jump = instant || !el.classList.contains("is-on");
+    if (jump) el.style.transition = "none";
+    el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+    if (jump) { void el.offsetWidth; el.style.transition = ""; }
+    el.classList.add("is-on");
+  }
+  const setCursor = (name, target) => { cursorTargets[name] = target; placeCursor(name, false); };
+  const layoutCursors = (instant) => Object.keys(cursorEls).forEach((name) => placeCursor(name, instant));
+
+  // FLIP: move the card in the DOM, then animate every card from where it was.
+  function flip(mutate) {
+    const first = new Map(cards.map((card) => [card, card.getBoundingClientRect()]));
+    mutate();
+    updateCounts();
+    layoutCursors(false);
+    if (reduce.matches || !hero.animate) return;
+    for (const card of cards) {
+      const a = first.get(card), b = card.getBoundingClientRect();
+      const dx = a.left - b.left, dy = a.top - b.top;
+      if (Math.abs(dx) < 1 && Math.abs(dy) < 1) continue;
+      const lifted = card === hero;
+      card.animate(lifted
+        ? [{ transform: `translate(${dx}px, ${dy}px)`, zIndex: 2 },
+           { transform: `translate(${dx * .45}px, ${dy * .45 - 12}px) rotate(-2deg) scale(1.03)`, zIndex: 2, offset: .5 },
+           { transform: "none", zIndex: 2 }]
+        : [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }],
+        { duration: lifted ? 850 : 450, easing: "cubic-bezier(.22, 1, .36, 1)" });
+    }
+  }
+  function moveHero(col, state, animate) {
+    const list = listOf(col);
+    const mutate = () => { hero.dataset.state = state; if (hero.parentElement !== list) list.prepend(hero); };
+    if (animate) flip(mutate);
+    else { mutate(); updateCounts(); }
+  }
+
+  function apply(s) {
+    mock.classList.add("is-instant");
+    setView(s.view);
+    msgs.forEach((msg) => {
+      const shown = Number(msg.dataset.at) <= s.msgs;
+      msg.classList.toggle("is-shown", shown);
+      msg.classList.toggle("is-static", shown);
+    });
+    typing.classList.remove("is-shown");
+    setComposer("");
+    moveHero(s.col, s.state, false);
+    approve.classList.remove("is-shown");
+    approveOk.classList.remove("is-pressed");
+    audit.classList.toggle("is-shown", s.audit);
+    Object.keys(cursorEls).forEach((name) => { cursorTargets[name] = s.cursors[name] ?? null; });
+    layoutCursors(true);
+    void mock.offsetWidth;
+    mock.classList.remove("is-instant");
+  }
+
+  // Chat: the operator's questions are typed into the composer; agents answer after a typing beat.
+  function playChat(group) {
+    let t = 200;
+    for (const msg of msgs.filter((m) => Number(m.dataset.at) === group)) {
+      if (msg.classList.contains("msg-user")) {
+        const text = msg.textContent.trim();
+        for (let i = 1; i <= text.length; i++) later(t + i * 30, () => setComposer(text.slice(0, i)));
+        t += text.length * 30 + 280;
+        later(t, () => { setComposer(""); showMsg(msg); });
+        t += 500;
+      } else if (msg.classList.contains("msg-inbound")) {
+        later(t, () => showMsg(msg));
+        t += 900;
+      } else {
+        later(t, () => { typingLabel.textContent = TYPING[group]; typing.classList.add("is-shown"); });
+        t += 1100;
+        later(t, () => { typing.classList.remove("is-shown"); showMsg(msg); });
+        t += 600;
+      }
+    }
+  }
+  const PLAY = {
+    1: () => playChat(1),
+    2: () => playChat(2),
+    3: () => playChat(3),
+    4: () => {
+      setView("board");
+      later(450, () => { setCursor("correlacao", "#mk-printer"); setCursor("triagem", "#mk-voip"); });
+      later(1000, () => { approve.classList.add("is-shown"); setCursor("voce", [".board", .9, .92]); });
+      later(1500, () => setCursor("voce", [".approve-ok", .45, .55]));
+      later(2600, () => approveOk.classList.add("is-pressed"));
+      later(2850, () => { approveOk.classList.remove("is-pressed"); approve.classList.remove("is-shown"); setCursor("voce", null); });
+      later(3050, () => setCursor("contencao", ["#mk-hero", .35, .3]));
+      later(3500, () => moveHero("containing", "running", true));
+    },
+    5: () => {
+      later(300, () => moveHero("contained", "safe", true));
+      later(1300, () => audit.classList.add("is-shown"));
+      later(1800, () => setCursor("expiracao", ["#mk-hero .card-ttl", .3, .4]));
+    },
+  };
+
+  let current = -1;
+  function go(step) {
+    if (step === current) return;
+    clearTimers();
+    stepEls.forEach((el, i) => el.classList.toggle("is-active", i === step - 1));
+    if (reduce.matches || step < current || step === 0) apply(END[step]);
+    else { apply(END[step - 1]); PLAY[step](); pulseHalo(step); }
+    current = step;
+  }
+
+  // A step is active once its heading crosses a reading line: mid-screen on desktop,
+  // or the middle of the space left under the pinned mockup on narrow screens.
+  const narrow = matchMedia("(max-width: 900px)");
+  function pickStep() {
+    const vh = innerHeight;
+    if (grid.getBoundingClientRect().top > vh * .8) return 0;
+    let line = vh * .58;
+    if (narrow.matches) { const bottom = stage.getBoundingClientRect().bottom; line = bottom + (vh - bottom) * .5; }
+    let step = 1;
+    stepEls.forEach((el, i) => { if (el.querySelector("h3").getBoundingClientRect().top < line) step = i + 1; });
+    return step;
+  }
+  let queued = false;
+  const sync = () => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => { queued = false; go(pickStep()); });
+  };
+  if (stepParam !== null) {
+    stepEls.forEach((el, i) => el.classList.toggle("is-active", i === stepParam - 1));
+    apply(END[stepParam]);
+    current = stepParam;
+  } else {
+    addEventListener("scroll", sync, { passive: true });
+    sync();
+  }
+  addEventListener("resize", () => { layoutCursors(true); if (stepParam === null) sync(); });
+  if (document.fonts) document.fonts.ready.then(() => layoutCursors(true));
+
+  /* FAQ: answers expand and collapse by animating their height */
+  for (const item of document.querySelectorAll(".faq details")) {
+    const summary = item.querySelector("summary"), body = item.querySelector(".faq-body");
+    let animation = null;
+    summary.addEventListener("click", (event) => {
+      if (reduce.matches || !body.animate) return;
+      event.preventDefault();
+      const opening = !item.open || item.classList.contains("is-closing");
+      // A closed <details> may still report its content height, so a closed item starts from 0.
+      const from = item.open ? body.getBoundingClientRect().height : 0;
+      animation?.cancel();
+      if (opening) { item.classList.remove("is-closing"); item.open = true; }
+      else item.classList.add("is-closing");
+      const to = opening ? body.scrollHeight : 0;
+      animation = body.animate(
+        [{ height: `${from}px`, opacity: opening ? 0 : 1 }, { height: `${to}px`, opacity: opening ? 1 : 0 }],
+        { duration: opening ? 420 : 320, easing: "cubic-bezier(.22, 1, .36, 1)" });
+      animation.onfinish = () => {
+        animation = null;
+        if (!opening) { item.open = false; item.classList.remove("is-closing"); }
+      };
+    });
+  }
+
+  /* ASCII halo around the app window: glyphs brighten near its edge, slow waves run around it,
+     and each story step sends a pulse outward (orange for the alert, green for the rest). */
+  const halo = story.querySelector(".mock-halo"), hctx = halo.getContext("2d");
+  const HALO_GLYPHS = " .:-=+*#", HCELL_W = 10, HCELL_H = 16, HALO_REACH = 60;
+  const GREEN = "82 196 122", ORANGE = "255 142 55";
+  const HAS_FILTER = Boolean(hctx) && "filter" in hctx;
+  const pulses = [];
+  let hw = 0, hh = 0, mockBox = null, haloOn = false, haloRaf = 0, haloLast = 0, lastPulse = 0;
+  function sizeHalo() {
+    if (!hctx) return;
+    const box = halo.getBoundingClientRect(), m = mock.getBoundingClientRect(), dpr = Math.min(devicePixelRatio || 1, 2);
+    hw = box.width; hh = box.height;
+    halo.width = Math.round(hw * dpr); halo.height = Math.round(hh * dpr);
+    hctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    hctx.font = `11px ${getComputedStyle(document.documentElement).getPropertyValue("--font-mono")}`;
+    hctx.textBaseline = "top";
+    mockBox = { x: m.left - box.left, y: m.top - box.top, w: m.width, h: m.height, r: 20 };
+  }
+  function drawHalo(t) {
+    if (!hctx || !mockBox || !halo.width || !halo.height) return;
+    hctx.clearRect(0, 0, hw, hh);
+    while (pulses.length && t - pulses[0].t0 > 2800) pulses.shift();
+    const cx = mockBox.x + mockBox.w / 2, cy = mockBox.y + mockBox.h / 2;
+    const hx = mockBox.w / 2 - mockBox.r, hy = mockBox.h / 2 - mockBox.r;
+    const cols = Math.ceil(hw / HCELL_W), rows = Math.ceil(hh / HCELL_H);
+    const buckets = new Map();
+    for (let row = 0; row < rows; row++) {
+      for (let col = 0; col < cols; col++) {
+        const px = col * HCELL_W + HCELL_W / 2, py = row * HCELL_H + HCELL_H / 2;
+        // Signed distance to the window's rounded rectangle; only the outside ring is drawn.
+        const qx = Math.abs(px - cx) - hx, qy = Math.abs(py - cy) - hy;
+        const d = Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - mockBox.r;
+        if (d < 3 || d > HALO_REACH) continue;
+        const angle = Math.atan2(py - cy, px - cx);
+        const wave = 0.5 + 0.5 * Math.sin(angle * 3 - t * 0.0011) * Math.sin(angle * 2 + t * 0.0007 + d * 0.06);
+        const twinkle = 0.85 + 0.15 * Math.sin(t * 0.004 + ((col * 73856093) ^ (row * 19349663)) % 628 / 100);
+        let level = Math.exp(-d / 20) * (0.35 + 0.65 * wave) * twinkle * 1.25, pulse = 0, color = GREEN;
+        for (const p of pulses) {
+          const age = (t - p.t0) / 1000;
+          const k = Math.exp(-((d - age * 42) ** 2) / 110) * Math.exp(-age * 1.1) * p.strength;
+          if (k > pulse) { pulse = k; if (k > 0.12) color = p.color; }
+        }
+        level = Math.min(1, level + pulse);
+        if (level < 0.07) continue;
+        const glyph = HALO_GLYPHS[Math.min(HALO_GLYPHS.length - 1, 1 + Math.floor(level * (HALO_GLYPHS.length - 1)))];
+        const key = `rgb(${color} / ${(Math.round((0.14 + level * 0.82) * 20) / 20).toFixed(2)})`;
+        let list = buckets.get(key);
+        if (!list) buckets.set(key, list = []);
+        list.push(col * HCELL_W, row * HCELL_H, glyph);
+      }
+    }
+    for (const [fill, list] of buckets) {
+      hctx.fillStyle = fill;
+      for (let i = 0; i < list.length; i += 3) hctx.fillText(list[i + 2], list[i], list[i + 1]);
+    }
+    // Bloom: a blurred copy of the glyphs added on top. Skipped where canvas filters are missing.
+    if (HAS_FILTER) {
+      const dpr = Math.min(devicePixelRatio || 1, 2);
+      hctx.save();
+      hctx.setTransform(1, 0, 0, 1, 0, 0);
+      hctx.globalCompositeOperation = "lighter";
+      for (const [radius, alpha] of [[4, 0.9], [12, 0.8]]) {
+        hctx.filter = `blur(${(radius * dpr).toFixed(1)}px)`;
+        hctx.globalAlpha = alpha;
+        hctx.drawImage(halo, 0, 0);
+      }
+      hctx.restore();
+    }
+  }
+  function haloLoop(now) {
+    haloRaf = requestAnimationFrame(haloLoop);
+    if (now - haloLast < 33) return;
+    haloLast = now;
+    // A soft green breath every few seconds keeps the window alive between steps.
+    if (now - lastPulse > 4200) { pulses.push({ t0: now, color: GREEN, strength: 0.55 }); lastPulse = now; }
+    drawHalo(now);
+  }
+  function syncHalo() {
+    cancelAnimationFrame(haloRaf);
+    if (reduce.matches || !haloOn || document.hidden) drawHalo(performance.now());
+    else haloRaf = requestAnimationFrame(haloLoop);
+  }
+  function pulseHalo(step) {
+    if (!step || reduce.matches) return;
+    lastPulse = performance.now();
+    pulses.push({ t0: lastPulse, color: step === 1 ? ORANGE : GREEN, strength: 1.3 });
+  }
+  sizeHalo();
+  new ResizeObserver(() => { sizeHalo(); drawHalo(performance.now()); }).observe(halo);
+  if ("IntersectionObserver" in window) new IntersectionObserver(([entry]) => { haloOn = entry.isIntersecting; syncHalo(); }).observe(stage);
+  document.addEventListener("visibilitychange", syncHalo);
+  reduce.addEventListener("change", syncHalo);
+  if (document.fonts) document.fonts.ready.then(() => { sizeHalo(); syncHalo(); });
+
+  /* Control bento: its loops run only while it is on screen, and the time-limit clock ticks */
+  const guardGrid = document.querySelector(".guards");
+  const countdown = guardGrid.querySelector("[data-countdown]");
+  let remaining = Number(countdown?.dataset.countdown) || 0, countdownTimer = 0;
+  const clockText = (sec) => [Math.floor(sec / 3600), Math.floor(sec / 60) % 60, sec % 60].map((n) => String(n).padStart(2, "0")).join(":");
+  function guardsLive(on) {
+    guardGrid.classList.toggle("is-live", on);
+    clearInterval(countdownTimer);
+    if (!on || !countdown || reduce.matches) return;
+    countdownTimer = setInterval(() => { remaining = Math.max(0, remaining - 1); countdown.firstChild.textContent = clockText(remaining); }, 1000);
+  }
+  if ("IntersectionObserver" in window) {
+    new IntersectionObserver(([entry]) => guardsLive(entry.isIntersecting), { threshold: .1 }).observe(guardGrid);
+  }
+
+  /* Agents: a relay that lights each agent in turn and types its latest log line */
+  const agentList = document.querySelector(".agents");
+  const agentEls = [...agentList.querySelectorAll(".agent")];
+  const agentLogs = agentEls.map((el) => el.dataset.log.split("|"));
+  const logLine = agentEls.map(() => 0);
+  let relayIndex = 0, relayTimer = 0, typeTimer = 0;
+  function typeLog(el, text) {
+    clearInterval(typeTimer);
+    let k = 0;
+    el.textContent = "";
+    typeTimer = setInterval(() => { el.textContent = text.slice(0, ++k); if (k >= text.length) clearInterval(typeTimer); }, 22);
+  }
+  function relayTick() {
+    const i = relayIndex;
+    agentEls.forEach((el, j) => el.classList.toggle("is-active", j === i));
+    logLine[i] = (logLine[i] + 1) % agentLogs[i].length;
+    typeLog(agentEls[i].querySelector(".agent-log"), agentLogs[i][logLine[i]]);
+    relayIndex = (i + 1) % agentEls.length;
+  }
+  function relay(on) {
+    clearInterval(relayTimer);
+    if (!on || reduce.matches) return;
+    relayTick();
+    relayTimer = setInterval(relayTick, 1900);
+  }
+  if ("IntersectionObserver" in window) {
+    new IntersectionObserver(([entry]) => relay(entry.isIntersecting && !document.hidden), { threshold: .25 }).observe(agentList);
+  }
+
+  /* Closing CTA: one giant ASCII ring, rendered like the hero rings (a lit torus, a depth buffer
+     and the same glyph ramp), slowly spinning, swaying and nodding. Three green packets run along
+     it, and it casts an offset shadow on a dim ASCII mesh behind it. Its light drops behind the
+     copy so the text stays readable. */
+  const band = document.querySelector(".cta-band");
+  const field = band.querySelector(".cta-field"), fctx = field.getContext("2d");
+  if (!fctx) return;
+  const RING_RAMP = " .:-=+*#%@", PACKET_GLYPHS = "@##**++::..";
+  const MAJOR = 1, MINOR = 0.21, EYE = 6, SHIELD_RGB = [82, 196, 122];
+  // Torus samples in the ring's own frame: position, normal and the angle around the ring.
+  const TORUS_STRIDE = 7;
+  const torus = (() => {
+    const out = [], U = 520, V = 56;
+    for (let u = 0; u < U; u++) {
+      const a = u / U * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
+      for (let v = 0; v < V; v++) {
+        const b = v / V * Math.PI * 2, cb = Math.cos(b), sb = Math.sin(b);
+        out.push((MAJOR + MINOR * cb) * ca, (MAJOR + MINOR * cb) * sa, MINOR * sb, cb * ca, cb * sa, sb, a);
+      }
+    }
+    return new Float32Array(out);
+  })();
+  let fw = 0, fh = 0, cols = 0, rows = 0, cellW = 6, cellH = 12, scaleK = 1, tilt = 1, cx = 0, cy = 0;
+  let depthBuf, value, kind, packetAge, shadow, quietFade;
+  let fieldOn = false, fieldRaf = 0, fieldLast = 0, fieldStart = performance.now();
+  const smoothstep = (x) => { const c = Math.min(1, Math.max(0, x)); return c * c * (3 - 2 * c); };
+  function sizeField() {
+    const box = field.getBoundingClientRect(), dpr = Math.min(devicePixelRatio || 1, 2);
+    fw = box.width; fh = box.height;
+    if (!fw || !fh) return;
+    field.width = Math.round(fw * dpr); field.height = Math.round(fh * dpr);
+    fctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const font = fw < 600 ? 8 : 10;
+    fctx.font = `${font}px "SFMono-Regular", Consolas, "Liberation Mono", monospace`;
+    fctx.textBaseline = "top";
+    cellW = fctx.measureText("M").width; cellH = font * 1.18;
+    cols = Math.ceil(fw / cellW); rows = Math.ceil(fh / cellH);
+    const cells = cols * rows;
+    depthBuf = new Float32Array(cells); value = new Float32Array(cells); kind = new Uint8Array(cells);
+    packetAge = new Uint8Array(cells); shadow = new Uint8Array(cells); quietFade = new Float32Array(cells);
+    // Desktop: size the ring to the width, clear of the faded edges, and tilt it so its outer
+    // height is about 80% of the band. Phones: size it to the height, seen more face on, so its
+    // arcs pass above and below the copy and its sides run off the screen.
+    const span = MAJOR + MINOR;
+    if (fw < 600) {
+      tilt = Math.acos(0.8);
+      scaleK = fh * 0.42 / (span * 0.8);
+    } else {
+      scaleK = fw * 0.4 / span;
+      tilt = Math.acos(Math.min(0.8, Math.max(0.35, fh * 0.4 / (span * scaleK))));
+    }
+    cx = fw / 2; cy = fh / 2;
+    // Quiet zone around the copy, like the hero's headline falloff.
+    // The buttons, not the full-width .actions row, bound the quiet zone.
+    // Hidden elements (the paragraph on phones) report an empty box and are left out.
+    const rects = [...band.querySelectorAll("h2, p, .actions > *")].map((el) => el.getBoundingClientRect()).filter((r) => r.width && r.height);
+    const l = Math.min(...rects.map((r) => r.left)) - box.left - 12, r = Math.max(...rects.map((r) => r.right)) - box.left + 12;
+    const t = Math.min(...rects.map((r) => r.top)) - box.top - 10, bt = Math.max(...rects.map((r) => r.bottom)) - box.top + 10;
+    for (let row = 0; row < rows; row++) for (let col = 0; col < cols; col++) {
+      const px = (col + 0.5) * cellW, py = (row + 0.5) * cellH;
+      quietFade[row * cols + col] = smoothstep(Math.hypot(Math.max(l - px, 0, px - r), Math.max(t - py, 0, py - bt)) / 70);
+    }
+  }
+  // Spin around the ring's own axis, a slow sway and a slight nod over the base tilt.
+  function ringMatrix(sec) {
+    const phi = sec * 0.18, psi = Math.sin(sec * 0.23) * 0.2, th = -(tilt + Math.sin(sec * 0.31) * 0.06);
+    const cp = Math.cos(phi), sp = Math.sin(phi), cs = Math.cos(psi), ss = Math.sin(psi), ct = Math.cos(th), st = Math.sin(th);
+    // Rx(th) · Ry(psi) · Rz(phi)
+    return [
+      cs * cp, -cs * sp, ss,
+      st * ss * cp + ct * sp, -st * ss * sp + ct * cp, -st * cs,
+      -ct * ss * cp + st * sp, ct * ss * sp + st * cp, ct * cs,
+    ];
+  }
+  function drawField(ms) {
+    if (!cols || !fw || !fh) return;
+    const sec = ms / 1000, M = ringMatrix(sec);
+    depthBuf.fill(Infinity); kind.fill(0); shadow.fill(0);
+    // Shadow: the silhouette, offset down and right (light from the top left), on the mesh.
+    const shX = scaleK * 0.1, shY = scaleK * 0.2;
+    for (let s = 0; s < torus.length; s += TORUS_STRIDE * 3) {
+      const x = torus[s], y = torus[s + 1], z = torus[s + 2];
+      const X = M[0] * x + M[1] * y + M[2] * z, Y = M[3] * x + M[4] * y + M[5] * z, Z = M[6] * x + M[7] * y + M[8] * z;
+      const k = scaleK * EYE / (EYE - Z);
+      const col = Math.floor((cx + X * k + shX) / cellW), row = Math.floor((cy - Y * k + shY) / cellH);
+      if (col >= 0 && col < cols && row >= 0 && row < rows) shadow[row * cols + col] = 1;
+    }
+    // The lit torus, same light and ramp as the hero rings, with faint bands that show the spin.
+    for (let s = 0; s < torus.length; s += TORUS_STRIDE) {
+      const ox = torus[s + 3], oy = torus[s + 4], oz = torus[s + 5];
+      const nz = M[6] * ox + M[7] * oy + M[8] * oz;
+      if (nz < -0.2) continue;
+      const x = torus[s], y = torus[s + 1], z = torus[s + 2];
+      const X = M[0] * x + M[1] * y + M[2] * z, Y = M[3] * x + M[4] * y + M[5] * z, Z = M[6] * x + M[7] * y + M[8] * z;
+      const dist = EYE - Z, k = scaleK * EYE / dist;
+      const col = Math.floor((cx + X * k) / cellW), row = Math.floor((cy - Y * k) / cellH);
+      if (col < -1 || col >= cols || row < -1 || row >= rows) continue;
+      const nx = M[0] * ox + M[1] * oy + M[2] * oz, ny = M[3] * ox + M[4] * oy + M[5] * oz;
+      const diffuse = Math.max(0, -nx * 0.35 + ny * 0.55 + nz * 0.76);
+      const specular = Math.pow(Math.max(0, -nx * 0.19 + ny * 0.29 + nz * 0.94), 20);
+      const bands = 0.82 + 0.18 * (0.5 + 0.5 * Math.cos(torus[s + 6] * 18));
+      const lit = Math.min(1, (0.22 + diffuse * 0.55 + specular * 0.3) * bands);
+      // At this size samples are farther apart than cells, so each one covers 2 × 2 cells.
+      for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) {
+        const c = col + dx, r = row + dy;
+        if (c < 0 || c >= cols || r < 0 || r >= rows) continue;
+        const index = r * cols + c;
+        if (dist >= depthBuf[index]) continue;
+        depthBuf[index] = dist; kind[index] = 1; value[index] = lit;
+      }
+    }
+    // Packets on the side of the tube that faces the camera, with a fading trail.
+    for (let p = 0; p < 3; p++) {
+      for (let j = 0; j < PACKET_GLYPHS.length; j++) {
+        const a = sec * 0.35 + p * 2.094 - j * 0.026, x = Math.cos(a) * MAJOR, y = Math.sin(a) * MAJOR;
+        const X = M[0] * x + M[1] * y, Y = M[3] * x + M[4] * y, Z = M[6] * x + M[7] * y + MINOR * 1.05;
+        const dist = EYE - Z, k = scaleK * EYE / dist;
+        const col = Math.floor((cx + X * k) / cellW), row = Math.floor((cy - Y * k) / cellH);
+        if (col < 0 || col >= cols || row < 0 || row >= rows) continue;
+        const index = row * cols + col;
+        if (dist - 0.05 >= depthBuf[index] || (kind[index] === 2 && packetAge[index] <= j)) continue;
+        kind[index] = 2; packetAge[index] = j;
+      }
+    }
+    // Composite, batched by color. The mesh drifts and darkens under the shadow.
+    fctx.clearRect(0, 0, fw, fh);
+    const buckets = new Map();
+    const put = (color, col, row, char) => {
+      let list = buckets.get(color);
+      if (!list) buckets.set(color, list = []);
+      list.push(col * cellW, row * cellH, char);
+    };
+    for (let row = 0; row < rows; row++) {
+      const shift = Math.round(Math.sin(row * 0.13 + sec * 0.5) * 1.5);
+      for (let col = 0; col < cols; col++) {
+        const index = row * cols + col, quiet = quietFade[index];
+        if (kind[index] === 1) {
+          const v = value[index] * (0.16 + 0.84 * quiet);
+          const ink = 35 + v * 220, mixRgb = (c) => (Math.round((ink * 0.38 + SHIELD_RGB[c] * v * 0.62) / 6) * 6);
+          put(`rgb(${mixRgb(0)} ${mixRgb(1)} ${mixRgb(2)})`, col, row, RING_RAMP[Math.max(1, Math.round(v * (RING_RAMP.length - 1)))]);
+        } else if (kind[index] === 2) {
+          const j = packetAge[index], v = (1 - j / PACKET_GLYPHS.length) * (0.3 + 0.7 * quiet);
+          put(`rgb(${Math.round(150 * v)} ${Math.round(255 * v)} ${Math.round(185 * v)})`, col, row, PACKET_GLYPHS[j]);
+        } else {
+          const onX = ((col + shift) % 6 + 6) % 6 === 0, onY = row % 3 === 0;
+          if (!onX && !onY) continue;
+          const wave = 0.5 + 0.5 * Math.sin(col * 0.07 - sec * 0.6 + Math.sin(row * 0.11) * 2);
+          const shade = shadow[index] ? 1 : (shadow[index - 1] || shadow[index + 1] || shadow[index - cols] || shadow[index + cols]) ? 0.55 : 0;
+          const v = (0.06 + 0.09 * wave) * (1 - 0.9 * shade) * (0.35 + 0.65 * quiet);
+          if (v < 0.025) continue;
+          const lum = Math.round((24 + v * 300) / 4) * 4;
+          put(`rgb(${lum} ${lum} ${lum})`, col, row, onX && onY ? "+" : onY ? (wave > 0.85 ? "=" : "-") : (wave > 0.85 ? "|" : ":"));
+        }
+      }
+    }
+    for (const [color, list] of buckets) {
+      fctx.fillStyle = color;
+      for (let i = 0; i < list.length; i += 3) fctx.fillText(list[i + 2], list[i], list[i + 1]);
+    }
+  }
+  function fieldLoop(now) {
+    fieldRaf = requestAnimationFrame(fieldLoop);
+    if (now - fieldLast < 33) return;
+    fieldLast = now;
+    drawField(now - fieldStart);
+  }
+  function syncField() {
+    cancelAnimationFrame(fieldRaf);
+    if (reduce.matches || !fieldOn || document.hidden) drawField(2000);
+    else fieldRaf = requestAnimationFrame(fieldLoop);
+  }
+  sizeField();
+  new ResizeObserver(() => { sizeField(); drawField(performance.now() - fieldStart); }).observe(field);
+  if ("IntersectionObserver" in window) new IntersectionObserver(([entry]) => { fieldOn = entry.isIntersecting; syncField(); }).observe(field);
+  document.addEventListener("visibilitychange", () => { syncField(); relay(!document.hidden && agentList.getBoundingClientRect().top < innerHeight && agentList.getBoundingClientRect().bottom > 0); });
+  reduce.addEventListener("change", syncField);
+  if (document.fonts) document.fonts.ready.then(() => { sizeField(); syncField(); });
+  syncField();
 })();
 </script>
 </body>

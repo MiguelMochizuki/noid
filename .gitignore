@@ -7,3 +7,5 @@ noid-lab.db
 noid-demo.db
 .serena/
 .pytest_cache/
+.vercel
+.env*

@@ -140,15 +140,12 @@
 .hm-send:hover:not(:disabled) { background: var(--ink-2); }
 .hm-send:disabled { opacity: .3; }
 .hm-send svg { width: 18px; height: 18px; }
-.hm-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 30px; padding: 0 4px; color: var(--quiet); font-size: 11px; }
-.hm-reset { min-height: 28px; padding: 0 10px; font-size: 12px; }
+.hm-reset { justify-self: end; min-height: 28px; padding: 0 10px; font-size: 12px; }
 
 @media (max-width: 760px) {
-  .hm-dock { bottom: 76px; }
   .hm-followups { margin-left: 0; }
   .hm-msg { gap: 10px; }
   .hm-mark { width: 26px; height: 26px; }
   .hm-mark svg { width: 21px; height: 21px; }
   .hm-welcome { padding-top: 2vh; }
-  .hm-foot .mono { font-size: 10px; }
 }
