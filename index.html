@@ -212,7 +212,11 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     border-radius: 50%;
     background: transparent;
     color: #111;
+    transition: background 150ms, color 150ms;
   }
+  /* Hollow at rest; the filled icon comes back on hover and keyboard focus. */
+  .nav-cta:hover .nav-cta-icon, .nav-cta:focus-visible .nav-cta-icon,
+  .btn-primary:hover .btn-icon, .btn-primary:focus-visible .btn-icon { background: #111; color: #fff; }
 
   /* The scene frames the headline, rather than appearing in a separate block below it. */
   .hero { position: relative; isolation: isolate; height: min(100svh, 1050px); min-height: 650px; }
@@ -319,7 +323,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .btn:hover { border-color: var(--muted); color: #fff; }
   .btn-primary { padding-inline: 20px 7px; border-color: var(--fg); background: var(--fg); color: #111; }
   .btn-primary:hover { border-color: #d7d7d7; background: #d7d7d7; color: #111; }
-  .btn-icon { display: grid; place-items: center; width: 32px; height: 32px; flex: none; border: 1.5px solid #111; border-radius: 50%; background: transparent; color: #111; }
+  .btn-icon { display: grid; place-items: center; width: 32px; height: 32px; flex: none; border: 1.5px solid #111; border-radius: 50%; background: transparent; color: #111; transition: background 150ms, color 150ms; }
 
   /* Reveal on scroll. Only hidden when JS runs, so the page reads fine without it. */
   .js .reveal { opacity: 0; transform: translateY(22px); transition: opacity .8s var(--ease), transform .8s var(--ease); transition-delay: calc(var(--d, 0) * 90ms); }
@@ -1835,6 +1839,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   const reduce = matchMedia("(prefers-reduced-motion: reduce)");
   const params = new URLSearchParams(location.search);
   const stepParam = params.has("step") ? Math.max(0, Math.min(5, Math.round(Number(params.get("step"))) || 0)) : null;
+
+  /* Demo links open the mail app; when the page gets focus back, the link would still show its
+     focus ring. A mouse click drops focus; keyboard activation (detail 0) keeps it. */
+  document.querySelectorAll("[data-demo]").forEach((link) => link.addEventListener("click", (event) => {
+    if (event.detail > 0) link.blur();
+  }));
 
   /* Reveal on scroll */
   const reveals = document.querySelectorAll(".reveal");

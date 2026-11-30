@@ -198,3 +198,8 @@ uv venv .venv && uv pip install -e ".[dev]"
 - `fitPhoneOrbit()` checks the rings over a full orbit (48 phases). If any ring would rise above the header bottom + 16px or drop below the scroll cue, it tightens the vertical spread (up to four passes) and then centers the footprint in that band. The header's `offsetTop` is used, so the result doesn't depend on scroll. `placeCopy()` then centers the headline on the rings, as before.
 - Desktop and tablet values are unchanged.
 - **Checks (Chrome iframes):** 390×844 at t = 8, 16 and 24s; 320×640 at 5 and 20s; 375×667 at 12s; 430×932 at 4.3s (orange threat ring fully visible). No ring under the header in any frame. Desktop at 1384px unchanged, no console errors. On short phones (640–667px tall) the tighter vertical spread makes the rings overlap more.
+
+## Demo button details
+
+- The arrow icon in the demo pills is hollow at rest (black outline and arrow on white). On hover and keyboard focus it returns to the filled black circle with a white arrow (user request, 2026-11-30).
+- Demo links (`data-demo`) drop focus after a mouse click. Before this, the green focus ring stayed around the pill when the user came back from the mail app. Keyboard activation keeps focus, so the ring still shows for keyboard users. Checked in Chrome with a simulated click (navigation cancelled): mouse → not focused, no ring; keyboard → focused, ring.
