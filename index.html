@@ -192,7 +192,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     justify-content: center;
     gap: 12px;
     min-height: 38px;
-    padding: 0 6px 0 16px;
+    padding: 0 8px 0 16px;
     border: 1px solid var(--fg);
     border-radius: 999px;
     background: var(--fg);
@@ -205,8 +205,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .nav-cta-icon {
     display: grid;
     place-items: center;
-    width: 24px;
-    height: 24px;
+    width: 21px;
+    height: 21px;
     flex: none;
     border: 1.5px solid #111;
     border-radius: 50%;
@@ -217,6 +217,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   /* Hollow at rest; the filled icon comes back on hover and keyboard focus. */
   .nav-cta:hover .nav-cta-icon, .nav-cta:focus-visible .nav-cta-icon,
   .btn-primary:hover .btn-icon, .btn-primary:focus-visible .btn-icon { background: #111; color: #fff; }
+  .nav-cta-icon svg, .btn-icon svg { width: 12px; height: 12px; }
 
   /* The scene frames the headline, rather than appearing in a separate block below it. */
   .hero { position: relative; isolation: isolate; height: min(100svh, 1050px); min-height: 650px; }
@@ -274,7 +275,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .profile h2 { font-size: clamp(36px, 4vw, 52px); font-weight: 500; line-height: 1.1; letter-spacing: -.035em; }
   .profile p { margin-top: 12px; max-width: 48ch; color: #bdbdbd; font-size: 17px; line-height: 1.6; }
   .profile strong { color: #fff; font-weight: 600; }
-  .profile .eyebrow { margin: 0 0 14px; }
 
   /* ---------- Product sections below the hero ----------
      Palette and component shapes follow the operator app (src/noid/app/tokens.css),
@@ -295,10 +295,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     --ease: cubic-bezier(.22, 1, .36, 1);
     --wrap: min(100% - 48px, 1120px);
   }
-  .eyebrow { color: var(--muted); font: 500 11px/1.4 var(--font-mono); letter-spacing: .12em; text-transform: uppercase; }
   .section { width: var(--wrap); margin: 0 auto; padding-top: clamp(96px, 12vw, 168px); }
   .section-head { max-width: 740px; }
-  .section-head h2, .cta-band h2 { margin-top: 16px; font-size: clamp(32px, 4.4vw, 56px); font-weight: 500; line-height: 1.08; letter-spacing: -.04em; text-wrap: balance; }
+  .section-head h2, .cta-band h2 { font-size: clamp(32px, 4.4vw, 56px); font-weight: 500; line-height: 1.08; letter-spacing: -.04em; text-wrap: balance; }
   .section-head > p { margin-top: 18px; max-width: 58ch; color: #aaa; font-size: 17px; line-height: 1.65; }
   .content .actions { margin-top: 28px; }
 
@@ -321,31 +320,14 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     transition: background 150ms, border-color 150ms, color 150ms;
   }
   .btn:hover { border-color: var(--muted); color: #fff; }
-  .btn-primary { padding-inline: 20px 7px; border-color: var(--fg); background: var(--fg); color: #111; }
+  .btn-primary { padding-inline: 20px 10px; border-color: var(--fg); background: var(--fg); color: #111; }
   .btn-primary:hover { border-color: #d7d7d7; background: #d7d7d7; color: #111; }
-  .btn-icon { display: grid; place-items: center; width: 32px; height: 32px; flex: none; border: 1.5px solid #111; border-radius: 50%; background: transparent; color: #111; transition: background 150ms, color 150ms; }
+  .btn-icon { display: grid; place-items: center; width: 26px; height: 26px; flex: none; border: 1.5px solid #111; border-radius: 50%; background: transparent; color: #111; transition: background 150ms, color 150ms; }
 
   /* Reveal on scroll. Only hidden when JS runs, so the page reads fine without it. */
   .js .reveal { opacity: 0; transform: translateY(22px); transition: opacity .8s var(--ease), transform .8s var(--ease); transition-delay: calc(var(--d, 0) * 90ms); }
   .js .reveal.is-in { opacity: 1; transform: none; }
 
-  /* Problem */
-  .devices { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 28px; list-style: none; }
-  .devices li { padding: 6px 12px; border: 1px solid var(--line-strong); border-radius: 999px; color: var(--ink-2); font: 12px/1.4 var(--font-mono); }
-  .devices li::before { content: "~ "; color: var(--quiet); }
-  .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 56px; }
-  .stat { display: flex; flex-direction: column; gap: 14px; padding: 28px; border: 1px solid var(--line); border-radius: 20px; background: var(--surface); }
-  .stat strong { font-size: clamp(40px, 4.6vw, 60px); font-weight: 500; line-height: 1; letter-spacing: -.05em; }
-  .stat-clock strong { color: var(--orange); font-family: var(--font-mono); letter-spacing: -.04em; }
-  .stat p { color: #aaa; font-size: 15px; line-height: 1.6; }
-  .stat .src { margin-top: auto; padding-top: 6px; color: var(--quiet); font: 11px/1.5 var(--font-mono); }
-  .src a { text-decoration: underline; text-decoration-color: #444; text-underline-offset: 3px; }
-  .src a:hover { color: #fff; }
-  .audience { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 16px; }
-  .persona { padding: 28px; border: 1px solid var(--line); border-radius: 20px; }
-  .persona .eyebrow { margin-bottom: 12px; }
-  .persona h3 { font-size: 20px; font-weight: 600; line-height: 1.3; letter-spacing: -.02em; }
-  .persona p { margin-top: 10px; max-width: 48ch; color: #aaa; font-size: 15px; line-height: 1.65; }
 
   /* How it works: steps scroll by while the app mockup stays pinned and follows them. */
   .story-grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(32px, 5vw, 80px); margin-top: 24px; }
@@ -388,18 +370,20 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     border: 1px solid var(--line-strong);
     border-radius: 20px;
     background: var(--surface);
-    box-shadow: 0 50px 120px -50px rgb(82 196 122 / 22%), 0 30px 60px -30px #000;
+    box-shadow: 0 30px 60px -30px #000;
     color: var(--ink-2);
     font-size: 13px;
     line-height: 1.5;
   }
+  /* ASCII halo drawn around the window (see the story script); it bleeds past the column,
+     so main clips horizontal overflow at the viewport edges. */
+  main { overflow-x: clip; }
+  .mock-halo { position: absolute; top: -56px; left: -56px; z-index: -1; width: calc(100% + 112px); height: calc(100% + 112px); pointer-events: none; }
   .mock-bar { display: flex; flex: none; align-items: center; gap: 12px; height: 44px; padding: 0 14px; border-bottom: 1px solid var(--line); }
   .mock-dots { display: flex; gap: 6px; }
   .mock-dots i { width: 10px; height: 10px; border-radius: 50%; background: #2a2a2a; }
   .mock-title { color: var(--muted); font: 12px/1 var(--font-mono); }
   .mock-title b { color: #fff; font-weight: 500; }
-  .mock-live { display: inline-flex; align-items: center; gap: 7px; margin-left: auto; color: var(--green); font: 11px/1 var(--font-mono); }
-  .mock-live::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 3px var(--green-soft); }
   .mock-body { display: flex; flex: 1; min-height: 0; }
   .mock-rail { display: flex; flex: none; flex-direction: column; align-items: center; gap: 6px; width: 54px; padding: 12px 0; border-right: 1px solid var(--line); }
   .rail-item { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; color: var(--quiet); transition: background .4s, color .4s; }
@@ -587,8 +571,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .faq summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 22px 0; font-size: 18px; font-weight: 500; letter-spacing: -.015em; cursor: pointer; list-style: none; }
   .faq summary::-webkit-details-marker { display: none; }
   .faq summary::after { content: "+"; flex: none; color: var(--muted); font: 20px/1 var(--font-mono); transition: transform .3s var(--ease); }
-  .faq details[open] summary::after { transform: rotate(45deg); }
+  .faq details[open]:not(.is-closing) summary::after { transform: rotate(45deg); }
   .faq summary:focus-visible { outline: 2px solid var(--green); outline-offset: 4px; }
+  .faq-body { overflow: hidden; }
   .faq details p { max-width: 62ch; padding-bottom: 22px; color: #aaa; font-size: 16px; line-height: 1.7; }
 
   /* Closing CTA, over a quiet ASCII field that echoes the hero mesh. */
@@ -611,10 +596,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     .agent:last-child { grid-column: 1 / -1; }
     .agent { min-height: 0; }
     .agent::after { display: none; }
-    .stats { grid-template-columns: 1fr; }
-    .stat { display: grid; grid-template-columns: minmax(150px, 1fr) minmax(0, 2fr); align-items: start; gap: 8px 24px; }
-    .stat strong { grid-row: span 2; }
-    .stat .src { grid-column: 2; }
   }
   @media (max-width: 900px) {
     /* The mockup pins to the top; steps scroll underneath it. */
@@ -624,12 +605,13 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     /* Covers the strip above the pinned mockup so passing steps don't show behind the header. */
     .story-stage::before { content: ""; position: absolute; right: -20px; bottom: 100%; left: -20px; height: 80px; background: var(--bg); pointer-events: none; }
     .story-steps { grid-column: 1; grid-row: 2; padding: 6svh 0 22svh; }
+    .mock-halo { left: -20px; width: calc(100% + 40px); height: calc(100% + 84px); }
     .story-step { justify-content: flex-start; min-height: 46svh; padding-top: 3svh; }
     .faq { grid-template-columns: minmax(0, 1fr); }
   }
   @media (max-width: 640px) {
     .nav-link + .nav-link { display: none; }
-    .audience, .guards { grid-template-columns: minmax(0, 1fr); }
+    .guards { grid-template-columns: minmax(0, 1fr); }
     .mock-rail { display: none; }
     .board { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
     .col[data-col="review"] { display: none; }
@@ -658,8 +640,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     .section-head > p, .cta-band p { font-size: 16px; }
     .agents { grid-template-columns: minmax(0, 1fr); }
     .agent:last-child { grid-column: auto; }
-    .stat { display: flex; padding: 24px; }
-    .persona, .guard { padding: 24px; }
+    .guard { padding: 24px; }
     .cta-band { border-radius: 22px; }
   }
   @media (max-width: 480px) {
@@ -723,7 +704,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     <div class="profile">
       <div class="profile-ring" aria-hidden="true"></div>
       <div class="profile-copy">
-        <p class="eyebrow">Noid / resposta defensiva</p>
         <h2 id="about-title">Do alerta à contenção. Com você no controle.</h2>
         <p class="sub"><strong>Agente autônomo de resposta defensiva para redes corporativas.</strong> Um alerta chega, o Noid investiga, identifica o dispositivo e propõe a contenção, com aprovação do operador e reversão.</p>
         <div class="actions">
@@ -734,50 +714,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     </div>
   </section>
 
-  <!-- Problem: why devices without agents need a faster response. -->
-  <section class="section" id="problema" aria-labelledby="problem-title">
-    <div class="section-head reveal">
-      <p class="eyebrow">O problema</p>
-      <h2 id="problem-title">Sua rede está cheia de dispositivos que não rodam software de segurança.</h2>
-      <p>Câmeras, impressoras e telefones ficam conectados o tempo todo e não aceitam antivírus nem EDR. Quando um deles é cooptado, o alerta chega como um IP, e alguém precisa descobrir o que é, se é grave e se dá para isolar sem derrubar um serviço.</p>
-      <ul class="devices" aria-label="Exemplos de dispositivos">
-        <li>câmeras IP</li><li>gravadores (NVR)</li><li>impressoras</li><li>telefones VoIP</li><li>controle de acesso</li><li>painéis e TVs</li>
-      </ul>
-    </div>
-    <div class="stats">
-      <article class="stat reveal" style="--d: 0">
-        <strong>US$ 2,7 mi</strong>
-        <p>em receita líquida que a Sony estimou ter perdido no ataque à Dyn, em 2016, feito com câmeras e gravadores comprometidos.</p>
-        <p class="src">Fonte: <a href="https://www.justice.gov/usao-nh/pr/individual-pleads-guilty-participating-internet-things-cyberattack-2016" target="_blank" rel="noopener">Departamento de Justiça dos EUA</a></p>
-      </article>
-      <article class="stat reveal" style="--d: 1">
-        <strong>R$ 7,19 mi</strong>
-        <p>é o custo médio de uma violação de dados no Brasil, segundo o estudo de 2025 da IBM. O número vale para violações em geral, não só IoT.</p>
-        <p class="src">Fonte: <a href="https://brasil.newsroom.ibm.com/2025-07-30-Relatorio-da-IBM-Custo-medio-de-uma-violacao-de-dados-no-Brasil-atinge-R-7%2C19-milhoes" target="_blank" rel="noopener">IBM e Ponemon Institute</a></p>
-      </article>
-      <article class="stat stat-clock reveal" style="--d: 2">
-        <strong>02:14</strong>
-        <p>O alerta chega de madrugada. Enquanto o analista de plantão cruza IP, segmento e registros, o dispositivo continua conectado e enviando dados.</p>
-      </article>
-    </div>
-    <div class="audience">
-      <article class="persona reveal">
-        <p class="eyebrow">Para quem responde</p>
-        <h3>O analista de plantão</h3>
-        <p>Recebe o incidente já investigado: o dispositivo identificado, a explicação do que mudou e a evidência na mão para decidir.</p>
-      </article>
-      <article class="persona reveal" style="--d: 1">
-        <p class="eyebrow">Para quem decide</p>
-        <h3>O gestor de Segurança ou Infraestrutura</h3>
-        <p>Encurta o caminho entre o alerta e a contenção usando o firewall que a empresa já tem, com aprovação, prazo e auditoria.</p>
-      </article>
-    </div>
-  </section>
-
   <!-- How it works: a pinned app mockup that follows the steps (chat first, then the kanban). -->
   <section class="section story" id="como-funciona" aria-labelledby="story-title">
     <div class="section-head reveal">
-      <p class="eyebrow">Como funciona</p>
       <h2 id="story-title">Do alerta à contenção, numa conversa.</h2>
       <p>Você acompanha o Noid pelo chat e pelo quadro de tarefas. Os agentes investigam, explicam e preparam a resposta. A decisão de mexer na rede é sua.</p>
     </div>
@@ -816,11 +755,11 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       </ol>
 
       <div class="story-stage">
+        <canvas class="mock-halo" aria-hidden="true"></canvas>
         <div class="mock" data-view="chat" aria-hidden="true">
           <div class="mock-bar">
             <span class="mock-dots"><i></i><i></i><i></i></span>
             <span class="mock-title">noid / <b class="mock-view-name">Home</b></span>
-            <span class="mock-live">ao vivo</span>
           </div>
           <div class="mock-body">
             <div class="mock-rail">
@@ -937,7 +876,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   <!-- Agents: the five roles that work every incident (same names and colors as /app). -->
   <section class="section" id="agentes" aria-labelledby="agents-title">
     <div class="section-head reveal">
-      <p class="eyebrow">Agentes</p>
       <h2 id="agents-title">Cinco agentes trabalham em cada incidente.</h2>
       <p>Cada um tem uma função e deixa rastro no log de auditoria. No quadro de tarefas, você vê onde cada um está trabalhando agora.</p>
     </div>
@@ -973,7 +911,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   <!-- Control: the guardrails that keep a wrong action cheap. -->
   <section class="section" id="controle" aria-labelledby="control-title">
     <div class="section-head reveal">
-      <p class="eyebrow">Controle</p>
       <h2 id="control-title">Autônomo para investigar. Sob o seu comando para agir.</h2>
       <p>O Noid foi desenhado para que uma ação errada custe pouco: toda contenção é aprovada, tem prazo, pode ser desfeita e fica registrada.</p>
     </div>
@@ -1028,30 +965,29 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
   <section class="section faq" id="perguntas" aria-labelledby="faq-title">
     <div class="section-head reveal">
-      <p class="eyebrow">Perguntas</p>
       <h2 id="faq-title">O que costumam perguntar.</h2>
       <p>Ficou alguma dúvida? <a data-demo href="mailto:contato@noid.com.br?subject=Quero%20agendar%20uma%20demo%20do%20Noid">Escreva para a gente.</a></p>
     </div>
     <div class="faq-list reveal">
       <details>
         <summary>Preciso instalar algo nas câmeras e impressoras?</summary>
-        <p>Não. O Noid trabalha na rede: lê os alertas de um sensor, como o Suricata, e age pelo firewall que você já usa. Os dispositivos continuam como estão.</p>
+        <div class="faq-body"><p>Não. O Noid trabalha na rede: lê os alertas de um sensor, como o Suricata, e age pelo firewall que você já usa. Os dispositivos continuam como estão.</p></div>
       </details>
       <details>
         <summary>O Noid isola dispositivos sozinho?</summary>
-        <p>Não. Ele investiga e recomenda sozinho, mas toda mudança de rede precisa da aprovação de um operador. Ativos protegidos e identidades ambíguas não podem ser contidos.</p>
+        <div class="faq-body"><p>Não. Ele investiga e recomenda sozinho, mas toda mudança de rede precisa da aprovação de um operador. Ativos protegidos e identidades ambíguas não podem ser contidos.</p></div>
       </details>
       <details>
         <summary>E se a recomendação estiver errada?</summary>
-        <p>Toda contenção tem prazo e pode ser revertida a qualquer momento. Cada decisão fica registrada com a evidência que a apoiou, para a equipe revisar depois.</p>
+        <div class="faq-body"><p>Toda contenção tem prazo e pode ser revertida a qualquer momento. Cada decisão fica registrada com a evidência que a apoiou, para a equipe revisar depois.</p></div>
       </details>
       <details>
         <summary>Os dados da minha rede saem da empresa?</summary>
-        <p>A triagem foi feita para rodar com um modelo local, dentro da sua infraestrutura. Sem modelo disponível, o Noid decide só pelas regras.</p>
+        <div class="faq-body"><p>A triagem foi feita para rodar com um modelo local, dentro da sua infraestrutura. Sem modelo disponível, o Noid decide só pelas regras.</p></div>
       </details>
       <details>
         <summary>Em que estágio o Noid está?</summary>
-        <p>Em piloto de laboratório: rede isolada, firewall OPNsense real e dispositivos sem agente, como câmeras. Estamos buscando empresas para o primeiro piloto em ambiente real.</p>
+        <div class="faq-body"><p>Em piloto de laboratório: rede isolada, firewall OPNsense real e dispositivos sem agente, como câmeras. Estamos buscando empresas para o primeiro piloto em ambiente real.</p></div>
       </details>
     </div>
   </section>
@@ -2009,7 +1945,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     clearTimers();
     stepEls.forEach((el, i) => el.classList.toggle("is-active", i === step - 1));
     if (reduce.matches || step < current || step === 0) apply(END[step]);
-    else { apply(END[step - 1]); PLAY[step](); }
+    else { apply(END[step - 1]); PLAY[step](); pulseHalo(step); }
     current = step;
   }
 
@@ -2041,6 +1977,124 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   }
   addEventListener("resize", () => { layoutCursors(true); if (stepParam === null) sync(); });
   if (document.fonts) document.fonts.ready.then(() => layoutCursors(true));
+
+  /* FAQ: answers expand and collapse by animating their height */
+  for (const item of document.querySelectorAll(".faq details")) {
+    const summary = item.querySelector("summary"), body = item.querySelector(".faq-body");
+    let animation = null;
+    summary.addEventListener("click", (event) => {
+      if (reduce.matches || !body.animate) return;
+      event.preventDefault();
+      const opening = !item.open || item.classList.contains("is-closing");
+      // A closed <details> may still report its content height, so a closed item starts from 0.
+      const from = item.open ? body.getBoundingClientRect().height : 0;
+      animation?.cancel();
+      if (opening) { item.classList.remove("is-closing"); item.open = true; }
+      else item.classList.add("is-closing");
+      const to = opening ? body.scrollHeight : 0;
+      animation = body.animate(
+        [{ height: `${from}px`, opacity: opening ? 0 : 1 }, { height: `${to}px`, opacity: opening ? 1 : 0 }],
+        { duration: opening ? 420 : 320, easing: "cubic-bezier(.22, 1, .36, 1)" });
+      animation.onfinish = () => {
+        animation = null;
+        if (!opening) { item.open = false; item.classList.remove("is-closing"); }
+      };
+    });
+  }
+
+  /* ASCII halo around the app window: glyphs brighten near its edge, slow waves run around it,
+     and each story step sends a pulse outward (orange for the alert, green for the rest). */
+  const halo = story.querySelector(".mock-halo"), hctx = halo.getContext("2d");
+  const HALO_GLYPHS = " .:-=+*#", HCELL_W = 10, HCELL_H = 16, HALO_REACH = 60;
+  const GREEN = "82 196 122", ORANGE = "255 142 55";
+  const HAS_FILTER = Boolean(hctx) && "filter" in hctx;
+  const pulses = [];
+  let hw = 0, hh = 0, mockBox = null, haloOn = false, haloRaf = 0, haloLast = 0, lastPulse = 0;
+  function sizeHalo() {
+    if (!hctx) return;
+    const box = halo.getBoundingClientRect(), m = mock.getBoundingClientRect(), dpr = Math.min(devicePixelRatio || 1, 2);
+    hw = box.width; hh = box.height;
+    halo.width = Math.round(hw * dpr); halo.height = Math.round(hh * dpr);
+    hctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    hctx.font = `11px ${getComputedStyle(document.documentElement).getPropertyValue("--font-mono")}`;
+    hctx.textBaseline = "top";
+    mockBox = { x: m.left - box.left, y: m.top - box.top, w: m.width, h: m.height, r: 20 };
+  }
+  function drawHalo(t) {
+    if (!hctx || !mockBox || !halo.width || !halo.height) return;
+    hctx.clearRect(0, 0, hw, hh);
+    while (pulses.length && t - pulses[0].t0 > 2800) pulses.shift();
+    const cx = mockBox.x + mockBox.w / 2, cy = mockBox.y + mockBox.h / 2;
+    const hx = mockBox.w / 2 - mockBox.r, hy = mockBox.h / 2 - mockBox.r;
+    const cols = Math.ceil(hw / HCELL_W), rows = Math.ceil(hh / HCELL_H);
+    const buckets = new Map();
+    for (let row = 0; row < rows; row++) {
+      for (let col = 0; col < cols; col++) {
+        const px = col * HCELL_W + HCELL_W / 2, py = row * HCELL_H + HCELL_H / 2;
+        // Signed distance to the window's rounded rectangle; only the outside ring is drawn.
+        const qx = Math.abs(px - cx) - hx, qy = Math.abs(py - cy) - hy;
+        const d = Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - mockBox.r;
+        if (d < 3 || d > HALO_REACH) continue;
+        const angle = Math.atan2(py - cy, px - cx);
+        const wave = 0.5 + 0.5 * Math.sin(angle * 3 - t * 0.0011) * Math.sin(angle * 2 + t * 0.0007 + d * 0.06);
+        const twinkle = 0.85 + 0.15 * Math.sin(t * 0.004 + ((col * 73856093) ^ (row * 19349663)) % 628 / 100);
+        let level = Math.exp(-d / 20) * (0.35 + 0.65 * wave) * twinkle * 1.25, pulse = 0, color = GREEN;
+        for (const p of pulses) {
+          const age = (t - p.t0) / 1000;
+          const k = Math.exp(-((d - age * 42) ** 2) / 110) * Math.exp(-age * 1.1) * p.strength;
+          if (k > pulse) { pulse = k; if (k > 0.12) color = p.color; }
+        }
+        level = Math.min(1, level + pulse);
+        if (level < 0.07) continue;
+        const glyph = HALO_GLYPHS[Math.min(HALO_GLYPHS.length - 1, 1 + Math.floor(level * (HALO_GLYPHS.length - 1)))];
+        const key = `rgb(${color} / ${(Math.round((0.14 + level * 0.82) * 20) / 20).toFixed(2)})`;
+        let list = buckets.get(key);
+        if (!list) buckets.set(key, list = []);
+        list.push(col * HCELL_W, row * HCELL_H, glyph);
+      }
+    }
+    for (const [fill, list] of buckets) {
+      hctx.fillStyle = fill;
+      for (let i = 0; i < list.length; i += 3) hctx.fillText(list[i + 2], list[i], list[i + 1]);
+    }
+    // Bloom: a blurred copy of the glyphs added on top. Skipped where canvas filters are missing.
+    if (HAS_FILTER) {
+      const dpr = Math.min(devicePixelRatio || 1, 2);
+      hctx.save();
+      hctx.setTransform(1, 0, 0, 1, 0, 0);
+      hctx.globalCompositeOperation = "lighter";
+      for (const [radius, alpha] of [[4, 0.9], [12, 0.8]]) {
+        hctx.filter = `blur(${(radius * dpr).toFixed(1)}px)`;
+        hctx.globalAlpha = alpha;
+        hctx.drawImage(halo, 0, 0);
+      }
+      hctx.restore();
+    }
+  }
+  function haloLoop(now) {
+    haloRaf = requestAnimationFrame(haloLoop);
+    if (now - haloLast < 33) return;
+    haloLast = now;
+    // A soft green breath every few seconds keeps the window alive between steps.
+    if (now - lastPulse > 4200) { pulses.push({ t0: now, color: GREEN, strength: 0.55 }); lastPulse = now; }
+    drawHalo(now);
+  }
+  function syncHalo() {
+    cancelAnimationFrame(haloRaf);
+    if (reduce.matches || !haloOn || document.hidden) drawHalo(performance.now());
+    else haloRaf = requestAnimationFrame(haloLoop);
+  }
+  function pulseHalo(step) {
+    if (!step || reduce.matches) return;
+    lastPulse = performance.now();
+    pulses.push({ t0: lastPulse, color: step === 1 ? ORANGE : GREEN, strength: 1.3 });
+  }
+  sizeHalo();
+  new ResizeObserver(() => { sizeHalo(); drawHalo(performance.now()); }).observe(halo);
+  if ("IntersectionObserver" in window) new IntersectionObserver(([entry]) => { haloOn = entry.isIntersecting; syncHalo(); }).observe(stage);
+  document.addEventListener("visibilitychange", syncHalo);
+  reduce.addEventListener("change", syncHalo);
+  if (document.fonts) document.fonts.ready.then(() => { sizeHalo(); syncHalo(); });
 
   /* Agents: a relay that lights each agent in turn and types its latest log line */
   const agentList = document.querySelector(".agents");
