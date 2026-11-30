@@ -2138,26 +2138,25 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   const params = new URLSearchParams(location.search);
   const stepParam = params.has("step") ? Math.max(0, Math.min(5, Math.round(Number(params.get("step"))) || 0)) : null;
 
-  /* Intro ring: a donut sampled as rows of points around the tube and rendered in ASCII, with
-     the same glyph ramp and green/gray mix as the hero and closing rings. The silhouette is lit
-     (glyphs brighten where the surface turns away from the eye), a wave band travels over the
-     surface, and the far side shows through faintly. Under the mouse the donut leans
-     toward the pointer and the dots around it ripple. It is as tall as the copy beside it
+  /* Intro ring: a 3D donut rendered in ASCII exactly like the hero and closing rings: a depth
+     buffer keeps the nearest surface in each cell, the far side is hidden, and it is lit with
+     the same diffuse and specular light, glyph ramp and green/gray mix. A soft band travels
+     over the surface. Under the mouse the donut leans toward the pointer and the glyphs around
+     it ripple. It is as tall as the copy beside it
      while both share a row. Static (no pointer effect) under reduced motion. */
   (() => {
     const canvas = document.querySelector(".profile-ring"), copy = document.querySelector(".profile-copy");
     const ctx = canvas && canvas.getContext("2d");
     if (!ctx || !copy) return;
-    // Dense rows of dots around the tube (many dots along each row, rows spaced apart), like the
-    // latitude rows of a dotted globe.
-    const MAJOR = 1, MINOR = 0.38, EYE = 5.5, U = 200, V = 30;
+    // Surface samples: dense enough that every cell the donut covers gets a lit sample.
+    const MAJOR = 1, MINOR = 0.38, EYE = 5.5, U = 240, V = 64;
     const dots = [];
     for (let i = 0; i < U; i++) for (let j = 0; j < V; j++) {
       const u = i / U * Math.PI * 2, v = j / V * Math.PI * 2;
       dots.push({ u, v, cu: Math.cos(u), su: Math.sin(u), cv: Math.cos(v), sv: Math.sin(v) });
     }
     const RAMP = " .:-=+*#%@", GREEN = [82, 196, 122];
-    let size = 0, on = false, raf = 0, last = 0, cols = 0, rows = 0, cellW = 5, cellH = 9, cellLevel;
+    let size = 0, on = false, raf = 0, last = 0, cols = 0, rows = 0, cellW = 5, cellH = 9, cellLevel, cellDepth;
     const pointer = { x: 0, y: 0, tx: 0, ty: 0, hover: 0, target: 0, sx: -1e3, sy: -1e3 };
     const start = performance.now();
     function fitRing() {
@@ -2177,7 +2176,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       ctx.textBaseline = "middle";
       cellW = ctx.measureText("M").width; cellH = font * 1.18;
       cols = Math.floor(size / cellW); rows = Math.floor(size / cellH);
-      cellLevel = new Float32Array(cols * rows);
+      cellLevel = new Float32Array(cols * rows); cellDepth = new Float32Array(cols * rows);
     }
     function draw(ms) {
       if (!size) return;
@@ -2195,7 +2194,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       // The band sits on the top of the tube and slides toward the pointer's height on hover.
       const bandBase = 1.2 + Math.sin(t * 0.3) * 0.25 - pointer.y * 0.9;
       ctx.clearRect(0, 0, size, size);
-      cellLevel.fill(0);
+      cellLevel.fill(0); cellDepth.fill(Infinity);
       const ox = (size - cols * cellW) / 2, oy = (size - rows * cellH) / 2;
       for (const d of dots) {
         // A slow swell along the tube and a travelling band, like the reference's wave.
@@ -2205,28 +2204,31 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         const nx0 = d.cv * d.cu, ny0 = d.cv * d.su, nz0 = d.sv;
         const X = m00 * px + m01 * py + m02 * pz, Y = m10 * px + m11 * py + m12 * pz, Z = m20 * px + m21 * py + m22 * pz;
         const nx = m00 * nx0 + m01 * ny0 + m02 * nz0, ny = m10 * nx0 + m11 * ny0 + m12 * nz0, nz = m20 * nx0 + m21 * ny0 + m22 * nz0;
-        const k = scale * EYE / (EYE - Z);
+        if (nz < -0.2) continue;
+        const dist = EYE - Z, k = scale * EYE / dist;
         let x = half + X * k, y = half - Y * k;
         // Ripple around the pointer, pushed along the surface normal on screen.
         if (pointer.hover > 0.01) {
-          const dist = Math.hypot(x - pointer.sx, y - pointer.sy), reach = size * 0.22;
-          if (dist < reach * 2.2) {
-            const push = pointer.hover * Math.exp(-(dist * dist) / (2 * reach * reach)) * Math.cos(dist / (size * 0.035) - t * 5) * size * 0.018;
+          const away = Math.hypot(x - pointer.sx, y - pointer.sy), reach = size * 0.22;
+          if (away < reach * 2.2) {
+            const push = pointer.hover * Math.exp(-(away * away) / (2 * reach * reach)) * Math.cos(away / (size * 0.035) - t * 5) * size * 0.018;
             x += nx * push; y -= ny * push;
           }
         }
-        const rim = Math.pow(1 - Math.abs(nz), 2.2);
         // The band: a few rows around a centre that snakes along the ring and follows the pointer.
         const centre = bandBase + 0.55 * Math.sin(2 * d.u + t * 0.8) + pointer.hover * 0.35 * Math.sin(d.u - pointer.x * 2 + t * 1.6);
         let off = (d.v - centre) % (Math.PI * 2);
         if (off > Math.PI) off -= Math.PI * 2; else if (off < -Math.PI) off += Math.PI * 2;
-        const lit = Math.exp(-(off * off) / (2 * 0.16 * 0.16));
-        const facing = nz > -0.05;
-        const level = Math.min(1, (facing ? 0.2 : 0.07) + rim * (facing ? 0.8 : 0.28) + lit * (facing ? 0.5 : 0.12));
+        const band = Math.exp(-(off * off) / (2 * 0.22 * 0.22));
+        // Same light as the hero rings: from the upper left, a diffuse term and a tight highlight.
+        const diffuse = Math.max(0, -nx * 0.35 + ny * 0.55 + nz * 0.76);
+        const specular = Math.pow(Math.max(0, -nx * 0.19 + ny * 0.29 + nz * 0.94), 20);
+        const level = Math.min(1, 0.22 + diffuse * 0.55 + specular * 0.3 + band * 0.16);
         const col = Math.floor((x - ox) / cellW), row = Math.floor((y - oy) / cellH);
         if (col < 0 || col >= cols || row < 0 || row >= rows) continue;
         const index = row * cols + col;
-        if (level > cellLevel[index]) cellLevel[index] = level;
+        if (dist >= cellDepth[index]) continue;
+        cellDepth[index] = dist; cellLevel[index] = level;
       }
       // Composite, batched by color: the hero rings' ramp and green/gray mix.
       const buckets = new Map();
