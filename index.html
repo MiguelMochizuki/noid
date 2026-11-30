@@ -2420,6 +2420,82 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   addEventListener("resize", () => { layoutCursors(true); if (stepParam === null) sync(); });
   if (document.fonts) document.fonts.ready.then(() => layoutCursors(true));
 
+  /* Story scrolling in steps. "Ver como funciona" and the other #como-funciona links land on
+     step 1: the window pinned and the caption centered in the space under the header (on
+     phones, just under the pinned window). Inside the story, each wheel, trackpad or key
+     gesture moves exactly one step; a trackpad's momentum is swallowed until the gesture ends.
+     Above step 1 and past step 5 the page scrolls freely. Touch scrolling is left alone. */
+  if (stepParam === null) {
+    const HEADER_BOTTOM = 74, GESTURE_GAP = 180;
+    const stepTarget = (i) => {
+      const el = stepEls[i];
+      if (narrow.matches) {
+        const below = 76 + stage.offsetHeight;
+        return scrollY + el.querySelector("h3").getBoundingClientRect().top - (below + (innerHeight - below) * .3);
+      }
+      const r = el.getBoundingClientRect();
+      return scrollY + r.top + r.height / 2 - (HEADER_BOTTOM + innerHeight) / 2;
+    };
+    let animating = false, lastWheel = 0;
+    function glideTo(y) {
+      y = Math.max(0, Math.round(y));
+      if (reduce.matches) { scrollTo({ top: y, behavior: "instant" }); return; }
+      const from = scrollY, dist = y - from, t0 = performance.now(), duration = Math.min(950, 480 + Math.abs(dist) * .3);
+      animating = true;
+      const frame = (now) => {
+        const p = Math.min(1, (now - t0) / duration), eased = 1 - Math.pow(1 - p, 3);
+        scrollTo({ top: from + dist * eased, behavior: "instant" });
+        if (p < 1) requestAnimationFrame(frame);
+        else animating = false;
+      };
+      requestAnimationFrame(frame);
+    }
+    // Moves one step in the given direction; returns false when the page should scroll freely.
+    function stepBy(dir) {
+      const targets = stepEls.map((_, i) => stepTarget(i)), y = scrollY, reach = innerHeight * .85;
+      const first = targets[0], last = targets[targets.length - 1];
+      if (y < first - reach || y > last + reach) return false;
+      if (dir > 0) {
+        if (y >= last - 4) return false;
+        glideTo(targets.find((t) => t > y + 4));
+      } else {
+        if (y <= first + 4) return false;
+        glideTo([...targets].reverse().find((t) => t < y - 4));
+      }
+      return true;
+    }
+    // A gesture is a run of wheel events less than GESTURE_GAP apart. The one that moves a step
+    // is held: the rest of it (a trackpad's momentum) and anything during the glide is ignored.
+    let heldGesture = false;
+    addEventListener("wheel", (event) => {
+      if (event.ctrlKey || Math.abs(event.deltaY) < Math.abs(event.deltaX) || !event.deltaY) return;
+      const now = performance.now(), sameGesture = now - lastWheel < GESTURE_GAP;
+      lastWheel = now;
+      if (animating || (heldGesture && sameGesture)) { event.preventDefault(); return; }
+      heldGesture = stepBy(Math.sign(event.deltaY));
+      if (heldGesture) event.preventDefault();
+    }, { passive: false });
+    addEventListener("keydown", (event) => {
+      if (event.altKey || event.ctrlKey || event.metaKey || event.target.closest("input, textarea, select, [contenteditable]")) return;
+      const down = ["ArrowDown", "PageDown"].includes(event.key) || (event.key === " " && !event.shiftKey);
+      const up = ["ArrowUp", "PageUp"].includes(event.key) || (event.key === " " && event.shiftKey);
+      if (!down && !up) return;
+      if (animating) { event.preventDefault(); return; }
+      if (stepBy(down ? 1 : -1)) event.preventDefault();
+    });
+    for (const link of document.querySelectorAll('a[href="#como-funciona"]')) {
+      link.addEventListener("click", (event) => {
+        event.preventDefault();
+        history.pushState(null, "", "#como-funciona");
+        glideTo(stepTarget(0));
+      });
+    }
+    if (location.hash === "#como-funciona") {
+      const land = () => scrollTo({ top: Math.max(0, stepTarget(0)), behavior: "instant" });
+      if (document.fonts) document.fonts.ready.then(() => requestAnimationFrame(land)); else requestAnimationFrame(land);
+    }
+  }
+
   /* FAQ: answers expand and collapse by animating their height */
   for (const item of document.querySelectorAll(".faq details")) {
     const summary = item.querySelector("summary"), body = item.querySelector(".faq-body");
