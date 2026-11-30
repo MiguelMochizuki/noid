@@ -190,3 +190,11 @@ uv venv .venv && uv pip install -e ".[dev]"
 - At ≤600px, `.headline-prefix` becomes a block line and `.headline-keyword` a full-width centered grid. `fitHeadline()` (called at the start of the hero `layout()`) measures each line at 100px and sets `--prefix-size` and `--keyword-size` so the text spans the copy width (viewport minus 20px per side, like the content sections). The keyword is fitted to `agente`. Tracking is redeclared on both lines because an inherited `em` letter-spacing is fixed to the `h1` size. The hero clips horizontal overflow on phones, so the wider `a gente` causes no page scroll. Desktop is unchanged (one line).
 - `placeCopy()` centers the two-line block on the rings' visual center. The glow rises from the center of `agente` into the line above, and prefix letters use their own font size for the halo.
 - **Checks (Chrome):** 390×844 and 320×640 iframes at t = 1.4, 3.0, 4.6 and 16s: both lines measure exactly 20px from each side (e.g. 20 → 370 at 390px), the ASCII transition masks follow the larger keyword, no horizontal overflow, no console errors. Desktop at 1384px unchanged.
+
+## Phone ring layout
+
+- User request (2026-11-30): on mobile, rings a bit less spread out, more centered and a bit larger, and not hidden behind the header; they can sit lower.
+- At ≤600px (same media query as the stacked headline): ring scale `width × 0.11` (was 0.08, about +37%), orbit footprint 36% of the width (was 47%) and 30% of the height (was 43%). The projection's vertical center is now a variable (`centerY`, `height × 0.53` by default).
+- `fitPhoneOrbit()` checks the rings over a full orbit (48 phases). If any ring would rise above the header bottom + 16px or drop below the scroll cue, it tightens the vertical spread (up to four passes) and then centers the footprint in that band. The header's `offsetTop` is used, so the result doesn't depend on scroll. `placeCopy()` then centers the headline on the rings, as before.
+- Desktop and tablet values are unchanged.
+- **Checks (Chrome iframes):** 390×844 at t = 8, 16 and 24s; 320×640 at 5 and 20s; 375×667 at 12s; 430×932 at 4.3s (orange threat ring fully visible). No ring under the header in any frame. Desktop at 1384px unchanged, no console errors. On short phones (640–667px tall) the tighter vertical spread makes the rings overlap more.

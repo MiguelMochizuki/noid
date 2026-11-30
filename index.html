@@ -1168,6 +1168,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   let centers = [], edgeSamples = [], route = [], sources = { a: null, b: null };
   let glowTargets = [], wordBox, lineBox, auraReach = 90, headPulses = [], aura = 0;
   let orbitPhase = 0, orbitCos = 1, orbitSin = 0, orbitA = 1, orbitB = 1;
+  // Orbit footprint (fractions of the stage) and the projection's vertical center.
+  let spreadX = 0.47, spreadY = 0.43, centerY = 0;
   // Elliptical translation in 3D; ring surfaces keep their own rigid axial rotation.
   function orbit(point) { return orbitWith(point, orbitCos, orbitSin); }
   function orbitWith(point, c, n) {
@@ -1183,7 +1185,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   }
   function project([x, y, z]) {
     const distance = 10 - z;
-    return [width / 2 + x * scale / distance, height * 0.53 - y * scale / distance, distance];
+    return [width / 2 + x * scale / distance, centerY - y * scale / distance, distance];
   }
   function plot(point, value, accent = 0, char = "") {
     const [x, y, distance] = project(point);
@@ -1209,8 +1211,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     centers = rings.map(({ index }) => {
       // Canonical orbital plane. Translation is applied at draw time to the cached geometry.
       const angle = index / 8 * TAU, z = Math.sin(angle) * 0.5;
-      return [Math.cos(angle) * width * 0.47 * (10 - z) / scale,
-        Math.sin(angle) * height * 0.43 * (10 - z) / scale, z];
+      return [Math.cos(angle) * width * spreadX * (10 - z) / scale,
+        Math.sin(angle) * height * spreadY * (10 - z) / scale, z];
     });
     edgeSamples = [];
     for (let i = 0; i < 8; i++) {
@@ -1264,14 +1266,19 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     cellW = ctx.measureText("M").width; cellH = fontSize * 1.15;
     cols = Math.floor(width / cellW); rows = Math.floor(height / cellH);
     gridSize = width < 600 ? 20 : 26;
-    scale = (width < 1000 ? width * 0.08 : Math.min(width * 0.11, height * 0.105)) * 14.5;
-    orbitA = width * 0.47 * 10 / scale;
-    orbitB = height * 0.43 * 10 / scale;
+    // Phones: bigger rings on a tighter orbit (see fitPhoneOrbit).
+    const phone = stacked.matches;
+    scale = (phone ? width * 0.11 : width < 1000 ? width * 0.08 : Math.min(width * 0.11, height * 0.105)) * 14.5;
+    spreadX = phone ? 0.36 : 0.47; spreadY = phone ? 0.3 : 0.43;
+    centerY = height * 0.53;
+    orbitA = width * spreadX * 10 / scale;
+    orbitB = height * spreadY * 10 / scale;
     depth = new Float32Array(cols * rows);
     brightness = new Float32Array(cols * rows);
     accents = new Float32Array(cols * rows);
     glyphs = new Array(cols * rows).fill("");
     prepareScene();
+    if (phone) fitPhoneOrbit();
     placeCopy();
     const stageRect = stage.getBoundingClientRect(), copyRect = copy.getBoundingClientRect();
     quiet = { left: copyRect.left - stageRect.left - 18, right: copyRect.right - stageRect.left + 18,
@@ -1291,6 +1298,36 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     }
     prepareTypography();
     frame(currentTime);
+  }
+
+  // Phones: keep every ring, over a full orbit, between the floating header and the scroll
+  // cue, so none is hidden behind the header. Tighten the vertical spread if the footprint is
+  // too tall, then center the footprint in that band.
+  function fitPhoneOrbit() {
+    // The header is fixed: offsetTop is its distance from the top of the hero, whatever the scroll.
+    const header = document.querySelector(".site-header");
+    const top = header.offsetTop + header.offsetHeight + 16, bottom = height - 56;
+    const extent = () => {
+      let low = Infinity, high = -Infinity;
+      for (let k = 0; k < 48; k++) {
+        const p = k / 48 * TAU, c = Math.cos(p), n = Math.sin(p);
+        for (const ring of rings) {
+          const [, y, distance] = project(orbitWith(centers[ring.index], c, n));
+          const r = (ring.radius + 0.15) * scale / distance;
+          low = Math.min(low, y - r); high = Math.max(high, y + r);
+        }
+      }
+      return [low, high];
+    };
+    for (let pass = 0; pass < 4; pass++) {
+      const [low, high] = extent();
+      if (high - low <= bottom - top || spreadY < 0.12) break;
+      spreadY *= Math.max(0.6, 1 - (high - low - (bottom - top)) / (high - low));
+      orbitB = height * spreadY * 10 / scale;
+      prepareScene();
+    }
+    const [low, high] = extent();
+    centerY += (top + bottom) / 2 - (low + high) / 2;
   }
 
   // The orbit's perspective makes the upper rings read larger, so the visual center of the
