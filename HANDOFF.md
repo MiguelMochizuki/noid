@@ -8,7 +8,10 @@
   - `docs/noid-guia-hack-ia-brasil.md`: hackathon answers, demo script and scope.
   - `docs/validacao-mercado-seguranca-redes-iot.md`: market validation.
 - **Audience: enterprise / corporate networks** (decided by the user). The docs mention hospital networks as a first segment, but the site targets enterprise.
-- **Deploy is on hold.** The repo is private, and the site is built and viewed locally only. A `.vercelignore` that ships only `index.html` is already committed for when deploy resumes.
+- **Production:** https://withnoid.com (Vercel project `noid`, team `guilopeszw's projects`, not connected to Git; deployed by hand with the Vercel CLI). The landing was last published on 2026-11-28 and still shows the version before PR #65 (header button to `/app#home`).
+  - The production deployment is a static bundle built outside this repo: `public/index.html` (landing), `public/app/` (operator app), `public/demo-data/*.json` (read-only demo data) and a `vercel.json`. Its `app/index.html`, `api.js`, `incident.js`, `logs.js` and `tasks.js` are read-only variants that read `/demo-data/<endpoint>.json`; the other app files match `src/noid/app/`.
+  - **Do not run `vercel deploy` from the repo root.** `.vercelignore` ships only `index.html`, so it would replace the bundle and take down `/app`. To publish a new landing, rebuild the bundle with only `public/index.html` changed. The bundle source (including `vercel.json`) was not found in the repo.
+- **PR #65 merged on 2026-11-30, not deployed.** Deploy is held until the demo e-mail is real (see Next steps).
 - Branch `feat/landing-page` has the landing page: `index.html`.
 
 ## What was done
@@ -31,9 +34,10 @@
 
 ## Next steps
 
-1. **Demo e-mail:** every "Agende uma demo" link uses the placeholder `contato@noid.com.br`. Replace it in every `data-demo` link and in the footer contact link (search for `contato@noid.com.br`). Later this may become a scheduling page or form.
-2. Get user review of the new sections in the browser before any deploy.
-3. Optional: a client logo or pilot results strip once there is a real pilot (the references use one; we have none yet, so nothing was invented).
+1. **Demo e-mail (blocks deploy):** every "Agende uma demo" link uses the placeholder `contato@noid.com.br`. That address cannot receive mail: `noid.com.br` publishes a null MX (`0 .`) and `withnoid.com` has no MX record (checked 2026-11-30). Replace it in every `data-demo` link and in the footer contact link (search for `contato@noid.com.br`, 6 occurrences). Later this may become a scheduling page or form.
+2. Then publish the new landing by rebuilding the production bundle (see Current status), not from the repo root.
+3. Decide whether the operator app should show the simulated-connector notice again. `11759af` removed it from the banner and the Home overview, while the `src/noid/api.py` docstring still calls it a permanent UI notice.
+4. Optional: a client logo or pilot results strip once there is a real pilot (the references use one; we have none yet, so nothing was invented).
 
 ## Open questions
 
