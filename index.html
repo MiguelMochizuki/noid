@@ -2427,7 +2427,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
      step 1; past step 5 the page scrolls freely again. Scrolling is never locked: a new
      downward gesture during a glide jumps to the glide's end and moves on (the story cuts the
      step's animation to its end state the same way); only the momentum tail of the gesture
-     that started a glide is swallowed, so one trackpad flick moves one step. Scrolling up is
+     that started a glide is swallowed, so one trackpad flick moves one step, while a new push
+     on top of that momentum (or the next notch of a wheel) moves on at once. Scrolling up is
      always continuous (and stops a glide at once). In-page links glide to their section.
      Touch scrolling is left alone. */
   if (stepParam === null) {
@@ -2464,7 +2465,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       perguntas: () => contentTarget(document.getElementById("perguntas")),
     };
     const clampY = (y) => Math.max(0, Math.min(maxScroll(), Math.round(y)));
-    let glide = 0, glideEnd = 0, lastWheel = 0, heldGesture = false;
+    let glide = 0, glideEnd = 0, lastWheel = 0, lastDelta = 0, pushedAt = 0, heldGesture = false;
     const stopGlide = () => { if (glide) cancelAnimationFrame(glide); glide = 0; };
     // A new downward gesture during a glide cuts it short: jump to where it was going.
     const finishGlide = () => { if (!glide) return; stopGlide(); scrollTo({ top: glideEnd, behavior: "instant" }); };
@@ -2491,13 +2492,20 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     }
     addEventListener("wheel", (event) => {
       if (event.ctrlKey || Math.abs(event.deltaY) < Math.abs(event.deltaX) || !event.deltaY) return;
-      const now = performance.now(), sameGesture = now - lastWheel < GESTURE_GAP;
-      lastWheel = now;
+      // Telling a new push from the momentum of the last one, without waiting for the stream to
+      // stop (a new push often starts while the momentum is still arriving): momentum only
+      // decays, so a clear rise in the delta is a new push; a pause is one too; and a notched
+      // wheel sends large, evenly spaced events that each count as a push. A push's own speed-up
+      // (its first ~250ms of rising deltas) is not mistaken for the next one.
+      const now = performance.now(), gap = now - lastWheel, size = Math.abs(event.deltaY);
+      const armed = now - pushedAt > 280;
+      const newPush = gap >= GESTURE_GAP || (armed && (size > lastDelta + Math.max(2, lastDelta * .3) || (size >= 40 && gap >= 30)));
+      lastWheel = now; lastDelta = size;
       if (event.deltaY < 0) { stopGlide(); heldGesture = false; return; }
-      if (heldGesture && sameGesture) { event.preventDefault(); return; }
+      if (heldGesture && !newPush) { event.preventDefault(); return; }
       finishGlide();
       heldGesture = stepDown();
-      if (heldGesture) event.preventDefault();
+      if (heldGesture) { event.preventDefault(); pushedAt = now; }
     }, { passive: false });
     addEventListener("keydown", (event) => {
       if (event.altKey || event.ctrlKey || event.metaKey || event.target.closest?.("input, textarea, select, [contenteditable], summary, button")) return;
