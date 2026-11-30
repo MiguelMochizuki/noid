@@ -718,8 +718,19 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .faq details p { max-width: 62ch; padding-bottom: 22px; color: #aaa; font-size: 16px; line-height: 1.7; }
 
   /* Closing CTA, over a quiet ASCII field that echoes the hero mesh. */
-  .cta-band { position: relative; isolation: isolate; width: var(--wrap); margin: clamp(96px, 12vw, 168px) auto 0; padding: clamp(72px, 10vw, 128px) 24px; overflow: hidden; border: 1px solid var(--line); border-radius: 28px; text-align: center; }
-  .cta-field { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; }
+  /* Full-bleed, no frame: the ASCII field fades out on every edge into the page. */
+  .cta-band { position: relative; isolation: isolate; margin-top: clamp(64px, 8vw, 120px); padding: clamp(120px, 14vw, 200px) 24px; overflow: hidden; text-align: center; }
+  .cta-field {
+    position: absolute;
+    inset: 0;
+    z-index: -2;
+    width: 100%;
+    height: 100%;
+    -webkit-mask-image: linear-gradient(to bottom, transparent, #000 28%, #000 72%, transparent), linear-gradient(to right, transparent, #000 14%, #000 86%, transparent);
+    -webkit-mask-composite: source-in;
+    mask-image: linear-gradient(to bottom, transparent, #000 28%, #000 72%, transparent), linear-gradient(to right, transparent, #000 14%, #000 86%, transparent);
+    mask-composite: intersect;
+  }
   .cta-band::after { content: ""; position: absolute; inset: 0; z-index: -1; background: radial-gradient(ellipse 55% 60% at 50% 50%, rgb(0 0 0 / 88%) 35%, transparent 100%); }
   .cta-band h2 { max-width: 17ch; margin-inline: auto; }
   .cta-band p { max-width: 50ch; margin: 18px auto 0; color: #bdbdbd; font-size: 17px; line-height: 1.6; }
@@ -781,13 +792,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     .headline-keyword { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; width: 100%; font-size: var(--keyword-size, calc((100vw - 40px) * .334)); line-height: 1.05; letter-spacing: -.055em; }
     .profile p { font-size: 16px; }
     .content { width: calc(100% - 40px); padding: 70px 0 0; }
-    .section, .cta-band, .site-footer { width: calc(100% - 40px); }
+    .section, .site-footer { width: calc(100% - 40px); }
     .section-head > p, .cta-band p { font-size: 16px; }
     .agents { grid-template-columns: minmax(0, 1fr); }
     .agent:last-child { grid-column: auto; }
     .guard { padding: 20px; }
     .split-head .btn { display: none; }
-    .cta-band { border-radius: 22px; }
   }
   @media (max-width: 480px) {
     .nav-link { display: none; }

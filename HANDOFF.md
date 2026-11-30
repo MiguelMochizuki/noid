@@ -233,3 +233,7 @@ uv venv .venv && uv pip install -e ".[dev]"
 - Kept the animated product components, now one level deep: each component card sits straight in its bento cell. The bordered inner panel (dot grid and tone glow) is gone, and the evidence chips are plain mono text.
 - Removed non-ASCII glows the session had added: the radial glow behind `#controle`, the glow on status dots, the live dot ring, the time-bar segment glow, the lock flash and the timeline dot rings. In the agents section, the active agent no longer gets a tinted background or border; its index lights up in its color and a `_` blinks after its typed log line (`ascii-blink`). Black depth shadows, the brand ring (intro and chat avatar), the CTA band's dark vignette and the ASCII halo and hero bloom stay.
 - **Checks (Chrome):** desktop 1384px and a 390px iframe with the loops frozen at 5.3s; no horizontal overflow.
+
+## Closing CTA without a frame
+
+- User request (2026-11-30): take the closing CTA out of its card and use a gradient. The band is now full-bleed with no border or radius; the ASCII field canvas is masked by two linear gradients (top/bottom and left/right), so it fades into the page on every edge. The dark center vignette behind the text stays. Checked in Chrome at 1384px and 390px: no horizontal overflow.
