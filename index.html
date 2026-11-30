@@ -555,9 +555,31 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
      Noid refuses. */
   .split-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 24px 48px; }
   .split-head .btn { flex: none; }
-  .guards { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 1px; margin-top: 48px; overflow: hidden; border: 1px solid var(--line); border-radius: 20px; background: var(--line); }
+  .guards { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 1px; margin-top: 48px; border: 1px solid var(--line); border-radius: 20px; background: var(--line); }
   .guard { --tone: 82 196 122; display: flex; flex-direction: column; gap: 18px; grid-column: span 2; padding: 24px; background: var(--surface); }
   .guard:nth-child(n + 4) { grid-column: span 3; }
+  /* The grid does not clip (the hover glow spills out), so the corner cards carry the radius. */
+  .guard:first-child { border-top-left-radius: 19px; }
+  .guard:nth-child(3) { border-top-right-radius: 19px; }
+  .guard:nth-child(4) { border-bottom-left-radius: 19px; }
+  .guard:last-child { border-bottom-right-radius: 19px; }
+  .guard .ui-panel, .guard > p, .guard h3 { transition: opacity .35s var(--ease); }
+  .guard { position: relative; transition: box-shadow .4s var(--ease); }
+  /* Hovered card: a soft green glow outside the card, over its neighbours and the page. */
+  @media (hover: hover) {
+    .guard:hover {
+      z-index: 2;
+      box-shadow: 0 0 0 1px rgb(82 196 122 / 45%), 0 0 32px rgb(82 196 122 / 14%), 0 0 90px 10px rgb(82 196 122 / 9%);
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .js .guard:not(.is-playing) .ui-reject { max-width: 0; opacity: 0; }
+    .js .guard:not(.is-playing) .ui-route { opacity: 0; }
+  }
+  @media (hover: hover) {
+    .guards:hover .guard:not(:hover) .ui-panel { opacity: .45; }
+    .guards:hover .guard:not(:hover) > p, .guards:hover .guard:not(:hover) h3 { opacity: .6; }
+  }
   .guard[data-tone="threat"] { --tone: 255 142 55; }
   .guard-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
   .guard h3 { max-width: 30ch; color: var(--muted); font-size: 14.5px; font-weight: 400; line-height: 1.5; letter-spacing: -.005em; }
@@ -645,23 +667,23 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .ui-log .ok b, .ui-log .ok span { color: var(--green); }
 
   @media (prefers-reduced-motion: no-preference) {
-    .js .guards.is-live .ui-approve .ui-cursor { animation: ui-cursor-approve 8s ease-in-out infinite; }
-    .js .guards.is-live .ui-btn-ok { animation: ui-btn-approve 8s ease infinite; }
-    .js .guards.is-live .ui-btn-ok .lbl-a { animation: ui-out 8s infinite; }
-    .js .guards.is-live .ui-btn-ok .lbl-b { animation: ui-in 8s infinite; }
-    .js .guards.is-live .ui-approve .ui-note { animation: ui-note-in 8s var(--ease) infinite; }
+    .js .guard.is-playing .ui-approve .ui-cursor { animation: ui-cursor-approve 8s ease-in-out infinite; }
+    .js .guard.is-playing .ui-btn-ok { animation: ui-btn-approve 8s ease infinite; }
+    .js .guard.is-playing .ui-btn-ok .lbl-a { animation: ui-out 8s infinite; }
+    .js .guard.is-playing .ui-btn-ok .lbl-b { animation: ui-in 8s infinite; }
+    .js .guard.is-playing .ui-approve .ui-note { animation: ui-note-in 8s var(--ease) infinite; }
     .js .guards.is-live .ui-bar .now { animation: ui-blink 1s steps(2, jump-none) infinite; }
-    .js .guards.is-live .ui-rules .ui-cursor { animation: ui-cursor-revert 9s ease-in-out infinite; }
-    .js .guards.is-live .ui-revert { animation: ui-press 9s infinite; }
-    .js .guards.is-live .ui-rules .target { animation: ui-row-out 9s var(--ease) infinite; }
-    .js .guards.is-live .ui-rules .target::after { animation: ui-strike 9s var(--ease) infinite; }
-    .js .guards.is-live .ui-flip .a { animation: ui-flip-out 9s infinite; }
-    .js .guards.is-live .ui-flip .b { animation: ui-flip-in 9s infinite; }
-    .js .guards.is-live .ui-request { animation: ui-request 7s var(--ease) infinite; }
-    .js .guards.is-live .ui-reject { animation: ui-reject 7s var(--ease) infinite; }
-    .js .guards.is-live .ui-asset { animation: ui-shake 7s infinite; }
-    .js .guards.is-live .ui-route { animation: ui-route 7s var(--ease) infinite; }
-    .js .guards.is-live .ui-log li { animation: ui-log-in 9s var(--ease) infinite both; animation-delay: calc(var(--i) * .6s); }
+    .js .guard.is-playing .ui-rules .ui-cursor { animation: ui-cursor-revert 9s ease-in-out infinite; }
+    .js .guard.is-playing .ui-revert { animation: ui-press 9s infinite; }
+    .js .guard.is-playing .ui-rules .target { animation: ui-row-out 9s var(--ease) infinite; }
+    .js .guard.is-playing .ui-rules .target::after { animation: ui-strike 9s var(--ease) infinite; }
+    .js .guard.is-playing .ui-flip .a { animation: ui-flip-out 9s infinite; }
+    .js .guard.is-playing .ui-flip .b { animation: ui-flip-in 9s infinite; }
+    .js .guard.is-playing .ui-request { animation: ui-request 7s var(--ease) infinite; }
+    .js .guard.is-playing .ui-reject { animation: ui-reject 7s var(--ease) infinite; }
+    .js .guard.is-playing .ui-asset { animation: ui-shake 7s infinite; }
+    .js .guard.is-playing .ui-route { animation: ui-route 7s var(--ease) infinite; }
+    .js .guard.is-playing .ui-log li { animation: ui-log-in 9s var(--ease) infinite both; animation-delay: calc(var(--i) * .6s); }
   }
   @keyframes ui-cursor-approve {
     0%, 16% { opacity: 0; transform: translate(70px, 54px); }
@@ -753,7 +775,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     .agent:last-child { grid-column: 1 / -1; }
     .guards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .guard, .guard:nth-child(n + 4) { grid-column: auto; }
-    .guard:last-child { grid-column: 1 / -1; }
+    .guard:last-child { grid-column: 1 / -1; border-bottom-left-radius: 19px; }
+    .guard:nth-child(2) { border-top-right-radius: 19px; }
+    .guard:nth-child(3) { border-top-right-radius: 0; }
+    .guard:nth-child(4) { border-bottom-left-radius: 0; }
     .agent { min-height: 0; }
     .agent::after { display: none; }
   }
@@ -770,6 +795,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     .faq { grid-template-columns: minmax(0, 1fr); }
   }
   @media (max-width: 640px) {
+    .guard:first-child { border-top-right-radius: 19px; }
+    .guard:nth-child(2) { border-top-right-radius: 0; }
     .nav-link + .nav-link { display: none; }
     .guards { grid-template-columns: minmax(0, 1fr); }
     .guard, .guard:nth-child(n + 4), .guard:last-child { grid-column: auto; }
@@ -2415,27 +2442,35 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   reduce.addEventListener("change", syncHalo);
   if (document.fonts) document.fonts.ready.then(() => { sizeHalo(); syncHalo(); });
 
-  /* Control bento: each card plays its story once, the first time the grid is on screen, and
-     stops on the finished state (approved, rule reverted, request refused, trail complete).
-     The CSS keyframes loop back to the start, so each run is cut at the point where that
-     state is showing and held there. The time-limit clock ticks only while on screen. */
+  /* Control bento: each card tells its story when the mouse is over it, like a demo on demand:
+     it plays from the start and stops on the finished state (approved, rule reverted, request
+     refused, trail complete). Without a mouse, each card plays once when the grid shows up.
+     The CSS keyframes loop back to the start, so each run is cut where that state is showing
+     and held there. The time-limit clock ticks only while the grid is on screen. */
   const guardGrid = document.querySelector(".guards");
   const countdown = guardGrid.querySelector("[data-countdown]");
   let remaining = Number(countdown?.dataset.countdown) || 0, countdownTimer = 0;
   const clockText = (sec) => [Math.floor(sec / 3600), Math.floor(sec / 60) % 60, sec % 60].map((n) => String(n).padStart(2, "0")).join(":");
-  const HOLD = { "ui-log-in": 0.7, "ui-blink": null };
-  let guardsPlayed = false;
-  function playGuardsOnce() {
-    if (guardsPlayed) return;
-    guardsPlayed = true;
-    guardGrid.classList.add("is-live");
-    for (const animation of guardGrid.getAnimations({ subtree: true })) {
-      const hold = animation.animationName in HOLD ? HOLD[animation.animationName] : 0.8;
-      if (hold !== null) animation.effect.updateTiming({ iterations: hold, fill: "both" });
+  const HOLD = { "ui-log-in": 0.7 };
+  const canHover = matchMedia("(hover: hover) and (pointer: fine)");
+  function playGuard(card) {
+    card.classList.remove("is-playing");
+    void card.offsetWidth;
+    card.classList.add("is-playing");
+    for (const animation of card.getAnimations({ subtree: true })) {
+      if (!animation.animationName || animation.animationName === "ui-blink") continue;
+      animation.effect.updateTiming({ iterations: HOLD[animation.animationName] ?? 0.8, fill: "both" });
     }
   }
+  const guardCards = [...guardGrid.querySelectorAll(".guard")];
+  for (const card of guardCards) {
+    card.addEventListener("pointerenter", (event) => { if (event.pointerType === "mouse" && canHover.matches) playGuard(card); });
+  }
+  let guardsShown = false;
   function guardsLive(on) {
-    if (on) playGuardsOnce();
+    guardGrid.classList.toggle("is-live", on);
+    if (on && !guardsShown && !canHover.matches) guardCards.forEach(playGuard);
+    if (on) guardsShown = true;
     clearInterval(countdownTimer);
     if (!on || !countdown || reduce.matches) return;
     countdownTimer = setInterval(() => { remaining = Math.max(0, remaining - 1); countdown.firstChild.textContent = clockText(remaining); }, 1000);
