@@ -260,7 +260,13 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     font-size: 12px;
     color: #fff;
     white-space: nowrap;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
   }
+  /* A very obtuse angle under the cue, pointing down. */
+  .scroll-cue svg { display: block; width: 26px; height: 6px; overflow: visible; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; opacity: .8; }
 
   .content { width: min(100% - 48px, 960px); margin: 0 auto; padding: 100px 0 60px; }
   .profile { display: flex; flex-wrap: wrap; align-items: center; gap: clamp(20px, 4vw, 48px); }
@@ -926,7 +932,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       </h1>
     </div>
     <canvas class="type-ascii" aria-hidden="true"></canvas>
-    <a class="scroll-cue" href="#sobre">conheça o noid</a>
+    <a class="scroll-cue" href="#sobre">conheça o noid<svg viewBox="0 0 26 6" aria-hidden="true"><path d="M1 1 13 5 25 1" /></svg></a>
   </section>
 
   <section class="content" id="sobre" aria-labelledby="about-title">
