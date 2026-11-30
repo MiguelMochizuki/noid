@@ -2426,11 +2426,14 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
      window), the agents, the control grid, the FAQ, the closing call and the end of the page.
      A section that fits under the header is centered there; a taller one is aligned just under
      the header, and a gesture never travels more than one screen, so nothing is skipped.
-     A trackpad's momentum is swallowed until the gesture ends. Scrolling up is always the
-     normal, continuous scroll (and stops a glide at once). In-page links glide to their stop.
+     Scrolling is never locked: a new downward gesture during a glide jumps to the glide's end
+     and moves on to the next stop (the story cuts the step's animation to its end state the
+     same way); only the momentum tail of the gesture that started a glide is swallowed, so one
+     trackpad flick moves one stop. Scrolling up is always the normal, continuous scroll (and
+     stops a glide at once). In-page links glide to their stop.
      Touch scrolling is left alone. */
   if (stepParam === null) {
-    const HEADER_BOTTOM = 74, GAP = 24, GESTURE_GAP = 180;
+    const HEADER_BOTTOM = 74, GAP = 24, GESTURE_GAP = 110;
     const region = () => ({ top: HEADER_BOTTOM, height: innerHeight - HEADER_BOTTOM });
     const stepTarget = (i) => {
       const el = stepEls[i];
@@ -2469,11 +2472,14 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         blockTarget(cta.top + scrollY, cta.bottom + scrollY), maxScroll()].map(clampY).sort((p, q) => p - q);
       return list.filter((y, i) => i === 0 || y - list[i - 1] > 8);
     }
-    let glide = 0, lastWheel = 0, heldGesture = false;
+    let glide = 0, glideEnd = 0, lastWheel = 0, heldGesture = false;
     const stopGlide = () => { if (glide) cancelAnimationFrame(glide); glide = 0; };
+    // A new downward gesture during a glide cuts it short: jump to where it was going.
+    const finishGlide = () => { if (!glide) return; stopGlide(); scrollTo({ top: glideEnd, behavior: "instant" }); };
     function glideTo(y) {
       y = clampY(y);
       stopGlide();
+      glideEnd = y;
       if (reduce.matches) { scrollTo({ top: y, behavior: "instant" }); return; }
       const from = scrollY, dist = y - from, t0 = performance.now(), duration = Math.min(950, 480 + Math.abs(dist) * .3);
       const frame = (now) => {
@@ -2496,7 +2502,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       const now = performance.now(), sameGesture = now - lastWheel < GESTURE_GAP;
       lastWheel = now;
       if (event.deltaY < 0) { stopGlide(); heldGesture = false; return; }
-      if (glide || (heldGesture && sameGesture)) { event.preventDefault(); return; }
+      if (heldGesture && sameGesture) { event.preventDefault(); return; }
+      finishGlide();
       heldGesture = stepDown();
       if (heldGesture) event.preventDefault();
     }, { passive: false });
@@ -2504,7 +2511,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       if (event.altKey || event.ctrlKey || event.metaKey || event.target.closest?.("input, textarea, select, [contenteditable], summary, button")) return;
       const down = ["ArrowDown", "PageDown"].includes(event.key) || (event.key === " " && !event.shiftKey);
       if (!down) { if (["ArrowUp", "PageUp", "Home", " "].includes(event.key)) stopGlide(); return; }
-      if (glide) { event.preventDefault(); return; }
+      finishGlide();
       if (stepDown()) event.preventDefault();
     });
     for (const link of document.querySelectorAll('a[href^="#"]:not(.skip-link)')) {
