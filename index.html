@@ -351,14 +351,23 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   @media (prefers-reduced-transparency: reduce) {
     .demo-dialog { background: #1c1c1c; -webkit-backdrop-filter: none; backdrop-filter: none; }
   }
+  .demo-dialog:focus { outline: none; }
   .demo-dialog::backdrop { background: rgb(0 0 0 / 55%); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
-  .demo-dialog[open] { animation: demo-in .28s var(--ease); }
-  .demo-dialog[open]::backdrop { animation: demo-fade .28s ease; }
-  @keyframes demo-in { from { opacity: 0; transform: translateY(10px) scale(.98); } }
-  @keyframes demo-fade { from { opacity: 0; } }
+  /* Opens by rising out of a soft blur with a slight overshoot; closes by sinking and fading. */
+  .demo-dialog[open] { animation: demo-in .52s cubic-bezier(.16, 1.12, .3, 1) both; }
+  .demo-dialog[open]::backdrop { animation: demo-fade-in .4s ease both; }
+  .demo-dialog.is-closing { animation: demo-out .22s cubic-bezier(.5, 0, .75, 0) both; }
+  .demo-dialog.is-closing::backdrop { animation: demo-fade-out .26s ease both; }
+  @keyframes demo-in { from { opacity: 0; transform: translateY(28px) scale(.94); filter: blur(8px); } 55% { opacity: 1; filter: blur(0); } to { opacity: 1; transform: none; filter: none; } }
+  @keyframes demo-out { to { opacity: 0; transform: translateY(14px) scale(.97); filter: blur(4px); } }
+  @keyframes demo-fade-in { from { opacity: 0; } }
+  @keyframes demo-fade-out { to { opacity: 0; } }
+  .demo-form > *, .demo-done > * { animation: demo-item .5s cubic-bezier(.16, 1, .3, 1) both; }
+  .demo-form > :nth-child(2) { animation-delay: .05s; }
+  .demo-form > :nth-child(3) { animation-delay: .1s; }
+  @keyframes demo-item { from { opacity: 0; transform: translateY(8px); } }
   .demo-form { display: grid; gap: 20px; padding: clamp(22px, 4vw, 32px); }
   .demo-form h2 { font-size: 24px; font-weight: 600; line-height: 1.2; letter-spacing: -.03em; }
-  .demo-form > header p { margin-top: 8px; color: var(--muted); font-size: 14.5px; line-height: 1.55; }
   .demo-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
   .demo-field { display: grid; gap: 7px; min-width: 0; }
   .demo-field.is-wide { grid-column: 1 / -1; }
@@ -390,7 +399,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .demo-done p { color: var(--muted); font-size: 15px; line-height: 1.6; }
   .demo-done .demo-actions { margin-top: 10px; }
   @media (max-width: 560px) { .demo-fields { grid-template-columns: minmax(0, 1fr); } }
-  @media (prefers-reduced-motion: reduce) { .demo-dialog[open], .demo-dialog[open]::backdrop { animation: none; } }
+  @media (prefers-reduced-motion: reduce) {
+    .demo-dialog[open], .demo-dialog[open]::backdrop, .demo-dialog.is-closing, .demo-dialog.is-closing::backdrop, .demo-form > *, .demo-done > * { animation: none; }
+  }
 
   /* Reveal on scroll. Only hidden when JS runs, so the page reads fine without it. */
   .js .reveal { opacity: 0; transform: translateY(22px); transition: opacity .8s var(--ease), transform .8s var(--ease); transition-delay: calc(var(--d, 0) * 90ms); }
@@ -1350,19 +1361,16 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 </footer>
 <p class="footer-mark" aria-hidden="true">noid</p>
 
-<dialog class="demo-dialog" aria-labelledby="demo-title">
+<dialog class="demo-dialog" aria-labelledby="demo-title" tabindex="-1">
   <form class="demo-form" method="dialog" novalidate>
-    <header>
-      <h2 id="demo-title">Agende uma demo</h2>
-      <p>Conte um pouco sobre você e a sua rede. Respondemos para combinar o melhor horário.</p>
-    </header>
+    <h2 id="demo-title">Agende uma demo</h2>
     <div class="demo-fields">
       <label class="demo-field"><span>Nome</span><input name="nome" autocomplete="name" required></label>
       <label class="demo-field"><span>Cargo</span><input name="cargo" autocomplete="organization-title" required></label>
       <label class="demo-field"><span>Empresa</span><input name="empresa" autocomplete="organization" required></label>
       <label class="demo-field"><span>E-mail</span><input name="email" type="email" autocomplete="email" required></label>
       <label class="demo-field is-wide"><span>Telefone</span><input name="telefone" type="tel" autocomplete="tel" inputmode="tel" required></label>
-      <label class="demo-field is-wide"><span>Mensagem <small>(opcional)</small></span><textarea name="mensagem" rows="3" placeholder="Quantos dispositivos, que tipo de rede, o que quer ver na demo…"></textarea></label>
+      <label class="demo-field is-wide"><span>Mensagem <small>(opcional)</small></span><textarea name="mensagem" rows="3"></textarea></label>
     </div>
     <div class="demo-actions">
       <button class="btn" type="button" data-demo-close><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 8H3M7 4 3 8l4 4" /></svg>Voltar</button>
@@ -2312,24 +2320,37 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     if (event.detail > 0) link.blur();
   }));
 
-  /* Demo request dialog: every "Agende uma demo" button opens it (the FAQ's "Escreva para a
-     gente" stays a plain e-mail link). The site is static, so sending composes an e-mail to the
-     demo address with every field filled in, then the dialog says so. */
+  /* Demo request dialog: every demo link opens it ("Agende uma demo" and the FAQ's "Escreva
+     para a gente"), with no field focused. It animates in and out (Escape and a click outside
+     close it the same way). The site is static, so sending composes an e-mail to the demo
+     address with every field filled in, then the dialog says so. */
   const demo = document.querySelector(".demo-dialog");
   if (demo && typeof demo.showModal === "function") {
     const form = demo.querySelector(".demo-form"), done = demo.querySelector(".demo-done");
     const address = (document.querySelector("[data-demo]")?.getAttribute("href") || "").replace(/^mailto:/, "").split("?")[0];
     const open = () => {
       form.hidden = false; done.hidden = true;
+      demo.classList.remove("is-closing");
       demo.showModal();
+      demo.focus();
       document.documentElement.style.overflow = "hidden";
-      form.querySelector("input").focus();
+    };
+    const shut = () => {
+      if (!demo.open || demo.classList.contains("is-closing")) return;
+      if (reduce.matches) { demo.close(); return; }
+      demo.classList.add("is-closing");
+      demo.addEventListener("animationend", function end(event) {
+        if (event.target !== demo || event.pseudoElement) return;
+        demo.removeEventListener("animationend", end);
+        demo.classList.remove("is-closing");
+        demo.close();
+      });
     };
     demo.addEventListener("close", () => { document.documentElement.style.overflow = ""; });
-    demo.addEventListener("click", (event) => { if (event.target === demo) demo.close(); });
-    demo.querySelectorAll("[data-demo-close]").forEach((button) => button.addEventListener("click", () => demo.close()));
+    demo.addEventListener("cancel", (event) => { event.preventDefault(); shut(); });
+    demo.addEventListener("click", (event) => { if (event.target === demo) shut(); });
+    demo.querySelectorAll("[data-demo-close]").forEach((button) => button.addEventListener("click", shut));
     document.querySelectorAll("[data-demo]").forEach((link) => {
-      if (link.closest(".faq")) return;
       link.addEventListener("click", (event) => { event.preventDefault(); open(); });
     });
     form.addEventListener("submit", (event) => {
