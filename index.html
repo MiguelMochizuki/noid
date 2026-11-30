@@ -264,13 +264,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
   .content { width: min(100% - 48px, 960px); margin: 0 auto; padding: 100px 0 60px; }
   .profile { display: flex; flex-wrap: wrap; align-items: center; gap: clamp(20px, 4vw, 48px); }
-  .profile-ring {
-    width: clamp(72px, 12vw, 120px);
-    aspect-ratio: 1;
-    flex: none;
-    border-radius: 50%;
-    background: radial-gradient(circle closest-side, transparent 69%, #174629 80%, #67e790 91%, #bcffd1 95%, #295c36 99%, transparent);
-  }
+  /* ASCII ring drawn by the product script, lit like the hero rings. */
+  .profile-ring { display: block; width: clamp(96px, 13vw, 140px); aspect-ratio: 1; flex: none; }
   .profile-copy { flex: 1 1 280px; }
   .profile h2 { font-size: clamp(36px, 4vw, 52px); font-weight: 500; line-height: 1.1; letter-spacing: -.035em; }
   .profile p { margin-top: 12px; max-width: 48ch; color: #bdbdbd; font-size: 17px; line-height: 1.6; }
@@ -809,12 +804,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   #como-funciona, #agentes, #controle, #perguntas { scroll-margin-top: 80px; }
   @media (prefers-reduced-motion: no-preference) {
     html { scroll-behavior: smooth; }
-    .profile-ring { animation: ring-breathe 4.8s ease-in-out infinite; }
-  }
-  @keyframes ring-breathe {
-    0%, 100% { transform: scale(.97, 1); }
-    42% { transform: translateY(-3px) scale(1.045, 1.025); }
-    72% { transform: translateY(-1px) scale(1.01, .99); }
   }
   @media (prefers-reduced-motion: reduce) {
     a { transition: none !important; }
@@ -862,7 +851,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
   <section class="content" id="sobre" aria-labelledby="about-title">
     <div class="profile">
-      <div class="profile-ring" aria-hidden="true"></div>
+      <canvas class="profile-ring" aria-hidden="true"></canvas>
       <div class="profile-copy">
         <h2 id="about-title">Do alerta à contenção. Com você no controle.</h2>
         <p class="sub"><strong>Agente autônomo de resposta defensiva para redes corporativas.</strong> Um alerta chega, o Noid investiga, identifica o dispositivo e propõe a contenção, com aprovação do operador e reversão.</p>
@@ -1980,6 +1969,112 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   const reduce = matchMedia("(prefers-reduced-motion: reduce)");
   const params = new URLSearchParams(location.search);
   const stepParam = params.has("step") ? Math.max(0, Math.min(5, Math.round(Number(params.get("step"))) || 0)) : null;
+
+  /* Intro ring: a small ASCII torus, lit like the hero rings, spinning on its own axis and
+     nodding slightly. One green packet runs around it. Static under reduced motion. */
+  (() => {
+    const canvas = document.querySelector(".profile-ring"), ctx = canvas && canvas.getContext("2d");
+    if (!ctx) return;
+    const RAMP = " .:-=+*#%@", TRAIL = "@#*+:.", MAJOR = 1, MINOR = 0.3, EYE = 5, GREEN = [82, 196, 122];
+    const samples = [];
+    for (let u = 0; u < 150; u++) {
+      const a = u / 150 * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
+      for (let v = 0; v < 36; v++) {
+        const b = v / 36 * Math.PI * 2, cb = Math.cos(b), sb = Math.sin(b);
+        samples.push((MAJOR + MINOR * cb) * ca, (MAJOR + MINOR * cb) * sa, MINOR * sb, cb * ca, cb * sa, sb);
+      }
+    }
+    const torus = new Float32Array(samples);
+    let size = 0, cols = 0, rows = 0, cellW = 5, cellH = 8, depth, lit, packet, on = false, raf = 0, last = 0;
+    const start = performance.now();
+    function resize() {
+      const box = canvas.getBoundingClientRect(), dpr = Math.min(devicePixelRatio || 1, 2);
+      size = box.width;
+      if (!size) return;
+      canvas.width = canvas.height = Math.round(size * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const font = size < 120 ? 6 : 7;
+      ctx.font = `${font}px ${getComputedStyle(document.documentElement).getPropertyValue("--font-mono")}`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      cellW = ctx.measureText("M").width; cellH = font * 1.18;
+      cols = Math.floor(size / cellW); rows = Math.floor(size / cellH);
+      depth = new Float32Array(cols * rows); lit = new Float32Array(cols * rows); packet = new Int8Array(cols * rows);
+    }
+    function draw(ms) {
+      if (!cols) return;
+      const sec = ms / 1000;
+      // Spin on the ring's own axis, with a slow nod and sway so the tube's shading moves.
+      const phi = sec * 0.5, th = 0.24 + Math.sin(sec * 0.45) * 0.12, psi = Math.sin(sec * 0.32) * 0.16;
+      const cp = Math.cos(phi), sp = Math.sin(phi), ct = Math.cos(th), st = Math.sin(th), cs = Math.cos(psi), ss = Math.sin(psi);
+      const M = [cs * cp - 0, -cs * sp, ss, st * ss * cp + ct * sp, -st * ss * sp + ct * cp, -st * cs, -ct * ss * cp + st * sp, ct * ss * sp + st * cp, ct * cs];
+      const scale = size * 0.46 / (MAJOR + MINOR), cx = size / 2, cy = size / 2;
+      depth.fill(Infinity); lit.fill(-1); packet.fill(-1);
+      for (let i = 0; i < torus.length; i += 6) {
+        const ox = torus[i + 3], oy = torus[i + 4], oz = torus[i + 5];
+        const nz = M[6] * ox + M[7] * oy + M[8] * oz;
+        if (nz < -0.25) continue;
+        const x = torus[i], y = torus[i + 1], z = torus[i + 2];
+        const X = M[0] * x + M[1] * y + M[2] * z, Y = M[3] * x + M[4] * y + M[5] * z, Z = M[6] * x + M[7] * y + M[8] * z;
+        const dist = EYE - Z, k = scale * EYE / dist;
+        const col = Math.floor((cx + X * k) / cellW), row = Math.floor((cy - Y * k) / cellH);
+        if (col < 0 || col >= cols || row < 0 || row >= rows) continue;
+        const index = row * cols + col;
+        if (dist >= depth[index]) continue;
+        const nx = M[0] * ox + M[1] * oy + M[2] * oz, ny = M[3] * ox + M[4] * oy + M[5] * oz;
+        const diffuse = Math.max(0, -nx * 0.35 + ny * 0.55 + nz * 0.76);
+        const specular = Math.pow(Math.max(0, -nx * 0.19 + ny * 0.29 + nz * 0.94), 18);
+        depth[index] = dist; lit[index] = Math.min(1, 0.2 + diffuse * 0.6 + specular * 0.35);
+      }
+      // A packet with a short trail on the side of the tube that faces the camera.
+      for (let j = 0; j < TRAIL.length; j++) {
+        const a = sec * 0.9 - j * 0.09, x = Math.cos(a) * MAJOR, y = Math.sin(a) * MAJOR;
+        const X = M[0] * x + M[1] * y, Y = M[3] * x + M[4] * y, Z = M[6] * x + M[7] * y + MINOR;
+        const dist = EYE - Z, k = scale * EYE / dist;
+        const col = Math.floor((cx + X * k) / cellW), row = Math.floor((cy - Y * k) / cellH);
+        if (col < 0 || col >= cols || row < 0 || row >= rows) continue;
+        const index = row * cols + col;
+        if (dist - 0.05 < depth[index] && (packet[index] < 0 || packet[index] > j)) packet[index] = j;
+      }
+      ctx.clearRect(0, 0, size, size);
+      const ox0 = (size - cols * cellW) / 2, oy0 = (size - rows * cellH) / 2;
+      const buckets = new Map();
+      for (let index = 0; index < cols * rows; index++) {
+        let color, glyph;
+        if (packet[index] >= 0) {
+          const v = 1 - packet[index] / TRAIL.length;
+          color = `rgb(${Math.round(150 * v + 60)} ${Math.round(255 * v)} ${Math.round(185 * v + 40)})`; glyph = TRAIL[packet[index]];
+        } else if (lit[index] >= 0) {
+          const v = lit[index], ink = 35 + v * 220, mix = (c) => Math.round((ink * 0.38 + GREEN[c] * v * 0.62) / 6) * 6;
+          color = `rgb(${mix(0)} ${mix(1)} ${mix(2)})`; glyph = RAMP[Math.max(1, Math.round(v * (RAMP.length - 1)))];
+        } else continue;
+        let list = buckets.get(color);
+        if (!list) buckets.set(color, list = []);
+        list.push(ox0 + (index % cols + 0.5) * cellW, oy0 + (Math.floor(index / cols) + 0.5) * cellH, glyph);
+      }
+      for (const [color, list] of buckets) {
+        ctx.fillStyle = color;
+        for (let i = 0; i < list.length; i += 3) ctx.fillText(list[i + 2], list[i], list[i + 1]);
+      }
+    }
+    function loop(now) {
+      raf = requestAnimationFrame(loop);
+      if (now - last < 33) return;
+      last = now;
+      draw(now - start);
+    }
+    function sync() {
+      cancelAnimationFrame(raf);
+      if (reduce.matches || !on || document.hidden) draw(1500);
+      else raf = requestAnimationFrame(loop);
+    }
+    resize(); draw(1500);
+    new ResizeObserver(() => { resize(); draw(performance.now() - start); }).observe(canvas);
+    if ("IntersectionObserver" in window) new IntersectionObserver(([entry]) => { on = entry.isIntersecting; sync(); }).observe(canvas);
+    document.addEventListener("visibilitychange", sync);
+    reduce.addEventListener("change", sync);
+    if (document.fonts) document.fonts.ready.then(() => { resize(); sync(); });
+  })();
 
   /* Demo links open the mail app; when the page gets focus back, the link would still show its
      focus ring. A mouse click drops focus; keyboard activation (detail 0) keeps it. */
