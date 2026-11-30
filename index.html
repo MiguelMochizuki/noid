@@ -411,7 +411,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   /* How it works: steps scroll by while the app mockup stays pinned and follows them. */
   .story-grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(32px, 5vw, 80px); }
   .story-steps { grid-column: 1; grid-row: 1; padding: 16svh 0 24svh; list-style: none; }
-  .story-step { display: flex; flex-direction: column; justify-content: center; min-height: 64svh; opacity: .3; transition: opacity .5s var(--ease); }
+  /* Each step fills the space under the header, so when one is centered its neighbours are off screen. */
+  .story-step { display: flex; flex-direction: column; justify-content: center; min-height: calc(100svh - 74px); opacity: .3; transition: opacity .5s var(--ease); }
   .story-step.is-active { opacity: 1; }
   .step-index { color: var(--muted); font: 11px/1.4 var(--font-mono); letter-spacing: .08em; }
   .story-step h3 { margin-top: 14px; font-size: clamp(24px, 2.6vw, 34px); font-weight: 500; line-height: 1.15; letter-spacing: -.035em; }
