@@ -541,8 +541,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .agent-log { min-height: 3.4em; margin-top: auto; padding-top: 12px; border-top: 1px dashed var(--line-strong); color: var(--agent); font: 11px/1.6 var(--font-mono); overflow-wrap: anywhere; }
   .agent-log::before { content: "› "; color: var(--quiet); }
 
-  /* Control: one bordered bento (3 + 2 cells) with a ring seal per guarantee, after the
-     "Enterprise ready" block on tako.ai. Tone is green, or orange for what Noid refuses. */
+  /* Control: one bordered bento (3 + 2 cells) after the "Enterprise ready" block on tako.ai,
+     with a small animated product component per guarantee. Tone is green, or orange for what
+     Noid refuses. */
   #controle { position: relative; }
   #controle::before { content: ""; position: absolute; z-index: -1; top: calc(clamp(96px, 12vw, 168px) - 90px); left: 50%; width: min(1000px, 100%); height: 320px; transform: translateX(-50%); background: radial-gradient(ellipse 50% 60% at 50% 0%, rgb(82 196 122 / 13%), transparent 75%); pointer-events: none; }
   .split-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 24px 48px; }
@@ -556,35 +557,164 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .guard h3 b { color: #fff; font-weight: 600; }
   .status { display: inline-flex; flex: none; align-items: center; gap: 6px; padding: 3px 10px; border: 1px solid rgb(var(--tone) / 35%); border-radius: 999px; background: rgb(var(--tone) / 10%); color: rgb(var(--tone)); font-size: 11px; font-weight: 600; line-height: 1.5; white-space: nowrap; }
   .status::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; box-shadow: 0 0 6px currentColor; }
-  .seal-panel {
+  .guard > p { color: var(--muted); font-size: 13.5px; line-height: 1.55; }
+
+  /* Each cell shows a small working piece of the product. Loops run only while the bento is on
+     screen (.is-live); without motion each component rests in a readable state. */
+  .ui-panel {
+    position: relative;
     display: grid;
     place-items: center;
-    height: 176px;
+    height: 236px;
+    padding: 16px;
+    overflow: hidden;
     border: 1px solid var(--line);
     border-radius: 14px;
     background:
-      radial-gradient(circle at 50% 50%, rgb(var(--tone) / 7%), transparent 55%),
+      radial-gradient(circle at 50% 55%, rgb(var(--tone) / 8%), transparent 62%),
       radial-gradient(rgb(255 255 255 / 5%) 1px, transparent 1.3px) 0 0 / 14px 14px,
       #0d0d0d;
   }
-  .seal { position: relative; width: 116px; height: 116px; }
-  .seal svg { display: block; width: 100%; height: 100%; overflow: visible; fill: none; }
-  .seal-inner { stroke: rgb(255 255 255 / 7%); stroke-width: 1; }
-  .seal-track { stroke: rgb(var(--tone) / 14%); stroke-width: 1.5; }
-  .seal-ring { stroke: rgb(var(--tone) / 85%); stroke-width: 1.5; filter: drop-shadow(0 0 5px rgb(var(--tone) / 45%)); }
-  .seal-dot { fill: rgb(var(--tone)); filter: drop-shadow(0 0 4px rgb(var(--tone))); }
-  .seal-orbit { transform-origin: 60px 60px; }
-  .seal-countdown { stroke-dasharray: 100; stroke-dashoffset: 18; stroke-linecap: round; transform: rotate(-90deg); transform-origin: 60px 60px; }
-  .seal-label { position: absolute; inset: 0; display: grid; place-content: center; gap: 4px; text-align: center; }
-  .seal-label b { color: #fff; font-size: 18px; font-weight: 500; line-height: 1.1; letter-spacing: -.03em; }
-  .seal-label span { color: var(--quiet); font: 9.5px/1.2 var(--font-mono); letter-spacing: .2em; text-transform: uppercase; }
-  .guard > p { color: var(--muted); font-size: 13.5px; line-height: 1.55; }
+  .ui-card { position: relative; width: min(100%, 300px); padding: 12px 14px; border: 1px solid #2a2a2a; border-radius: 12px; background: linear-gradient(#171717, #121212); box-shadow: 0 24px 48px -24px #000, inset 0 1px rgb(255 255 255 / 4%); color: var(--ink-2); font-size: 12px; line-height: 1.45; }
+  .ui-head { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 11.5px; white-space: nowrap; }
+  .ui-head b { color: #fff; font-weight: 600; }
+  .ui-head time { margin-left: auto; color: var(--quiet); font: 10.5px var(--font-mono); }
+  .ui-title { display: block; margin-top: 9px; color: #fff; font-size: 14px; font-weight: 600; letter-spacing: -.01em; }
+  .ui-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+  .ui-chips span { padding: 1px 6px; border: 1px solid var(--line-strong); border-radius: 5px; color: var(--muted); font: 10.5px/1.5 var(--font-mono); }
+  .ui-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; }
+  .ui-seg { display: inline-flex; padding: 2px; border: 1px solid var(--line-strong); border-radius: 8px; background: #0e0e0e; }
+  .ui-seg span { padding: 2px 8px; border-radius: 6px; color: var(--quiet); font: 10.5px/1.5 var(--font-mono); }
+  .ui-seg .is-on { background: #282828; color: #fff; }
+  .ui-btn { position: relative; display: inline-grid; padding: 5px 12px; border: 1px solid #fff; border-radius: 8px; background: #fff; color: #111; font-size: 12px; font-weight: 600; line-height: 1.4; }
+  .ui-btn > span:not(.ui-cursor) { grid-area: 1 / 1; text-align: center; white-space: nowrap; }
+  .ui-btn .lbl-b { opacity: 0; }
+  .ui-btn-ghost { margin-left: auto; padding: 3px 10px; border-color: var(--line-strong); background: transparent; color: #fff; font-size: 11px; }
+  .ui-note { display: flex; align-items: center; gap: 6px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line-strong); color: var(--muted); font-size: 11.5px; white-space: nowrap; }
+  .ui-approve .ui-note { opacity: 0; }
+  .ui-cursor { position: absolute; z-index: 2; top: 50%; left: 50%; display: flex; align-items: flex-start; gap: 2px; opacity: 0; pointer-events: none; }
+  .ui-cursor svg { width: 15px; height: 15px; fill: #fff; stroke: #000; stroke-width: 1.4; stroke-linejoin: round; filter: drop-shadow(0 2px 3px rgb(0 0 0 / 60%)); }
+  .ui-cursor span { margin-top: 10px; padding: 1px 6px; border-radius: 999px; background: #fff; color: #000; font-size: 9.5px; font-weight: 700; }
+
+  /* Time limit */
+  .ui-live { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; color: var(--green); font-size: 10.5px; font-weight: 600; }
+  .ui-live::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 3px var(--green-soft); }
+  .ui-clock { margin-top: 10px; color: #fff; font: 500 30px/1 var(--font-mono); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .ui-clock small { margin-left: 8px; color: var(--muted); font-size: 11px; letter-spacing: 0; }
+  .ui-bar { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 3px; margin-top: 12px; }
+  .ui-bar i { height: 14px; border-radius: 2px; background: #242424; }
+  .ui-bar .on { background: rgb(82 196 122 / 70%); box-shadow: 0 0 6px rgb(82 196 122 / 30%); }
+  .ui-bar .now { background: var(--green); }
+  .ui-scale { display: flex; justify-content: space-between; margin-top: 6px; color: var(--quiet); font: 10px var(--font-mono); }
+
+  /* Reversal */
+  .ui-rules ol { display: grid; margin-top: 10px; list-style: none; font: 11px/1 var(--font-mono); }
+  .ui-rules li { position: relative; display: grid; grid-template-columns: 22px 44px 1fr; align-items: center; height: 26px; padding: 0 6px; overflow: hidden; border-radius: 6px; color: var(--ink-2); }
+  .ui-rules li code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ui-rules .n { color: var(--quiet); }
+  .act { font-weight: 600; }
+  .act.allow { color: var(--green); }
+  .act.block { color: var(--orange); }
+  .ui-rules .target { background: var(--orange-soft); }
+  .ui-rules .target::after { content: ""; position: absolute; top: 50%; right: 6px; left: 6px; height: 1px; background: rgb(255 142 55 / 85%); transform: scaleX(0); transform-origin: left; }
+  .ui-device { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line-strong); color: #fff; font: 11px var(--font-mono); }
+  .ui-flip { display: inline-grid; }
+  .ui-flip > * { grid-area: 1 / 1; justify-self: end; }
+  .ui-flip .b { opacity: 0; }
+
+  /* Protected assets (the resting state is the refusal) */
+  .ui-shield { display: grid; justify-items: center; gap: 12px; width: min(100%, 340px); }
+  .ui-request { display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px 5px 6px; border: 1px solid rgb(255 142 55 / 45%); border-radius: 999px; background: #151515; color: #fff; font-size: 12px; white-space: nowrap; box-shadow: 0 12px 24px -12px #000; }
+  .ui-request b { font-weight: 600; }
+  .ui-reject { overflow: hidden; color: var(--orange); font-size: 11px; font-weight: 600; }
+  .ui-asset { display: flex; align-items: center; gap: 12px; width: 100%; }
+  .ui-lock { display: grid; flex: none; place-items: center; width: 34px; height: 34px; border: 1px solid rgb(255 142 55 / 40%); border-radius: 10px; background: var(--orange-soft); color: var(--orange); }
+  .ui-lock svg { width: 16px; height: 16px; }
+  .ui-asset div { display: grid; min-width: 0; }
+  .ui-asset b { color: #fff; font-size: 13px; font-weight: 600; }
+  .ui-asset div span { color: var(--muted); font-size: 11px; }
+  .ui-asset .pill { margin-left: auto; align-self: center; }
+  .ui-route { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11.5px; }
+
+  /* Audit trail */
+  .ui-log { width: min(100%, 400px); padding: 10px 14px; }
+  .ui-log ol { list-style: none; }
+  .ui-log li { position: relative; display: grid; grid-template-columns: 14px 76px minmax(0, 1fr) auto; align-items: center; gap: 8px; height: 29px; font-size: 11.5px; }
+  .ui-log li i { justify-self: center; width: 8px; height: 8px; border-radius: 50%; background: var(--agent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--agent) 18%, transparent); }
+  .ui-log li:not(:last-child)::before { content: ""; position: absolute; top: 20px; left: 6.5px; width: 1px; height: 18px; background: var(--line-strong); }
+  .ui-log b { color: #fff; font-weight: 600; }
+  .ui-log span { overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
+  .ui-log time { color: var(--quiet); font: 10.5px var(--font-mono); }
+  .ui-log .ok { --agent: var(--green); }
+  .ui-log .ok b, .ui-log .ok span { color: var(--green); }
+
   @media (prefers-reduced-motion: no-preference) {
-    .js .guard.is-in .seal-orbit { animation: seal-orbit 9s linear infinite; animation-delay: calc(var(--d, 0) * -2.4s); }
-    .js .guard.is-in .seal-countdown { animation: seal-countdown 12s linear infinite; }
+    .js .guards.is-live .ui-approve .ui-cursor { animation: ui-cursor-approve 8s ease-in-out infinite; }
+    .js .guards.is-live .ui-btn-ok { animation: ui-btn-approve 8s ease infinite; }
+    .js .guards.is-live .ui-btn-ok .lbl-a { animation: ui-out 8s infinite; }
+    .js .guards.is-live .ui-btn-ok .lbl-b { animation: ui-in 8s infinite; }
+    .js .guards.is-live .ui-approve .ui-note { animation: ui-note-in 8s var(--ease) infinite; }
+    .js .guards.is-live .ui-bar .now { animation: ui-blink 1s steps(2, jump-none) infinite; }
+    .js .guards.is-live .ui-rules .ui-cursor { animation: ui-cursor-revert 9s ease-in-out infinite; }
+    .js .guards.is-live .ui-revert { animation: ui-press 9s infinite; }
+    .js .guards.is-live .ui-rules .target { animation: ui-row-out 9s var(--ease) infinite; }
+    .js .guards.is-live .ui-rules .target::after { animation: ui-strike 9s var(--ease) infinite; }
+    .js .guards.is-live .ui-flip .a { animation: ui-flip-out 9s infinite; }
+    .js .guards.is-live .ui-flip .b { animation: ui-flip-in 9s infinite; }
+    .js .guards.is-live .ui-request { animation: ui-request 7s var(--ease) infinite; }
+    .js .guards.is-live .ui-reject { animation: ui-reject 7s var(--ease) infinite; }
+    .js .guards.is-live .ui-asset { animation: ui-shake 7s infinite; }
+    .js .guards.is-live .ui-lock { animation: ui-lock 7s infinite; }
+    .js .guards.is-live .ui-route { animation: ui-route 7s var(--ease) infinite; }
+    .js .guards.is-live .ui-log li { animation: ui-log-in 9s var(--ease) infinite both; animation-delay: calc(var(--i) * .6s); }
   }
-  @keyframes seal-orbit { to { transform: rotate(360deg); } }
-  @keyframes seal-countdown { from { stroke-dashoffset: 0; } to { stroke-dashoffset: 92; } }
+  @keyframes ui-cursor-approve {
+    0%, 16% { opacity: 0; transform: translate(70px, 54px); }
+    26% { opacity: 1; transform: translate(70px, 54px); }
+    44% { opacity: 1; transform: translate(0, 0) scale(1); }
+    48% { transform: translate(0, 0) scale(.86); }
+    52% { transform: translate(0, 0) scale(1); }
+    66% { opacity: 1; transform: translate(10px, 8px); }
+    74%, 100% { opacity: 0; transform: translate(10px, 8px); }
+  }
+  @keyframes ui-btn-approve {
+    0%, 47% { border-color: #fff; background: #fff; color: #111; transform: none; }
+    49% { transform: scale(.93); }
+    52%, 90% { border-color: rgb(82 196 122 / 50%); background: rgb(82 196 122 / 16%); color: var(--green); transform: none; }
+    96%, 100% { border-color: #fff; background: #fff; color: #111; }
+  }
+  @keyframes ui-out { 0%, 49% { opacity: 1; } 52%, 90% { opacity: 0; } 96%, 100% { opacity: 1; } }
+  @keyframes ui-in { 0%, 49% { opacity: 0; } 52%, 90% { opacity: 1; } 96%, 100% { opacity: 0; } }
+  @keyframes ui-note-in { 0%, 54% { opacity: 0; transform: translateY(4px); } 60%, 88% { opacity: 1; transform: none; } 95%, 100% { opacity: 0; } }
+  @keyframes ui-blink { 50% { opacity: .25; } }
+  @keyframes ui-cursor-revert {
+    0%, 12% { opacity: 0; transform: translate(-64px, 74px); }
+    20% { opacity: 1; transform: translate(-64px, 74px); }
+    36% { opacity: 1; transform: translate(0, 0) scale(1); }
+    40% { transform: translate(0, 0) scale(.86); }
+    44% { transform: translate(0, 0) scale(1); }
+    58% { opacity: 1; transform: translate(-14px, 12px); }
+    66%, 100% { opacity: 0; transform: translate(-14px, 12px); }
+  }
+  @keyframes ui-press { 0%, 39% { background: transparent; transform: none; } 41% { background: #2a2a2a; transform: scale(.93); } 46%, 100% { background: transparent; transform: none; } }
+  @keyframes ui-strike { 0%, 42% { transform: scaleX(0); } 52%, 92% { transform: scaleX(1); } 100% { transform: scaleX(0); } }
+  @keyframes ui-row-out { 0%, 56% { height: 26px; opacity: 1; } 66%, 90% { height: 0; opacity: 0; } 98%, 100% { height: 26px; opacity: 1; } }
+  @keyframes ui-flip-out { 0%, 60% { opacity: 1; } 64%, 92% { opacity: 0; } 98%, 100% { opacity: 1; } }
+  @keyframes ui-flip-in { 0%, 60% { opacity: 0; } 64%, 92% { opacity: 1; } 98%, 100% { opacity: 0; } }
+  @keyframes ui-request {
+    0% { opacity: 0; transform: translateY(-28px); border-color: var(--line-strong); }
+    10% { opacity: 1; transform: translateY(-28px); border-color: var(--line-strong); }
+    32% { transform: translateY(10px); border-color: var(--line-strong); }
+    34% { border-color: rgb(255 142 55 / 45%); }
+    40% { transform: translateY(-6px); }
+    46%, 88% { opacity: 1; transform: none; border-color: rgb(255 142 55 / 45%); }
+    96%, 100% { opacity: 0; transform: none; }
+  }
+  @keyframes ui-reject { 0%, 33% { max-width: 0; opacity: 0; } 42%, 100% { max-width: 90px; opacity: 1; } }
+  @keyframes ui-shake { 0%, 32%, 46%, 100% { transform: none; } 35% { transform: translateX(-5px); } 38% { transform: translateX(4px); } 41% { transform: translateX(-2px); } }
+  @keyframes ui-lock { 0%, 31%, 62%, 100% { box-shadow: none; } 36% { box-shadow: 0 0 0 6px rgb(255 142 55 / 16%), 0 0 26px rgb(255 142 55 / 45%); } }
+  @keyframes ui-route { 0%, 48% { opacity: 0; transform: translateY(4px); } 56%, 88% { opacity: 1; transform: none; } 96%, 100% { opacity: 0; } }
+  @keyframes ui-log-in { 0% { opacity: 0; transform: translateY(6px); } 6%, 78% { opacity: 1; transform: none; } 86%, 100% { opacity: 0; transform: none; } }
 
   /* FAQ */
   .faq { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); gap: clamp(32px, 6vw, 96px); }
@@ -951,12 +1081,18 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           <h3><b>Aprovação humana</b> antes de qualquer mudança na rede.</h3>
           <span class="status">Sempre</span>
         </div>
-        <div class="seal-panel" aria-hidden="true">
-            <div class="seal">
-              <svg viewBox="0 0 120 120"><circle class="seal-inner" cx="60" cy="60" r="37" /><circle class="seal-ring" cx="60" cy="60" r="46" /><g class="seal-orbit"><circle class="seal-dot" cx="60" cy="106" r="3.2" /></g></svg>
-              <div class="seal-label"><b>Você</b><span>aprova</span></div>
+        <div class="ui-panel" aria-hidden="true">
+          <div class="ui-card ui-approve">
+            <div class="ui-head"><span class="agent-tag" data-agent="contencao">Contenção</span>pede aprovação<time>02:16</time></div>
+            <b class="ui-title">Conter cam-recepcao-02</b>
+            <div class="ui-chips"><span>vlan-30</span><span>porta 23</span><span>112 tentativas</span></div>
+            <div class="ui-foot">
+              <div class="ui-seg"><span>1 h</span><span class="is-on">4 h</span><span>24 h</span></div>
+              <span class="ui-btn ui-btn-ok"><span class="lbl-a">Aprovar</span><span class="lbl-b">✓ Aprovado</span><span class="ui-cursor"><svg viewBox="0 0 18 18"><path d="M3 2l11 6.5-5 1.2-2.4 4.8z" /></svg><span>Você</span></span></span>
             </div>
+            <div class="ui-note">Ana aprovou às 02:16 · prazo de 4 h</div>
           </div>
+        </div>
         <p>O agente recomenda. Quem isola é você.</p>
       </article>
       <article class="guard reveal" style="--d: 1">
@@ -964,12 +1100,15 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           <h3><b>Prazo de validade</b> em toda contenção aprovada.</h3>
           <span class="status">Automático</span>
         </div>
-        <div class="seal-panel" aria-hidden="true">
-            <div class="seal">
-              <svg viewBox="0 0 120 120"><circle class="seal-inner" cx="60" cy="60" r="37" /><circle class="seal-track" cx="60" cy="60" r="46" /><circle class="seal-ring seal-countdown" cx="60" cy="60" r="46" pathLength="100" /></svg>
-              <div class="seal-label"><b>4 h</b><span>restantes</span></div>
-            </div>
+        <div class="ui-panel" aria-hidden="true">
+          <div class="ui-card ui-ttl">
+            <div class="ui-head"><b>INC-0142</b>contida<span class="ui-live">ativa</span></div>
+            <div class="ui-clock" data-countdown="10032">02:47:12<small>restantes</small></div>
+            <div class="ui-bar"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on now"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+            <div class="ui-scale"><span>02:16 aprovada</span><span>06:16 expira</span></div>
+            <div class="ui-note"><span class="agent-tag" data-agent="expiracao">Expiração</span>desfaz a regra no fim</div>
           </div>
+        </div>
         <p>Quando vence, o agente Expiração desfaz a regra.</p>
       </article>
       <article class="guard reveal" style="--d: 2">
@@ -977,25 +1116,35 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           <h3><b>Reversão</b> em um clique, a qualquer momento.</h3>
           <span class="status">Disponível</span>
         </div>
-        <div class="seal-panel" aria-hidden="true">
-            <div class="seal">
-              <svg viewBox="0 0 120 120"><circle class="seal-inner" cx="60" cy="60" r="37" /><circle class="seal-ring" cx="60" cy="60" r="46" /><g class="seal-orbit"><circle class="seal-dot" cx="60" cy="106" r="3.2" /></g></svg>
-              <div class="seal-label"><b>1 clique</b><span>reverte</span></div>
-            </div>
+        <div class="ui-panel" aria-hidden="true">
+          <div class="ui-card ui-rules">
+            <div class="ui-head"><b>Firewall</b>regras ativas<span class="ui-btn ui-btn-ghost ui-revert"><span>Reverter</span><span class="ui-cursor"><svg viewBox="0 0 18 18"><path d="M3 2l11 6.5-5 1.2-2.4 4.8z" /></svg><span>Você</span></span></span></div>
+            <ol>
+              <li><span class="n">14</span><span class="act allow">allow</span><code>vlan-30 → dns</code></li>
+              <li class="target"><span class="n">15</span><span class="act block">block</span><code>10.0.30.42 → any</code></li>
+              <li><span class="n">16</span><span class="act allow">allow</span><code>vlan-50 → voip</code></li>
+            </ol>
+            <div class="ui-device"><span>cam-recepcao-02</span><span class="ui-flip"><span class="pill pill-threat a">isolada</span><span class="pill pill-safe b">online</span></span></div>
           </div>
-        <p>O dispositivo volta ao estado anterior.</p>
+        </div>
+        <p>A regra sai do firewall e a câmera volta ao ar.</p>
       </article>
       <article class="guard reveal" data-tone="threat" style="--d: 0">
         <div class="guard-top">
           <h3><b>Ativos protegidos</b> e identidades ambíguas nunca são contidos.</h3>
           <span class="status">Bloqueado</span>
         </div>
-        <div class="seal-panel" aria-hidden="true">
-            <div class="seal">
-              <svg viewBox="0 0 120 120"><circle class="seal-inner" cx="60" cy="60" r="37" /><circle class="seal-ring" cx="60" cy="60" r="46" /><g class="seal-orbit"><circle class="seal-dot" cx="60" cy="106" r="3.2" /></g></svg>
-              <div class="seal-label"><b>erp-01</b><span>protegido</span></div>
+        <div class="ui-panel" aria-hidden="true">
+          <div class="ui-shield">
+            <div class="ui-request"><span class="agent-tag" data-agent="contencao">Contenção</span><b>Conter erp-01</b><span class="ui-reject">✕ recusado</span></div>
+            <div class="ui-card ui-asset">
+              <span class="ui-lock"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><rect x="3" y="7" width="10" height="7" rx="2" /><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" /></svg></span>
+              <div><b>erp-01</b><span>Servidor ERP · vlan-10</span></div>
+              <span class="pill pill-threat">protegido</span>
             </div>
+            <div class="ui-route"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8h9m-4-4 4 4-4 4" /></svg>Enviado para revisão humana</div>
           </div>
+        </div>
         <p>O pedido é recusado e vai para revisão humana.</p>
       </article>
       <article class="guard reveal" style="--d: 1">
@@ -1003,12 +1152,17 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           <h3><b>Trilha de auditoria</b> com quem aprovou, a evidência e o resultado.</h3>
           <span class="status">Registrado</span>
         </div>
-        <div class="seal-panel" aria-hidden="true">
-            <div class="seal">
-              <svg viewBox="0 0 120 120"><circle class="seal-inner" cx="60" cy="60" r="37" /><circle class="seal-ring" cx="60" cy="60" r="46" /><g class="seal-orbit"><circle class="seal-dot" cx="60" cy="106" r="3.2" /></g></svg>
-              <div class="seal-label"><b>02:16</b><span>verificado</span></div>
-            </div>
+        <div class="ui-panel" aria-hidden="true">
+          <div class="ui-card ui-log">
+            <ol>
+              <li data-agent="correlacao" style="--i: 0"><i></i><b>Correlação</b><span>alerta recebido</span><time>02:14</time></li>
+              <li data-agent="triagem" style="--i: 1"><i></i><b>Triagem</b><span>parecer: conter por 4 h</span><time>02:15</time></li>
+              <li data-agent="voce" style="--i: 2"><i></i><b>Ana</b><span>aprovou a contenção</span><time>02:16</time></li>
+              <li data-agent="contencao" style="--i: 3"><i></i><b>Contenção</b><span>regra aplicada no firewall</span><time>02:16</time></li>
+              <li class="ok" style="--i: 4"><i></i><b>Verificado</b><span>câmera isolada, vizinha online</span><time>02:16</time></li>
+            </ol>
           </div>
+        </div>
         <p>Cada passo fica pronto para a revisão da equipe.</p>
       </article>
     </div>
@@ -2146,6 +2300,21 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   document.addEventListener("visibilitychange", syncHalo);
   reduce.addEventListener("change", syncHalo);
   if (document.fonts) document.fonts.ready.then(() => { sizeHalo(); syncHalo(); });
+
+  /* Control bento: its loops run only while it is on screen, and the time-limit clock ticks */
+  const guardGrid = document.querySelector(".guards");
+  const countdown = guardGrid.querySelector("[data-countdown]");
+  let remaining = Number(countdown?.dataset.countdown) || 0, countdownTimer = 0;
+  const clockText = (sec) => [Math.floor(sec / 3600), Math.floor(sec / 60) % 60, sec % 60].map((n) => String(n).padStart(2, "0")).join(":");
+  function guardsLive(on) {
+    guardGrid.classList.toggle("is-live", on);
+    clearInterval(countdownTimer);
+    if (!on || !countdown || reduce.matches) return;
+    countdownTimer = setInterval(() => { remaining = Math.max(0, remaining - 1); countdown.firstChild.textContent = clockText(remaining); }, 1000);
+  }
+  if ("IntersectionObserver" in window) {
+    new IntersectionObserver(([entry]) => guardsLive(entry.isIntersecting), { threshold: .1 }).observe(guardGrid);
+  }
 
   /* Agents: a relay that lights each agent in turn and types its latest log line */
   const agentList = document.querySelector(".agents");
