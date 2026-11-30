@@ -2214,7 +2214,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   const GREEN = "82 196 122", ORANGE = "255 142 55";
   const HAS_FILTER = Boolean(hctx) && "filter" in hctx;
   const pulses = [];
-  let hw = 0, hh = 0, mockBox = null, haloOn = false, haloRaf = 0, haloLast = 0, lastPulse = 0;
+  let hw = 0, hh = 0, mockBox = null, haloReach = HALO_REACH, haloOn = false, haloRaf = 0, haloLast = 0, lastPulse = 0;
   function sizeHalo() {
     if (!hctx) return;
     const box = halo.getBoundingClientRect(), m = mock.getBoundingClientRect(), dpr = Math.min(devicePixelRatio || 1, 2);
@@ -2222,8 +2222,13 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     halo.width = Math.round(hw * dpr); halo.height = Math.round(hh * dpr);
     hctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     hctx.font = `11px ${getComputedStyle(document.documentElement).getPropertyValue("--font-mono")}`;
-    hctx.textBaseline = "top";
+    hctx.textAlign = "center";
+    hctx.textBaseline = "middle";
     mockBox = { x: m.left - box.left, y: m.top - box.top, w: m.width, h: m.height, r: 20 };
+    // Reach no farther than the narrowest margin around the window, so the halo is the same
+    // thickness on every side even where the canvas is tighter (phones).
+    const margin = Math.min(mockBox.x, mockBox.y, hw - mockBox.x - mockBox.w, hh - mockBox.y - mockBox.h);
+    haloReach = Math.max(16, Math.min(HALO_REACH, margin - 6));
   }
   function drawHalo(t) {
     if (!hctx || !mockBox || !halo.width || !halo.height) return;
@@ -2231,19 +2236,22 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     while (pulses.length && t - pulses[0].t0 > 2800) pulses.shift();
     const cx = mockBox.x + mockBox.w / 2, cy = mockBox.y + mockBox.h / 2;
     const hx = mockBox.w / 2 - mockBox.r, hy = mockBox.h / 2 - mockBox.r;
-    const cols = Math.ceil(hw / HCELL_W), rows = Math.ceil(hh / HCELL_H);
+    // The grid is anchored on the window's center (a cell sits on it), so both sides of the
+    // window land on the same cell phase and the halo is symmetric.
+    const ox = cx - Math.ceil(cx / HCELL_W) * HCELL_W, oy = cy - Math.ceil(cy / HCELL_H) * HCELL_H;
+    const cols = Math.ceil((hw - ox) / HCELL_W) + 1, rows = Math.ceil((hh - oy) / HCELL_H) + 1;
     const buckets = new Map();
     for (let row = 0; row < rows; row++) {
       for (let col = 0; col < cols; col++) {
-        const px = col * HCELL_W + HCELL_W / 2, py = row * HCELL_H + HCELL_H / 2;
+        const px = ox + col * HCELL_W, py = oy + row * HCELL_H;
         // Signed distance to the window's rounded rectangle; only the outside ring is drawn.
         const qx = Math.abs(px - cx) - hx, qy = Math.abs(py - cy) - hy;
         const d = Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - mockBox.r;
-        if (d < 3 || d > HALO_REACH) continue;
+        if (d < 3 || d > haloReach) continue;
         const angle = Math.atan2(py - cy, px - cx);
         const wave = 0.5 + 0.5 * Math.sin(angle * 3 - t * 0.0011) * Math.sin(angle * 2 + t * 0.0007 + d * 0.06);
         const twinkle = 0.85 + 0.15 * Math.sin(t * 0.004 + ((col * 73856093) ^ (row * 19349663)) % 628 / 100);
-        let level = Math.exp(-d / 20) * (0.35 + 0.65 * wave) * twinkle * 1.25, pulse = 0, color = GREEN;
+        let level = Math.exp(-d / (haloReach / 2.5)) * (0.35 + 0.65 * wave) * twinkle * 1.25, pulse = 0, color = GREEN;
         for (const p of pulses) {
           const age = (t - p.t0) / 1000;
           const k = Math.exp(-((d - age * 42) ** 2) / 110) * Math.exp(-age * 1.1) * p.strength;
@@ -2255,7 +2263,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         const key = `rgb(${color} / ${(Math.round((0.14 + level * 0.82) * 20) / 20).toFixed(2)})`;
         let list = buckets.get(key);
         if (!list) buckets.set(key, list = []);
-        list.push(col * HCELL_W, row * HCELL_H, glyph);
+        list.push(px, py, glyph);
       }
     }
     for (const [fill, list] of buckets) {
