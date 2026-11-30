@@ -641,7 +641,13 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     .wordmark { font-size: 21px; }
     .site-nav { gap: 12px; font-size: 13px; }
     .nav-cta { padding-inline-start: 14px; gap: 10px; }
-    .hero { min-height: 640px; max-height: 900px; }
+    .hero { min-height: 640px; max-height: 900px; overflow-x: clip; }
+    /* Stacked headline: "Segurança é com" over the keyword, each line spanning the side margins.
+       JS sets the exact sizes (--prefix-size, --keyword-size); the vw values are the no-JS fallback.
+       The keyword is fitted to "agente"; the wider "a gente" may overflow while it is shown. */
+    .hero-copy { width: calc(100% - 40px); max-width: none; }
+    .headline-prefix { display: block; width: max-content; margin-inline: auto; font-size: var(--prefix-size, calc((100vw - 40px) * .138)); line-height: 1.15; letter-spacing: -.055em; }
+    .headline-keyword { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; width: 100%; font-size: var(--keyword-size, calc((100vw - 40px) * .334)); line-height: 1.05; letter-spacing: -.055em; }
     .profile p { font-size: 16px; }
     .content { width: calc(100% - 40px); padding: 70px 0 0; }
     .section, .cta-band, .site-footer { width: calc(100% - 40px); }
@@ -1107,6 +1113,24 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   splitWords(prefix, prefixLetters);
   splitWords(words.a, null);
 
+  // On phones the headline stacks (see the max-width: 600px CSS). Each line is sized so its
+  // text spans the copy width: measure at 100px, then scale. The keyword is fitted to
+  // "agente", the word that stays, so it ends centered between the side margins.
+  const headline = copy.querySelector("h1");
+  const stacked = matchMedia("(max-width: 600px)");
+  function fitHeadline() {
+    headline.style.removeProperty("--prefix-size");
+    headline.style.removeProperty("--keyword-size");
+    if (!stacked.matches) return;
+    headline.style.setProperty("--prefix-size", "100px");
+    headline.style.setProperty("--keyword-size", "100px");
+    const available = copy.clientWidth;
+    const prefixWidth = prefix.getBoundingClientRect().width, keywordWidth = words.b.getBoundingClientRect().width;
+    if (!available || !prefixWidth || !keywordWidth) return;
+    headline.style.setProperty("--prefix-size", `${(100 * available / prefixWidth).toFixed(2)}px`);
+    headline.style.setProperty("--keyword-size", `${(100 * available / keywordWidth).toFixed(2)}px`);
+  }
+
   // One-shot narrative, slowed down. Afterwards the network stays protected and keeps orbiting.
   const TAU = Math.PI * 2, SLOW = 1.35, ORBIT_MS = 32000, FRAME_MS = 1000 / 30;
   // The swap choreography is authored over 6.9 units and played WORD_SPEED times faster.
@@ -1223,6 +1247,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   }
 
   function layout() {
+    fitHeadline();
     width = stage.clientWidth; height = stage.clientHeight;
     const dpr = Math.min(devicePixelRatio || 1, 2);
     canvas.width = Math.round(width * dpr); canvas.height = Math.round(height * dpr);
@@ -1293,7 +1318,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const descent = metrics.fontBoundingBoxDescent || fontSize * 0.25;
     const xHeight = metrics.actualBoundingBoxAscent || fontSize * 0.5;
     const baseline = (lineBox - ascent - descent) / 2 + ascent;
-    copy.style.top = `${(center - (baseline - xHeight / 2 - lineBox / 2)).toFixed(1)}px`;
+    // A stacked (two-line) headline is centered as a block.
+    const offset = stacked.matches ? 0 : baseline - xHeight / 2 - lineBox / 2;
+    copy.style.top = `${(center - offset).toFixed(1)}px`;
   }
 
   // Background mesh: a dark, continuous grid in screen space. Rings press into it,
@@ -1606,11 +1633,17 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const fontSize = parseFloat(getComputedStyle(words.b).fontSize) || 60;
     auraReach = Math.max(40, fontSize * 1.05);
     // Letters light up in order of distance from "agente": the glow runs back along the sentence.
-    const reach = Math.max(1, wordRect.left - lineRect.left);
-    glowTargets = [{ el: words.b, delay: 0, fontSize, level: -1 }, ...prefixLetters.map(el => {
-      const rect = el.getBoundingClientRect(), distance = wordRect.left - (rect.left + rect.right) / 2;
-      return { el, delay: 0.12 + 0.7 * clamp(distance / reach), fontSize, level: -1 };
-    })];
+    // Stacked on phones, it rises from the center of "agente" into the line above.
+    const isStacked = stacked.matches;
+    const wordX = (wordRect.left + wordRect.right) / 2, wordY = (wordRect.top + wordRect.bottom) / 2;
+    const distanceOf = rect => isStacked
+      ? Math.hypot((rect.left + rect.right) / 2 - wordX, (rect.top + rect.bottom) / 2 - wordY)
+      : wordRect.left - (rect.left + rect.right) / 2;
+    const letterRects = prefixLetters.map(el => el.getBoundingClientRect());
+    const reach = isStacked ? Math.max(1, ...letterRects.map(distanceOf)) : Math.max(1, wordRect.left - lineRect.left);
+    const prefixSize = parseFloat(getComputedStyle(prefix).fontSize) || fontSize;
+    glowTargets = [{ el: words.b, delay: 0, fontSize, level: -1 }, ...prefixLetters.map((el, i) =>
+      ({ el, delay: 0.12 + 0.7 * clamp(distanceOf(letterRects[i]) / reach), fontSize: prefixSize, level: -1 }))];
   }
 
   // Flash, then settle to a soft glow that stays and breathes slightly.
