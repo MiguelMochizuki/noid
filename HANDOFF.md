@@ -237,3 +237,13 @@ uv venv .venv && uv pip install -e ".[dev]"
 ## Closing CTA without a frame
 
 - User request (2026-11-30): take the closing CTA out of its card and use a gradient. The band is now full-bleed with no border or radius; the ASCII field canvas is masked by two linear gradients (top/bottom and left/right), so it fades into the page on every edge. The dark center vignette behind the text stays. Checked in Chrome at 1384px and 390px: no horizontal overflow.
+
+## Closing CTA: a giant ASCII ring
+
+- User request (2026-11-30): make the closing CTA more detailed, as one giant ring with shading and motion like the hero rings. Then (mobile): hide the paragraph so the ring shows.
+- The `.cta-field` canvas now renders one lit torus with the hero's method: per-sample normals, the same light and specular terms, a depth buffer and the ` .:-=+*#%@` ramp, ink mixed with the shield green. Faint bands around the tube make the spin visible. Motion: spin around its own axis, a slow sway and a slight nod. Three green packets with fading trails run along the side of the tube that faces the camera. The ring casts an offset shadow (light from the top left) on a dim ASCII grid mesh that drifts.
+- Size: desktop rings are sized to 40% of the width per side and tilted so the outer height is about 80% of the band (taller padding, 160–260px). Phones size it to the height, more face on (cos 0.8), so its arcs pass above and below the copy and its sides run off screen. Samples are splatted over 2 × 2 cells so the near side has no gaps at this size.
+- Copy stays readable: ring and mesh light drop near the heading, paragraph and button (a quiet zone like the hero headline's), plus a lighter CSS center vignette. A bug where the full-width `.actions` row made the quiet zone cover the whole band was fixed by measuring the buttons; hidden elements are skipped.
+- Phones (≤600px) hide the CTA paragraph so the ring has room.
+- Edges still fade into the page (shorter masks: 12% top/bottom, 6% sides). Reduced motion draws one still frame. It renders at ~30fps only while on screen.
+- **Checks (Chrome):** 1384px desktop; draw cost median 5.2ms, p90 5.6ms per frame (measured with temporary timing, then removed; the automation window caps rAF at 30fps, so frame gaps can't show this). 390 × 780 and 320 × 640 iframes: arcs above and below the copy, no horizontal overflow.

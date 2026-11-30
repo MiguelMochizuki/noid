@@ -718,20 +718,20 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .faq details p { max-width: 62ch; padding-bottom: 22px; color: #aaa; font-size: 16px; line-height: 1.7; }
 
   /* Closing CTA, over a quiet ASCII field that echoes the hero mesh. */
-  /* Full-bleed, no frame: the ASCII field fades out on every edge into the page. */
-  .cta-band { position: relative; isolation: isolate; margin-top: clamp(64px, 8vw, 120px); padding: clamp(120px, 14vw, 200px) 24px; overflow: hidden; text-align: center; }
+  /* Full-bleed, no frame: a giant ASCII ring (drawn by the script) fades out on every edge. */
+  .cta-band { position: relative; isolation: isolate; margin-top: clamp(64px, 8vw, 120px); padding: clamp(160px, 18vw, 260px) 24px; overflow: hidden; text-align: center; }
   .cta-field {
     position: absolute;
     inset: 0;
     z-index: -2;
     width: 100%;
     height: 100%;
-    -webkit-mask-image: linear-gradient(to bottom, transparent, #000 28%, #000 72%, transparent), linear-gradient(to right, transparent, #000 14%, #000 86%, transparent);
+    -webkit-mask-image: linear-gradient(to bottom, transparent, #000 12%, #000 88%, transparent), linear-gradient(to right, transparent, #000 6%, #000 94%, transparent);
     -webkit-mask-composite: source-in;
-    mask-image: linear-gradient(to bottom, transparent, #000 28%, #000 72%, transparent), linear-gradient(to right, transparent, #000 14%, #000 86%, transparent);
+    mask-image: linear-gradient(to bottom, transparent, #000 12%, #000 88%, transparent), linear-gradient(to right, transparent, #000 6%, #000 94%, transparent);
     mask-composite: intersect;
   }
-  .cta-band::after { content: ""; position: absolute; inset: 0; z-index: -1; background: radial-gradient(ellipse 55% 60% at 50% 50%, rgb(0 0 0 / 88%) 35%, transparent 100%); }
+  .cta-band::after { content: ""; position: absolute; inset: 0; z-index: -1; background: radial-gradient(ellipse 34% 30% at 50% 50%, rgb(0 0 0 / 70%) 25%, transparent 100%); }
   .cta-band h2 { max-width: 17ch; margin-inline: auto; }
   .cta-band p { max-width: 50ch; margin: 18px auto 0; color: #bdbdbd; font-size: 17px; line-height: 1.6; }
   .cta-band .actions { justify-content: center; margin-top: 32px; }
@@ -794,6 +794,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     .content { width: calc(100% - 40px); padding: 70px 0 0; }
     .section, .site-footer { width: calc(100% - 40px); }
     .section-head > p, .cta-band p { font-size: 16px; }
+    .cta-band { padding: 200px 20px; }
+    /* The ring needs the room on phones; the heading and the button carry the message. */
+    .cta-band p { display: none; }
     .agents { grid-template-columns: minmax(0, 1fr); }
     .agent:last-child { grid-column: auto; }
     .guard { padding: 20px; }
@@ -2343,36 +2346,159 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     new IntersectionObserver(([entry]) => relay(entry.isIntersecting && !document.hidden), { threshold: .25 }).observe(agentList);
   }
 
-  /* Closing CTA: a quiet ASCII field with a green ring, echoing the hero mesh */
-  const field = document.querySelector(".cta-field"), fctx = field.getContext("2d");
+  /* Closing CTA: one giant ASCII ring, rendered like the hero rings (a lit torus, a depth buffer
+     and the same glyph ramp), slowly spinning, swaying and nodding. Three green packets run along
+     it, and it casts an offset shadow on a dim ASCII mesh behind it. Its light drops behind the
+     copy so the text stays readable. */
+  const band = document.querySelector(".cta-band");
+  const field = band.querySelector(".cta-field"), fctx = field.getContext("2d");
   if (!fctx) return;
-  const GLYPHS = " .:-=+*";
-  const CELL_W = 14, CELL_H = 20;
-  let fw = 0, fh = 0, fieldOn = false, fieldRaf = 0, fieldLast = 0, fieldStart = performance.now();
+  const RING_RAMP = " .:-=+*#%@", PACKET_GLYPHS = "@##**++::..";
+  const MAJOR = 1, MINOR = 0.21, EYE = 6, SHIELD_RGB = [82, 196, 122];
+  // Torus samples in the ring's own frame: position, normal and the angle around the ring.
+  const TORUS_STRIDE = 7;
+  const torus = (() => {
+    const out = [], U = 520, V = 56;
+    for (let u = 0; u < U; u++) {
+      const a = u / U * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
+      for (let v = 0; v < V; v++) {
+        const b = v / V * Math.PI * 2, cb = Math.cos(b), sb = Math.sin(b);
+        out.push((MAJOR + MINOR * cb) * ca, (MAJOR + MINOR * cb) * sa, MINOR * sb, cb * ca, cb * sa, sb, a);
+      }
+    }
+    return new Float32Array(out);
+  })();
+  let fw = 0, fh = 0, cols = 0, rows = 0, cellW = 6, cellH = 12, scaleK = 1, tilt = 1, cx = 0, cy = 0;
+  let depthBuf, value, kind, packetAge, shadow, quietFade;
+  let fieldOn = false, fieldRaf = 0, fieldLast = 0, fieldStart = performance.now();
+  const smoothstep = (x) => { const c = Math.min(1, Math.max(0, x)); return c * c * (3 - 2 * c); };
   function sizeField() {
     const box = field.getBoundingClientRect(), dpr = Math.min(devicePixelRatio || 1, 2);
     fw = box.width; fh = box.height;
+    if (!fw || !fh) return;
     field.width = Math.round(fw * dpr); field.height = Math.round(fh * dpr);
     fctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    fctx.font = `12px ${getComputedStyle(document.documentElement).getPropertyValue("--font-mono")}`;
+    const font = fw < 600 ? 8 : 10;
+    fctx.font = `${font}px "SFMono-Regular", Consolas, "Liberation Mono", monospace`;
     fctx.textBaseline = "top";
+    cellW = fctx.measureText("M").width; cellH = font * 1.18;
+    cols = Math.ceil(fw / cellW); rows = Math.ceil(fh / cellH);
+    const cells = cols * rows;
+    depthBuf = new Float32Array(cells); value = new Float32Array(cells); kind = new Uint8Array(cells);
+    packetAge = new Uint8Array(cells); shadow = new Uint8Array(cells); quietFade = new Float32Array(cells);
+    // Desktop: size the ring to the width, clear of the faded edges, and tilt it so its outer
+    // height is about 80% of the band. Phones: size it to the height, seen more face on, so its
+    // arcs pass above and below the copy and its sides run off the screen.
+    const span = MAJOR + MINOR;
+    if (fw < 600) {
+      tilt = Math.acos(0.8);
+      scaleK = fh * 0.42 / (span * 0.8);
+    } else {
+      scaleK = fw * 0.4 / span;
+      tilt = Math.acos(Math.min(0.8, Math.max(0.35, fh * 0.4 / (span * scaleK))));
+    }
+    cx = fw / 2; cy = fh / 2;
+    // Quiet zone around the copy, like the hero's headline falloff.
+    // The buttons, not the full-width .actions row, bound the quiet zone.
+    // Hidden elements (the paragraph on phones) report an empty box and are left out.
+    const rects = [...band.querySelectorAll("h2, p, .actions > *")].map((el) => el.getBoundingClientRect()).filter((r) => r.width && r.height);
+    const l = Math.min(...rects.map((r) => r.left)) - box.left - 12, r = Math.max(...rects.map((r) => r.right)) - box.left + 12;
+    const t = Math.min(...rects.map((r) => r.top)) - box.top - 10, bt = Math.max(...rects.map((r) => r.bottom)) - box.top + 10;
+    for (let row = 0; row < rows; row++) for (let col = 0; col < cols; col++) {
+      const px = (col + 0.5) * cellW, py = (row + 0.5) * cellH;
+      quietFade[row * cols + col] = smoothstep(Math.hypot(Math.max(l - px, 0, px - r), Math.max(t - py, 0, py - bt)) / 70);
+    }
   }
-  function drawField(t) {
+  // Spin around the ring's own axis, a slow sway and a slight nod over the base tilt.
+  function ringMatrix(sec) {
+    const phi = sec * 0.18, psi = Math.sin(sec * 0.23) * 0.2, th = -(tilt + Math.sin(sec * 0.31) * 0.06);
+    const cp = Math.cos(phi), sp = Math.sin(phi), cs = Math.cos(psi), ss = Math.sin(psi), ct = Math.cos(th), st = Math.sin(th);
+    // Rx(th) · Ry(psi) · Rz(phi)
+    return [
+      cs * cp, -cs * sp, ss,
+      st * ss * cp + ct * sp, -st * ss * sp + ct * cp, -st * cs,
+      -ct * ss * cp + st * sp, ct * ss * sp + st * cp, ct * cs,
+    ];
+  }
+  function drawField(ms) {
+    if (!cols || !fw || !fh) return;
+    const sec = ms / 1000, M = ringMatrix(sec);
+    depthBuf.fill(Infinity); kind.fill(0); shadow.fill(0);
+    // Shadow: the silhouette, offset down and right (light from the top left), on the mesh.
+    const shX = scaleK * 0.1, shY = scaleK * 0.2;
+    for (let s = 0; s < torus.length; s += TORUS_STRIDE * 3) {
+      const x = torus[s], y = torus[s + 1], z = torus[s + 2];
+      const X = M[0] * x + M[1] * y + M[2] * z, Y = M[3] * x + M[4] * y + M[5] * z, Z = M[6] * x + M[7] * y + M[8] * z;
+      const k = scaleK * EYE / (EYE - Z);
+      const col = Math.floor((cx + X * k + shX) / cellW), row = Math.floor((cy - Y * k + shY) / cellH);
+      if (col >= 0 && col < cols && row >= 0 && row < rows) shadow[row * cols + col] = 1;
+    }
+    // The lit torus, same light and ramp as the hero rings, with faint bands that show the spin.
+    for (let s = 0; s < torus.length; s += TORUS_STRIDE) {
+      const ox = torus[s + 3], oy = torus[s + 4], oz = torus[s + 5];
+      const nz = M[6] * ox + M[7] * oy + M[8] * oz;
+      if (nz < -0.2) continue;
+      const x = torus[s], y = torus[s + 1], z = torus[s + 2];
+      const X = M[0] * x + M[1] * y + M[2] * z, Y = M[3] * x + M[4] * y + M[5] * z, Z = M[6] * x + M[7] * y + M[8] * z;
+      const dist = EYE - Z, k = scaleK * EYE / dist;
+      const col = Math.floor((cx + X * k) / cellW), row = Math.floor((cy - Y * k) / cellH);
+      if (col < -1 || col >= cols || row < -1 || row >= rows) continue;
+      const nx = M[0] * ox + M[1] * oy + M[2] * oz, ny = M[3] * ox + M[4] * oy + M[5] * oz;
+      const diffuse = Math.max(0, -nx * 0.35 + ny * 0.55 + nz * 0.76);
+      const specular = Math.pow(Math.max(0, -nx * 0.19 + ny * 0.29 + nz * 0.94), 20);
+      const bands = 0.82 + 0.18 * (0.5 + 0.5 * Math.cos(torus[s + 6] * 18));
+      const lit = Math.min(1, (0.22 + diffuse * 0.55 + specular * 0.3) * bands);
+      // At this size samples are farther apart than cells, so each one covers 2 × 2 cells.
+      for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) {
+        const c = col + dx, r = row + dy;
+        if (c < 0 || c >= cols || r < 0 || r >= rows) continue;
+        const index = r * cols + c;
+        if (dist >= depthBuf[index]) continue;
+        depthBuf[index] = dist; kind[index] = 1; value[index] = lit;
+      }
+    }
+    // Packets on the side of the tube that faces the camera, with a fading trail.
+    for (let p = 0; p < 3; p++) {
+      for (let j = 0; j < PACKET_GLYPHS.length; j++) {
+        const a = sec * 0.35 + p * 2.094 - j * 0.026, x = Math.cos(a) * MAJOR, y = Math.sin(a) * MAJOR;
+        const X = M[0] * x + M[1] * y, Y = M[3] * x + M[4] * y, Z = M[6] * x + M[7] * y + MINOR * 1.05;
+        const dist = EYE - Z, k = scaleK * EYE / dist;
+        const col = Math.floor((cx + X * k) / cellW), row = Math.floor((cy - Y * k) / cellH);
+        if (col < 0 || col >= cols || row < 0 || row >= rows) continue;
+        const index = row * cols + col;
+        if (dist - 0.05 >= depthBuf[index] || (kind[index] === 2 && packetAge[index] <= j)) continue;
+        kind[index] = 2; packetAge[index] = j;
+      }
+    }
+    // Composite, batched by color. The mesh drifts and darkens under the shadow.
     fctx.clearRect(0, 0, fw, fh);
-    const cols = Math.ceil(fw / CELL_W), rows = Math.ceil(fh / CELL_H);
     const buckets = new Map();
-    for (let y = 0; y < rows; y++) {
-      for (let x = 0; x < cols; x++) {
-        const nx = (x - cols / 2) / (cols / 2), ny = (y - rows / 2) / (rows / 2);
-        const d = Math.hypot(nx, ny * .92);
-        const wave = (Math.sin(x * .21 + t * .0007) + Math.sin(y * .42 - t * .0011) + Math.sin((x + y) * .09 + t * .0005) + 3) / 6;
-        const ring = Math.exp(-((d - .8 - .035 * Math.sin(t * .0012 + x * .12)) ** 2) / .005);
-        const g = Math.min(GLYPHS.length - 1, Math.floor(wave * GLYPHS.length * .85 + ring * 3));
-        if (g <= 0) continue;
-        const key = ring > .3 ? `rgb(82 196 122 / ${(.25 + ring * .45).toFixed(2)})` : `rgb(255 255 255 / ${(.08 + wave * .14).toFixed(2)})`;
-        let list = buckets.get(key);
-        if (!list) buckets.set(key, list = []);
-        list.push(x * CELL_W, y * CELL_H, GLYPHS[g]);
+    const put = (color, col, row, char) => {
+      let list = buckets.get(color);
+      if (!list) buckets.set(color, list = []);
+      list.push(col * cellW, row * cellH, char);
+    };
+    for (let row = 0; row < rows; row++) {
+      const shift = Math.round(Math.sin(row * 0.13 + sec * 0.5) * 1.5);
+      for (let col = 0; col < cols; col++) {
+        const index = row * cols + col, quiet = quietFade[index];
+        if (kind[index] === 1) {
+          const v = value[index] * (0.16 + 0.84 * quiet);
+          const ink = 35 + v * 220, mixRgb = (c) => (Math.round((ink * 0.38 + SHIELD_RGB[c] * v * 0.62) / 6) * 6);
+          put(`rgb(${mixRgb(0)} ${mixRgb(1)} ${mixRgb(2)})`, col, row, RING_RAMP[Math.max(1, Math.round(v * (RING_RAMP.length - 1)))]);
+        } else if (kind[index] === 2) {
+          const j = packetAge[index], v = (1 - j / PACKET_GLYPHS.length) * (0.3 + 0.7 * quiet);
+          put(`rgb(${Math.round(150 * v)} ${Math.round(255 * v)} ${Math.round(185 * v)})`, col, row, PACKET_GLYPHS[j]);
+        } else {
+          const onX = ((col + shift) % 6 + 6) % 6 === 0, onY = row % 3 === 0;
+          if (!onX && !onY) continue;
+          const wave = 0.5 + 0.5 * Math.sin(col * 0.07 - sec * 0.6 + Math.sin(row * 0.11) * 2);
+          const shade = shadow[index] ? 1 : (shadow[index - 1] || shadow[index + 1] || shadow[index - cols] || shadow[index + cols]) ? 0.55 : 0;
+          const v = (0.06 + 0.09 * wave) * (1 - 0.9 * shade) * (0.35 + 0.65 * quiet);
+          if (v < 0.025) continue;
+          const lum = Math.round((24 + v * 300) / 4) * 4;
+          put(`rgb(${lum} ${lum} ${lum})`, col, row, onX && onY ? "+" : onY ? (wave > 0.85 ? "=" : "-") : (wave > 0.85 ? "|" : ":"));
+        }
       }
     }
     for (const [color, list] of buckets) {
@@ -2382,13 +2508,13 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   }
   function fieldLoop(now) {
     fieldRaf = requestAnimationFrame(fieldLoop);
-    if (now - fieldLast < 50) return;
+    if (now - fieldLast < 33) return;
     fieldLast = now;
     drawField(now - fieldStart);
   }
   function syncField() {
     cancelAnimationFrame(fieldRaf);
-    if (reduce.matches || !fieldOn || document.hidden) drawField(4000);
+    if (reduce.matches || !fieldOn || document.hidden) drawField(2000);
     else fieldRaf = requestAnimationFrame(fieldLoop);
   }
   sizeField();
