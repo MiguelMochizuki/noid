@@ -2568,11 +2568,11 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   addEventListener("resize", () => { layoutCursors(true); if (stepParam === null) sync(); });
   if (document.fonts) document.fonts.ready.then(() => layoutCursors(true));
 
-  /* Scrolling: free and native everywhere except the "como funciona" story. There, each
-     downward gesture (wheel, trackpad, ArrowDown, PageDown, Space) glides to the next step:
-     the window pinned and the caption centered under the header (on phones, just under the
-     pinned window). Arriving from above, the first downward gesture near the story lands on
-     step 1; past step 5 the page scrolls freely again. Scrolling is never locked: a new
+  /* Scrolling: from the hero to the end of the "como funciona" story, each downward gesture
+     (wheel, trackpad, ArrowDown, PageDown, Space) glides to the next stop: the intro, centered
+     under the header, then each story step with the window pinned and the caption centered
+     under the header (on phones, just under the pinned window). Past step 5 the page scrolls
+     freely again. Scrolling is never locked: a new
      downward gesture during a glide jumps to the glide's end and moves on (the story cuts the
      step's animation to its end state the same way); only the momentum tail of the gesture
      that started a glide is swallowed, so one trackpad flick moves one step, while a new push
@@ -2630,12 +2630,14 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       };
       glide = requestAnimationFrame(frame);
     }
-    // Inside the story (or just above step 1), glides down to the next step; false elsewhere,
-    // where the page scrolls freely.
+    // From the top of the page to the last story step, glides down to the next stop: the intro
+    // ("Do alerta à contenção…") and then each step. Past step 5 the page scrolls freely.
     function stepDown() {
-      const y = scrollY, steps = stepEls.map((_, i) => clampY(stepTarget(i)));
-      if (y < steps[0] - innerHeight * .85 || y >= steps[steps.length - 1] - 4) return false;
-      glideTo(steps.find((t) => t > y + 4));
+      const y = scrollY, stops = [named.sobre(), ...stepEls.map((_, i) => stepTarget(i))].map(clampY);
+      if (y >= stops[stops.length - 1] - 4) return false;
+      const next = stops.find((t) => t > y + 4);
+      if (next === undefined) return false;
+      glideTo(next);
       return true;
     }
     addEventListener("wheel", (event) => {
