@@ -795,7 +795,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     pointer-events: none;
     color: #fff;
     font: 700 31vw/1 var(--font-sans);
-    letter-spacing: .03em;
+    letter-spacing: -.055em;
     white-space: nowrap;
     text-shadow: 0 0 .06em rgb(255 255 255 / 58%), 0 0 .24em rgb(190 255 215 / 44%), 0 0 .6em rgb(82 196 122 / 35%), 0 0 1.1em rgb(82 196 122 / 17%);
     user-select: none;
@@ -2143,7 +2143,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
   /* Closing wordmark: fit the ink of "noid" to the page width (from the left edge of the n to
      the right edge of the d, kerning and letter spacing included) and end the block, which is the
-     last thing on the page, at the bottom of the letters. */
+     last thing on the page, at the letters' baseline. */
   (() => {
     const mark = document.querySelector(".footer-mark"), text = mark && mark.firstChild;
     const measure = document.createElement("canvas").getContext("2d");
@@ -2162,14 +2162,14 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       const k = document.documentElement.clientWidth / (inkRight - inkLeft);
       mark.style.fontSize = `${(100 * k).toFixed(2)}px`;
       mark.style.textIndent = `${(-inkLeft * k).toFixed(2)}px`;
-      // Lowest ink: the bowls of o and d dip just under the baseline.
-      const dip = Math.max(...[...text.data].map((c) => measure.measureText(c).actualBoundingBoxDescent)) * k;
       const probe = document.createElement("span");
       probe.style.cssText = "display:inline-block;width:0;height:0;vertical-align:baseline";
       mark.appendChild(probe);
       const baseline = probe.getBoundingClientRect().bottom, top = mark.getBoundingClientRect().top;
       probe.remove();
-      mark.style.height = `${(baseline + dip - top).toFixed(2)}px`;
+      // End at the baseline, where the stems of n, i and d stand; the round bowls of o and d dip a
+      // hair below it and are cut by the page edge, as a seated wordmark would be.
+      mark.style.height = `${(baseline - top).toFixed(2)}px`;
       // Bring the footer close: a fixed gap from its last line to the top of the tallest letter.
       const rise = Math.max(...[...text.data].map((c) => measure.measureText(c).actualBoundingBoxAscent)) * k;
       const footer = mark.previousElementSibling, width = document.documentElement.clientWidth;
