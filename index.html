@@ -523,9 +523,13 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .audit li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .audit time { margin-right: 8px; color: var(--quiet); }
   .audit .ok { color: var(--green); }
-  .cursors { position: absolute; inset: 0; z-index: 5; overflow: hidden; pointer-events: none; }
+  /* No z-index on the layer itself, so each cursor stacks against the approval popover (z 4):
+     agents pass under it, the operator's cursor stays on top of everything. */
+  .cursors { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
   .cursor { position: absolute; top: 0; left: 0; display: flex; align-items: flex-start; gap: 2px; opacity: 0; transition: transform 1s var(--ease), opacity .4s; will-change: transform; }
   .cursor.is-on { opacity: 1; }
+  .cursor { z-index: 3; }
+  .cursor[data-agent="voce"] { z-index: 6; }
   .cursor[data-agent="voce"] svg { width: 18px; height: 18px; }
   .cursor svg { width: 16px; height: 16px; fill: var(--agent); stroke: #000; stroke-width: 1.4; stroke-linejoin: round; filter: drop-shadow(0 2px 3px rgb(0 0 0 / 60%)); }
   .cursor span { margin-top: 11px; padding: 1px 7px; border-radius: 999px; background: var(--agent); color: #000; font-size: 10px; font-weight: 700; white-space: nowrap; box-shadow: 0 4px 10px rgb(0 0 0 / 50%); }
