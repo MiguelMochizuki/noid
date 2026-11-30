@@ -541,27 +541,50 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .agent-log { min-height: 3.4em; margin-top: auto; padding-top: 12px; border-top: 1px dashed var(--line-strong); color: var(--agent); font: 11px/1.6 var(--font-mono); overflow-wrap: anywhere; }
   .agent-log::before { content: "› "; color: var(--quiet); }
 
-  /* Control */
-  .guards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 56px; }
-  .guard { display: flex; flex-direction: column; gap: 24px; padding: 28px; border: 1px solid var(--line); border-radius: 20px; background: var(--surface); }
-  .guard h3 { font-size: 20px; font-weight: 600; line-height: 1.3; letter-spacing: -.02em; }
-  .guard p { margin-top: 8px; max-width: 46ch; color: #aaa; font-size: 15px; line-height: 1.65; }
-  .guard-visual { margin-top: auto; padding: 16px; border: 1px solid var(--line-strong); border-radius: 14px; background: var(--surface-2); color: var(--ink-2); font-size: 13px; line-height: 1.5; }
-  .guard-visual .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
-  .guard-visual .approve-ttl { margin-top: 10px; }
-  .guard-visual .approve-row { margin-top: 0; }
-  .guard-visual b { color: #fff; font-weight: 600; }
-  .guard-visual .muted { color: var(--muted); font-size: 12px; }
-  .ttl-bar { height: 4px; margin: 12px 0 8px; overflow: hidden; border-radius: 2px; background: var(--line-strong); }
-  .ttl-bar i { display: block; width: 72%; height: 100%; background: var(--green); }
-  .js .guard.is-in .ttl-bar i { animation: ttl 9s linear infinite; }
-  @keyframes ttl { from { width: 100%; } to { width: 8%; } }
-  .refused { border-color: rgb(255 142 55 / 35%); background: linear-gradient(var(--orange-soft), var(--orange-soft)), var(--surface-2); }
-  .refused b { color: var(--orange); }
-  .log-lines { display: grid; gap: 3px; color: var(--muted); font: 11.5px/1.55 var(--font-mono); list-style: none; }
-  .log-lines li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .log-lines time { margin-right: 10px; color: var(--quiet); }
-  .log-lines .ok { color: var(--green); }
+  /* Control: one bordered bento (3 + 2 cells) with a ring seal per guarantee, after the
+     "Enterprise ready" block on tako.ai. Tone is green, or orange for what Noid refuses. */
+  #controle { position: relative; }
+  #controle::before { content: ""; position: absolute; z-index: -1; top: calc(clamp(96px, 12vw, 168px) - 90px); left: 50%; width: min(1000px, 100%); height: 320px; transform: translateX(-50%); background: radial-gradient(ellipse 50% 60% at 50% 0%, rgb(82 196 122 / 13%), transparent 75%); pointer-events: none; }
+  .split-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 24px 48px; }
+  .split-head .btn { flex: none; }
+  .guards { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 1px; margin-top: 48px; overflow: hidden; border: 1px solid var(--line); border-radius: 20px; background: var(--line); }
+  .guard { --tone: 82 196 122; display: flex; flex-direction: column; gap: 18px; grid-column: span 2; padding: 24px; background: var(--surface); }
+  .guard:nth-child(n + 4) { grid-column: span 3; }
+  .guard[data-tone="threat"] { --tone: 255 142 55; }
+  .guard-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+  .guard h3 { max-width: 30ch; color: var(--muted); font-size: 14.5px; font-weight: 400; line-height: 1.5; letter-spacing: -.005em; }
+  .guard h3 b { color: #fff; font-weight: 600; }
+  .status { display: inline-flex; flex: none; align-items: center; gap: 6px; padding: 3px 10px; border: 1px solid rgb(var(--tone) / 35%); border-radius: 999px; background: rgb(var(--tone) / 10%); color: rgb(var(--tone)); font-size: 11px; font-weight: 600; line-height: 1.5; white-space: nowrap; }
+  .status::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; box-shadow: 0 0 6px currentColor; }
+  .seal-panel {
+    display: grid;
+    place-items: center;
+    height: 176px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background:
+      radial-gradient(circle at 50% 50%, rgb(var(--tone) / 7%), transparent 55%),
+      radial-gradient(rgb(255 255 255 / 5%) 1px, transparent 1.3px) 0 0 / 14px 14px,
+      #0d0d0d;
+  }
+  .seal { position: relative; width: 116px; height: 116px; }
+  .seal svg { display: block; width: 100%; height: 100%; overflow: visible; fill: none; }
+  .seal-inner { stroke: rgb(255 255 255 / 7%); stroke-width: 1; }
+  .seal-track { stroke: rgb(var(--tone) / 14%); stroke-width: 1.5; }
+  .seal-ring { stroke: rgb(var(--tone) / 85%); stroke-width: 1.5; filter: drop-shadow(0 0 5px rgb(var(--tone) / 45%)); }
+  .seal-dot { fill: rgb(var(--tone)); filter: drop-shadow(0 0 4px rgb(var(--tone))); }
+  .seal-orbit { transform-origin: 60px 60px; }
+  .seal-countdown { stroke-dasharray: 100; stroke-dashoffset: 18; stroke-linecap: round; transform: rotate(-90deg); transform-origin: 60px 60px; }
+  .seal-label { position: absolute; inset: 0; display: grid; place-content: center; gap: 4px; text-align: center; }
+  .seal-label b { color: #fff; font-size: 18px; font-weight: 500; line-height: 1.1; letter-spacing: -.03em; }
+  .seal-label span { color: var(--quiet); font: 9.5px/1.2 var(--font-mono); letter-spacing: .2em; text-transform: uppercase; }
+  .guard > p { color: var(--muted); font-size: 13.5px; line-height: 1.55; }
+  @media (prefers-reduced-motion: no-preference) {
+    .js .guard.is-in .seal-orbit { animation: seal-orbit 9s linear infinite; animation-delay: calc(var(--d, 0) * -2.4s); }
+    .js .guard.is-in .seal-countdown { animation: seal-countdown 12s linear infinite; }
+  }
+  @keyframes seal-orbit { to { transform: rotate(360deg); } }
+  @keyframes seal-countdown { from { stroke-dashoffset: 0; } to { stroke-dashoffset: 92; } }
 
   /* FAQ */
   .faq { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); gap: clamp(32px, 6vw, 96px); }
@@ -594,6 +617,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   @media (max-width: 1000px) {
     .agents { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .agent:last-child { grid-column: 1 / -1; }
+    .guards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .guard, .guard:nth-child(n + 4) { grid-column: auto; }
+    .guard:last-child { grid-column: 1 / -1; }
     .agent { min-height: 0; }
     .agent::after { display: none; }
   }
@@ -612,6 +638,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   @media (max-width: 640px) {
     .nav-link + .nav-link { display: none; }
     .guards { grid-template-columns: minmax(0, 1fr); }
+    .guard, .guard:nth-child(n + 4), .guard:last-child { grid-column: auto; }
     .mock-rail { display: none; }
     .board { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
     .col[data-col="review"] { display: none; }
@@ -640,7 +667,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     .section-head > p, .cta-band p { font-size: 16px; }
     .agents { grid-template-columns: minmax(0, 1fr); }
     .agent:last-child { grid-column: auto; }
-    .guard { padding: 24px; }
+    .guard { padding: 20px; }
+    .split-head .btn { display: none; }
     .cta-band { border-radius: 22px; }
   }
   @media (max-width: 480px) {
@@ -910,55 +938,78 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
   <!-- Control: the guardrails that keep a wrong action cheap. -->
   <section class="section" id="controle" aria-labelledby="control-title">
-    <div class="section-head reveal">
-      <h2 id="control-title">Autônomo para investigar. Sob o seu comando para agir.</h2>
-      <p>O Noid foi desenhado para que uma ação errada custe pouco: toda contenção é aprovada, tem prazo, pode ser desfeita e fica registrada.</p>
+    <div class="split-head reveal">
+      <div class="section-head">
+        <h2 id="control-title">Autônomo para investigar. Sob o seu comando para agir.</h2>
+        <p>O Noid foi desenhado para que uma ação errada custe pouco: toda contenção é aprovada, tem prazo, pode ser desfeita e fica registrada.</p>
+      </div>
+      <a class="btn" href="#perguntas">Perguntas frequentes <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3.5v9m-4-4 4 4 4-4" /></svg></a>
     </div>
     <div class="guards">
-      <article class="guard reveal">
-        <div>
-          <h3>Aprovação em toda ação de rede</h3>
-          <p>O agente investiga e recomenda sozinho. Isolar um dispositivo depende sempre de um operador.</p>
+      <article class="guard reveal" style="--d: 0">
+        <div class="guard-top">
+          <h3><b>Aprovação humana</b> antes de qualquer mudança na rede.</h3>
+          <span class="status">Sempre</span>
         </div>
-        <div class="guard-visual" aria-hidden="true">
-          <div class="row"><b>Conter cam-recepcao-02?</b><div class="approve-row"><span>Cancelar</span><span class="approve-ok">Aprovar</span></div></div>
-          <div class="approve-ttl">prazo <span>1 h</span><span class="is-on">4 h</span><span>24 h</span></div>
-        </div>
+        <div class="seal-panel" aria-hidden="true">
+            <div class="seal">
+              <svg viewBox="0 0 120 120"><circle class="seal-inner" cx="60" cy="60" r="37" /><circle class="seal-ring" cx="60" cy="60" r="46" /><g class="seal-orbit"><circle class="seal-dot" cx="60" cy="106" r="3.2" /></g></svg>
+              <div class="seal-label"><b>Você</b><span>aprova</span></div>
+            </div>
+          </div>
+        <p>O agente recomenda. Quem isola é você.</p>
       </article>
       <article class="guard reveal" style="--d: 1">
-        <div>
-          <h3>Prazo e reversão</h3>
-          <p>Toda contenção tem validade. Quando o prazo acaba, o agente Expiração desfaz a regra, e você pode reverter antes com um clique.</p>
+        <div class="guard-top">
+          <h3><b>Prazo de validade</b> em toda contenção aprovada.</h3>
+          <span class="status">Automático</span>
         </div>
-        <div class="guard-visual" aria-hidden="true">
-          <div class="row"><b>INC-0142 · contido</b><span class="audit-revert">Reverter</span></div>
-          <div class="ttl-bar"><i></i></div>
-          <span class="muted">expira em 3h59 · o agente Expiração desfaz a regra</span>
-        </div>
+        <div class="seal-panel" aria-hidden="true">
+            <div class="seal">
+              <svg viewBox="0 0 120 120"><circle class="seal-inner" cx="60" cy="60" r="37" /><circle class="seal-track" cx="60" cy="60" r="46" /><circle class="seal-ring seal-countdown" cx="60" cy="60" r="46" pathLength="100" /></svg>
+              <div class="seal-label"><b>4 h</b><span>restantes</span></div>
+            </div>
+          </div>
+        <p>Quando vence, o agente Expiração desfaz a regra.</p>
       </article>
-      <article class="guard reveal">
-        <div>
-          <h3>Ativos protegidos</h3>
-          <p>Servidores críticos e identidades ambíguas não são contidos. O pedido é recusado e vai para revisão humana.</p>
+      <article class="guard reveal" style="--d: 2">
+        <div class="guard-top">
+          <h3><b>Reversão</b> em um clique, a qualquer momento.</h3>
+          <span class="status">Disponível</span>
         </div>
-        <div class="guard-visual refused" aria-hidden="true">
-          <div class="row"><b>Contenção recusada</b><span class="pill pill-threat">ativo protegido</span></div>
-          <span class="muted">erp-01 está na lista de ativos protegidos. O incidente foi para revisão.</span>
+        <div class="seal-panel" aria-hidden="true">
+            <div class="seal">
+              <svg viewBox="0 0 120 120"><circle class="seal-inner" cx="60" cy="60" r="37" /><circle class="seal-ring" cx="60" cy="60" r="46" /><g class="seal-orbit"><circle class="seal-dot" cx="60" cy="106" r="3.2" /></g></svg>
+              <div class="seal-label"><b>1 clique</b><span>reverte</span></div>
+            </div>
+          </div>
+        <p>O dispositivo volta ao estado anterior.</p>
+      </article>
+      <article class="guard reveal" data-tone="threat" style="--d: 0">
+        <div class="guard-top">
+          <h3><b>Ativos protegidos</b> e identidades ambíguas nunca são contidos.</h3>
+          <span class="status">Bloqueado</span>
         </div>
+        <div class="seal-panel" aria-hidden="true">
+            <div class="seal">
+              <svg viewBox="0 0 120 120"><circle class="seal-inner" cx="60" cy="60" r="37" /><circle class="seal-ring" cx="60" cy="60" r="46" /><g class="seal-orbit"><circle class="seal-dot" cx="60" cy="106" r="3.2" /></g></svg>
+              <div class="seal-label"><b>erp-01</b><span>protegido</span></div>
+            </div>
+          </div>
+        <p>O pedido é recusado e vai para revisão humana.</p>
       </article>
       <article class="guard reveal" style="--d: 1">
-        <div>
-          <h3>Trilha de auditoria</h3>
-          <p>Cada passo guarda quem aprovou, qual evidência orientou a decisão e o resultado da ação.</p>
+        <div class="guard-top">
+          <h3><b>Trilha de auditoria</b> com quem aprovou, a evidência e o resultado.</h3>
+          <span class="status">Registrado</span>
         </div>
-        <div class="guard-visual" aria-hidden="true">
-          <ol class="log-lines">
-            <li><time>02:15</time>parecer: conter por 4 h · Triagem</li>
-            <li><time>02:16</time>aprovado por Ana, operadora</li>
-            <li><time>02:16</time>regra aplicada no firewall</li>
-            <li class="ok"><time>02:16</time>isolamento verificado ✓</li>
-          </ol>
-        </div>
+        <div class="seal-panel" aria-hidden="true">
+            <div class="seal">
+              <svg viewBox="0 0 120 120"><circle class="seal-inner" cx="60" cy="60" r="37" /><circle class="seal-ring" cx="60" cy="60" r="46" /><g class="seal-orbit"><circle class="seal-dot" cx="60" cy="106" r="3.2" /></g></svg>
+              <div class="seal-label"><b>02:16</b><span>verificado</span></div>
+            </div>
+          </div>
+        <p>Cada passo fica pronto para a revisão da equipe.</p>
       </article>
     </div>
   </section>
