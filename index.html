@@ -768,7 +768,18 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .footer-col h2 { margin-bottom: 12px; color: var(--quiet); font: 500 11px/1.4 var(--font-mono); letter-spacing: .12em; text-transform: uppercase; }
   .footer-col a { display: block; padding: 4px 0; color: var(--ink-2); font-size: 14px; overflow-wrap: anywhere; transition: color 150ms; }
   .footer-col a:hover { color: #fff; }
-  .footer-base { display: flex; flex-wrap: wrap; grid-column: 1 / -1; justify-content: space-between; gap: 12px; padding-top: 24px; border-top: 1px solid var(--line); color: var(--quiet); font: 12px/1.5 var(--font-mono); }
+  /* Closing wordmark: the plain "noid" filling the width at the very bottom, lit with the same
+     settled glow as the hero headline (white core, mint and green halo; see applyGlow). */
+  .footer-mark {
+    margin: clamp(24px, 4vw, 56px) 0 0;
+    color: #fff;
+    font: 700 clamp(120px, 36vw, 560px)/.74 var(--font-sans);
+    letter-spacing: -.065em;
+    text-align: center;
+    text-shadow: 0 0 .06em rgb(255 255 255 / 58%), 0 0 .24em rgb(190 255 215 / 44%), 0 0 .6em rgb(82 196 122 / 35%), 0 0 1.1em rgb(82 196 122 / 17%);
+    user-select: none;
+    padding: .12em 0 .02em;
+  }
 
   @media (max-width: 1000px) {
     .agents { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -1233,7 +1244,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 <footer class="site-footer">
   <div>
     <a class="wordmark" href="#inicio" aria-label="Noid — início">noid</a>
-    <p class="footer-tag">Agente autônomo de resposta defensiva para redes corporativas.</p>
+    <p class="footer-tag">Segurança é com agente.</p>
   </div>
   <nav class="footer-col" aria-labelledby="footer-product">
     <h2 id="footer-product">Produto</h2>
@@ -1247,8 +1258,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     <a data-demo href="mailto:bringel@withnoid.com?subject=Quero%20agendar%20uma%20demo%20do%20Noid">Agende uma demo</a>
     <a href="mailto:bringel@withnoid.com">bringel@withnoid.com</a>
   </div>
-  <div class="footer-base"><span>Segurança é com agente.</span></div>
 </footer>
+<p class="footer-mark" aria-hidden="true">noid</p>
 
 <script>
 (() => {
