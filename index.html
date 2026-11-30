@@ -326,6 +326,72 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .btn-primary:hover { border-color: #d7d7d7; background: #d7d7d7; color: #111; }
   .btn-icon { display: grid; place-items: center; width: 26px; height: 26px; flex: none; border: 1.5px solid #111; border-radius: 50%; background: transparent; color: #111; transition: background 150ms, color 150ms; }
 
+  /* Demo request: a medium dialog in the header's matte glass over a dimmed, lightly blurred page. */
+  .demo-dialog {
+    width: min(100% - 32px, 560px);
+    max-height: calc(100dvh - 32px);
+    margin: auto;
+    padding: 0;
+    overflow: auto;
+    border: 1px solid #353535;
+    border-radius: 24px;
+    background: rgb(28 28 28 / 96%);
+    color: var(--fg);
+    overscroll-behavior: contain;
+  }
+  @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .demo-dialog {
+      background:
+        linear-gradient(115deg, rgb(255 255 255 / 7%), rgb(255 255 255 / 2%) 55%, rgb(255 255 255 / 4%)),
+        rgb(24 24 24 / 62%);
+      -webkit-backdrop-filter: blur(22px) saturate(85%);
+      backdrop-filter: blur(22px) saturate(85%);
+    }
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    .demo-dialog { background: #1c1c1c; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  }
+  .demo-dialog::backdrop { background: rgb(0 0 0 / 55%); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
+  .demo-dialog[open] { animation: demo-in .28s var(--ease); }
+  .demo-dialog[open]::backdrop { animation: demo-fade .28s ease; }
+  @keyframes demo-in { from { opacity: 0; transform: translateY(10px) scale(.98); } }
+  @keyframes demo-fade { from { opacity: 0; } }
+  .demo-form { display: grid; gap: 20px; padding: clamp(22px, 4vw, 32px); }
+  .demo-form h2 { font-size: 24px; font-weight: 600; line-height: 1.2; letter-spacing: -.03em; }
+  .demo-form > header p { margin-top: 8px; color: var(--muted); font-size: 14.5px; line-height: 1.55; }
+  .demo-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  .demo-field { display: grid; gap: 7px; min-width: 0; }
+  .demo-field.is-wide { grid-column: 1 / -1; }
+  .demo-field span { color: var(--ink-2); font-size: 13px; font-weight: 500; }
+  .demo-field span small { color: var(--quiet); font-size: 12px; font-weight: 400; }
+  .demo-field input, .demo-field textarea {
+    width: 100%;
+    min-height: 44px;
+    padding: 10px 14px;
+    border: 1px solid var(--line-strong);
+    border-radius: 12px;
+    background: rgb(0 0 0 / 35%);
+    color: #fff;
+    font: inherit;
+    font-size: 15px;
+    transition: border-color 150ms;
+  }
+  .demo-field textarea { min-height: 96px; resize: vertical; line-height: 1.5; }
+  .demo-field input::placeholder, .demo-field textarea::placeholder { color: var(--quiet); }
+  .demo-field input:focus-visible, .demo-field textarea:focus-visible { border-color: var(--muted); outline: 2px solid var(--green); outline-offset: 1px; }
+  .demo-field input:user-invalid { border-color: rgb(255 142 55 / 70%); }
+  .demo-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+  .demo-actions .btn { cursor: pointer; font-family: inherit; }
+  .demo-actions .btn:not(.btn-primary) { padding-inline: 16px 20px; background: transparent; }
+  .demo-actions svg { width: 16px; height: 16px; }
+  .demo-done { display: grid; gap: 10px; padding: clamp(22px, 4vw, 32px); }
+  .demo-done[hidden], .demo-form[hidden] { display: none; }
+  .demo-done h2 { font-size: 24px; font-weight: 600; letter-spacing: -.03em; }
+  .demo-done p { color: var(--muted); font-size: 15px; line-height: 1.6; }
+  .demo-done .demo-actions { margin-top: 10px; }
+  @media (max-width: 560px) { .demo-fields { grid-template-columns: minmax(0, 1fr); } }
+  @media (prefers-reduced-motion: reduce) { .demo-dialog[open], .demo-dialog[open]::backdrop { animation: none; } }
+
   /* Reveal on scroll. Only hidden when JS runs, so the page reads fine without it. */
   .js .reveal { opacity: 0; transform: translateY(22px); transition: opacity .8s var(--ease), transform .8s var(--ease); transition-delay: calc(var(--d, 0) * 90ms); }
   .js .reveal.is-in { opacity: 1; transform: none; }
@@ -1284,6 +1350,32 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 </footer>
 <p class="footer-mark" aria-hidden="true">noid</p>
 
+<dialog class="demo-dialog" aria-labelledby="demo-title">
+  <form class="demo-form" method="dialog" novalidate>
+    <header>
+      <h2 id="demo-title">Agende uma demo</h2>
+      <p>Conte um pouco sobre você e a sua rede. Respondemos para combinar o melhor horário.</p>
+    </header>
+    <div class="demo-fields">
+      <label class="demo-field"><span>Nome</span><input name="nome" autocomplete="name" required></label>
+      <label class="demo-field"><span>Cargo</span><input name="cargo" autocomplete="organization-title" required></label>
+      <label class="demo-field"><span>Empresa</span><input name="empresa" autocomplete="organization" required></label>
+      <label class="demo-field"><span>E-mail</span><input name="email" type="email" autocomplete="email" required></label>
+      <label class="demo-field is-wide"><span>Telefone</span><input name="telefone" type="tel" autocomplete="tel" inputmode="tel" required></label>
+      <label class="demo-field is-wide"><span>Mensagem <small>(opcional)</small></span><textarea name="mensagem" rows="3" placeholder="Quantos dispositivos, que tipo de rede, o que quer ver na demo…"></textarea></label>
+    </div>
+    <div class="demo-actions">
+      <button class="btn" type="button" data-demo-close><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 8H3M7 4 3 8l4 4" /></svg>Voltar</button>
+      <button class="btn btn-primary" type="submit">Solicitar demo <span class="btn-icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4" /></svg></span></button>
+    </div>
+  </form>
+  <div class="demo-done" hidden>
+    <h2>Pedido pronto</h2>
+    <p>Abrimos o seu app de e-mail com o pedido preenchido. É só enviar e respondemos para combinar o horário.</p>
+    <div class="demo-actions"><button class="btn" type="button" data-demo-close><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 8H3M7 4 3 8l4 4" /></svg>Voltar ao site</button></div>
+  </div>
+</dialog>
+
 <script>
 (() => {
   const stage = document.getElementById("stage");
@@ -2220,6 +2312,41 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     if (event.detail > 0) link.blur();
   }));
 
+  /* Demo request dialog: every "Agende uma demo" button opens it (the FAQ's "Escreva para a
+     gente" stays a plain e-mail link). The site is static, so sending composes an e-mail to the
+     demo address with every field filled in, then the dialog says so. */
+  const demo = document.querySelector(".demo-dialog");
+  if (demo && typeof demo.showModal === "function") {
+    const form = demo.querySelector(".demo-form"), done = demo.querySelector(".demo-done");
+    const address = (document.querySelector("[data-demo]")?.getAttribute("href") || "").replace(/^mailto:/, "").split("?")[0];
+    const open = () => {
+      form.hidden = false; done.hidden = true;
+      demo.showModal();
+      document.documentElement.style.overflow = "hidden";
+      form.querySelector("input").focus();
+    };
+    demo.addEventListener("close", () => { document.documentElement.style.overflow = ""; });
+    demo.addEventListener("click", (event) => { if (event.target === demo) demo.close(); });
+    demo.querySelectorAll("[data-demo-close]").forEach((button) => button.addEventListener("click", () => demo.close()));
+    document.querySelectorAll("[data-demo]").forEach((link) => {
+      if (link.closest(".faq")) return;
+      link.addEventListener("click", (event) => { event.preventDefault(); open(); });
+    });
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      if (!form.reportValidity()) return;
+      const data = new FormData(form), get = (key) => String(data.get(key) || "").trim();
+      const body = [
+        `Nome: ${get("nome")}`, `Cargo: ${get("cargo")}`, `Empresa: ${get("empresa")}`,
+        `E-mail: ${get("email")}`, `Telefone: ${get("telefone")}`,
+        ...(get("mensagem") ? ["", get("mensagem")] : []),
+      ].join("\n");
+      location.href = `mailto:${address}?subject=${encodeURIComponent(`Pedido de demo do Noid: ${get("empresa")}`)}&body=${encodeURIComponent(body)}`;
+      form.hidden = true; done.hidden = false;
+      done.querySelector("button").focus();
+    });
+  }
+
   /* Reveal on scroll */
   const reveals = document.querySelectorAll(".reveal");
   if ("IntersectionObserver" in window) {
@@ -2487,7 +2614,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       return true;
     }
     addEventListener("wheel", (event) => {
-      if (event.ctrlKey || Math.abs(event.deltaY) < Math.abs(event.deltaX) || !event.deltaY) return;
+      if (event.ctrlKey || Math.abs(event.deltaY) < Math.abs(event.deltaX) || !event.deltaY || document.querySelector("dialog[open]")) return;
       // Telling a new push from the momentum of the last one, without waiting for the stream to
       // stop (a new push often starts while the momentum is still arriving): momentum only
       // decays, so a clear rise in the delta is a new push; a pause is one too; and a notched
@@ -2504,7 +2631,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       if (heldGesture) { event.preventDefault(); pushedAt = now; }
     }, { passive: false });
     addEventListener("keydown", (event) => {
-      if (event.altKey || event.ctrlKey || event.metaKey || event.target.closest?.("input, textarea, select, [contenteditable], summary, button")) return;
+      if (event.altKey || event.ctrlKey || event.metaKey || document.querySelector("dialog[open]") || event.target.closest?.("input, textarea, select, [contenteditable], summary, button")) return;
       const down = ["ArrowDown", "PageDown"].includes(event.key) || (event.key === " " && !event.shiftKey);
       if (!down) { if (["ArrowUp", "PageUp", "Home", " "].includes(event.key)) stopGlide(); return; }
       finishGlide();
