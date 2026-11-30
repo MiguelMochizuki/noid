@@ -208,9 +208,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     width: 24px;
     height: 24px;
     flex: none;
+    border: 1.5px solid #111;
     border-radius: 50%;
-    background: #111;
-    color: #fff;
+    background: transparent;
+    color: #111;
   }
 
   /* The scene frames the headline, rather than appearing in a separate block below it. */
@@ -318,7 +319,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .btn:hover { border-color: var(--muted); color: #fff; }
   .btn-primary { padding-inline: 20px 7px; border-color: var(--fg); background: var(--fg); color: #111; }
   .btn-primary:hover { border-color: #d7d7d7; background: #d7d7d7; color: #111; }
-  .btn-icon { display: grid; place-items: center; width: 32px; height: 32px; flex: none; border-radius: 50%; background: #111; color: #fff; }
+  .btn-icon { display: grid; place-items: center; width: 32px; height: 32px; flex: none; border: 1.5px solid #111; border-radius: 50%; background: transparent; color: #111; }
 
   /* Reveal on scroll. Only hidden when JS runs, so the page reads fine without it. */
   .js .reveal { opacity: 0; transform: translateY(22px); transition: opacity .8s var(--ease), transform .8s var(--ease); transition-delay: calc(var(--d, 0) * 90ms); }
