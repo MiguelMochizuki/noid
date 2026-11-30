@@ -270,15 +270,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
   .content { width: min(100% - 48px, 960px); margin: 0 auto; padding: 100px 0 60px; }
   .profile { display: flex; flex-wrap: wrap; align-items: center; gap: clamp(20px, 4vw, 48px); }
-  /* The Noid ring, as tall as the copy beside it (the script matches the copy's height while
-     both sit on one row; when the row wraps on phones it keeps this size). */
-  .profile-ring {
-    width: clamp(72px, 12vw, 120px);
-    aspect-ratio: 1;
-    flex: none;
-    border-radius: 50%;
-    background: radial-gradient(circle closest-side, transparent 69%, #174629 80%, #67e790 91%, #bcffd1 95%, #295c36 99%, transparent);
-  }
+  /* The Noid ring as a 3D donut of green dots, drawn and animated by the product script; it is
+     as tall as the copy beside it while both sit on one row (phones keep this size). */
+  .profile-ring { display: block; width: clamp(96px, 26vw, 140px); aspect-ratio: 1; flex: none; touch-action: pan-y; }
   .profile-copy { flex: 1 1 280px; }
   .profile h2 { font-size: clamp(36px, 4vw, 52px); font-weight: 500; line-height: 1.1; letter-spacing: -.035em; }
   .profile p { margin-top: 12px; max-width: 48ch; color: #bdbdbd; font-size: 17px; line-height: 1.6; }
@@ -884,12 +878,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   #como-funciona, #agentes, #controle, #perguntas { scroll-margin-top: 80px; }
   @media (prefers-reduced-motion: no-preference) {
     html { scroll-behavior: smooth; }
-    .profile-ring { animation: ring-breathe 4.8s ease-in-out infinite; }
-  }
-  @keyframes ring-breathe {
-    0%, 100% { transform: scale(.97, 1); }
-    42% { transform: translateY(-3px) scale(1.045, 1.025); }
-    72% { transform: translateY(-1px) scale(1.01, .99); }
   }
   @media (prefers-reduced-motion: reduce) {
     a { transition: none !important; }
@@ -937,7 +925,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
   <section class="content" id="sobre" aria-labelledby="about-title">
     <div class="profile">
-      <div class="profile-ring" aria-hidden="true"></div>
+      <canvas class="profile-ring" aria-hidden="true"></canvas>
       <div class="profile-copy">
         <h2 id="about-title">Do alerta à contenção. Com você no controle.</h2>
         <p class="sub"><strong>Agente autônomo de resposta defensiva para redes corporativas.</strong> Um alerta chega, o Noid investiga, identifica o dispositivo e propõe a contenção, com aprovação do operador e reversão.</p>
@@ -2054,18 +2042,121 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   const params = new URLSearchParams(location.search);
   const stepParam = params.has("step") ? Math.max(0, Math.min(5, Math.round(Number(params.get("step"))) || 0)) : null;
 
-  /* Intro ring: as tall as the copy beside it while both share a row. */
+  /* Intro ring: a donut of green dots. Rows of dots run around the tube; the silhouette is lit
+     (dots grow and brighten where the surface turns away from the eye), a wave band travels
+     over the surface, and the far side shows through faintly. Under the mouse the donut leans
+     toward the pointer and the dots around it ripple. It is as tall as the copy beside it
+     while both share a row. Static (no pointer effect) under reduced motion. */
   (() => {
-    const ring = document.querySelector(".profile-ring"), copy = document.querySelector(".profile-copy");
-    if (!ring || !copy) return;
-    function fitRing() {
-      ring.style.width = "";
-      const sameRow = Math.abs(ring.getBoundingClientRect().top + ring.offsetHeight / 2 - (copy.getBoundingClientRect().top + copy.offsetHeight / 2)) < copy.offsetHeight / 2;
-      if (sameRow) ring.style.width = `${copy.offsetHeight}px`;
+    const canvas = document.querySelector(".profile-ring"), copy = document.querySelector(".profile-copy");
+    const ctx = canvas && canvas.getContext("2d");
+    if (!ctx || !copy) return;
+    // Dense rows of dots around the tube (many dots along each row, rows spaced apart), like the
+    // latitude rows of a dotted globe.
+    const MAJOR = 1, MINOR = 0.38, EYE = 5.5, U = 200, V = 30;
+    const dots = [];
+    for (let i = 0; i < U; i++) for (let j = 0; j < V; j++) {
+      const u = i / U * Math.PI * 2, v = j / V * Math.PI * 2;
+      dots.push({ u, v, cu: Math.cos(u), su: Math.sin(u), cv: Math.cos(v), sv: Math.sin(v) });
     }
-    fitRing();
+    let size = 0, on = false, raf = 0, last = 0;
+    const pointer = { x: 0, y: 0, tx: 0, ty: 0, hover: 0, target: 0, sx: -1e3, sy: -1e3 };
+    const start = performance.now();
+    function fitRing() {
+      canvas.style.width = "";
+      const r = canvas.getBoundingClientRect(), c = copy.getBoundingClientRect();
+      if (Math.abs(r.top + r.height / 2 - (c.top + c.height / 2)) < c.height / 2) canvas.style.width = `${copy.offsetHeight}px`;
+    }
+    function resize() {
+      const dpr = Math.min(devicePixelRatio || 1, 2);
+      size = canvas.getBoundingClientRect().width;
+      if (!size) return;
+      canvas.width = canvas.height = Math.round(size * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    function draw(ms) {
+      if (!size) return;
+      const t = ms / 1000;
+      pointer.x += (pointer.tx - pointer.x) * 0.08; pointer.y += (pointer.ty - pointer.y) * 0.08;
+      pointer.hover += (pointer.target - pointer.hover) * 0.06;
+      // Base tilt shows the hole; the pointer leans it, and it spins slowly on its own axis.
+      const ax = 0.62 + Math.sin(t * 0.4) * 0.06 - pointer.y * 0.3, ay = pointer.x * 0.45 + Math.sin(t * 0.27) * 0.06, az = t * 0.22;
+      const cx = Math.cos(ax), sx = Math.sin(ax), cy = Math.cos(ay), sy = Math.sin(ay), cz = Math.cos(az), sz = Math.sin(az);
+      // M = Ry(ay) * Rx(ax) * Rz(az)
+      const m00 = cy * cz + sy * sx * sz, m01 = -cy * sz + sy * sx * cz, m02 = sy * cx;
+      const m10 = cx * sz, m11 = cx * cz, m12 = -sx;
+      const m20 = -sy * cz + cy * sx * sz, m21 = sy * sz + cy * sx * cz, m22 = cy * cx;
+      const scale = size * 0.4 / (MAJOR + MINOR), half = size / 2, unit = size / 300;
+      // The band sits on the top of the tube and slides toward the pointer's height on hover.
+      const bandBase = 1.2 + Math.sin(t * 0.3) * 0.25 - pointer.y * 0.9;
+      ctx.clearRect(0, 0, size, size);
+      const back = [], front = [];
+      for (const d of dots) {
+        // A slow swell along the tube and a travelling band, like the reference's wave.
+        const swell = 0.035 * Math.sin(3 * d.u + 2 * d.v - t * 1.4);
+        const r = MINOR + swell, ring = MAJOR + r * d.cv;
+        const px = ring * d.cu, py = ring * d.su, pz = r * d.sv;
+        const nx0 = d.cv * d.cu, ny0 = d.cv * d.su, nz0 = d.sv;
+        const X = m00 * px + m01 * py + m02 * pz, Y = m10 * px + m11 * py + m12 * pz, Z = m20 * px + m21 * py + m22 * pz;
+        const nx = m00 * nx0 + m01 * ny0 + m02 * nz0, ny = m10 * nx0 + m11 * ny0 + m12 * nz0, nz = m20 * nx0 + m21 * ny0 + m22 * nz0;
+        const k = scale * EYE / (EYE - Z);
+        let x = half + X * k, y = half - Y * k;
+        // Ripple around the pointer, pushed along the surface normal on screen.
+        if (pointer.hover > 0.01) {
+          const dist = Math.hypot(x - pointer.sx, y - pointer.sy), reach = size * 0.22;
+          if (dist < reach * 2.2) {
+            const push = pointer.hover * Math.exp(-(dist * dist) / (2 * reach * reach)) * Math.cos(dist / (size * 0.035) - t * 5) * size * 0.018;
+            x += nx * push; y -= ny * push;
+          }
+        }
+        const rim = Math.pow(1 - Math.abs(nz), 2.2);
+        // The band: a few rows around a centre that snakes along the ring and follows the pointer.
+        const centre = bandBase + 0.55 * Math.sin(2 * d.u + t * 0.8) + pointer.hover * 0.35 * Math.sin(d.u - pointer.x * 2 + t * 1.6);
+        let off = (d.v - centre) % (Math.PI * 2);
+        if (off > Math.PI) off -= Math.PI * 2; else if (off < -Math.PI) off += Math.PI * 2;
+        const lit = Math.exp(-(off * off) / (2 * 0.16 * 0.16));
+        const facing = nz > -0.05;
+        const level = (facing ? 0.22 : 0.08) + rim * (facing ? 0.78 : 0.3) + lit * (facing ? 0.55 : 0.15);
+        const radius = unit * (0.42 + rim * 0.85 + lit * 1.15) * (k / scale);
+        (facing ? front : back).push(x, y, radius, Math.min(1, level), lit);
+      }
+      for (const list of [back, front]) {
+        for (let i = 0; i < list.length; i += 5) {
+          const level = list[i + 3], lit = list[i + 4];
+          const g = Math.round(130 + 125 * level), rb = Math.round(40 + 150 * lit + 60 * level * level);
+          ctx.fillStyle = `rgb(${Math.min(200, rb)} ${g} ${Math.round(rb * 0.8 + 40 * level)} / ${(0.15 + 0.85 * level).toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(list[i], list[i + 1], list[i + 2], 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+    function loop(now) {
+      raf = requestAnimationFrame(loop);
+      if (now - last < 33) return;
+      last = now;
+      draw(now - start);
+    }
+    function sync() {
+      cancelAnimationFrame(raf);
+      if (reduce.matches || !on || document.hidden) draw(2000);
+      else raf = requestAnimationFrame(loop);
+    }
+    canvas.addEventListener("pointermove", (event) => {
+      if (reduce.matches) return;
+      const r = canvas.getBoundingClientRect();
+      pointer.sx = event.clientX - r.left; pointer.sy = event.clientY - r.top;
+      pointer.tx = pointer.sx / r.width * 2 - 1; pointer.ty = pointer.sy / r.height * 2 - 1;
+      pointer.target = 1;
+    });
+    canvas.addEventListener("pointerleave", () => { pointer.tx = 0; pointer.ty = 0; pointer.target = 0; });
+    fitRing(); resize(); draw(2000);
     new ResizeObserver(fitRing).observe(copy);
-    if (document.fonts) document.fonts.ready.then(fitRing);
+    new ResizeObserver(() => { resize(); draw(performance.now() - start); }).observe(canvas);
+    if ("IntersectionObserver" in window) new IntersectionObserver(([entry]) => { on = entry.isIntersecting; sync(); }).observe(canvas);
+    document.addEventListener("visibilitychange", sync);
+    reduce.addEventListener("change", sync);
+    if (document.fonts) document.fonts.ready.then(() => { fitRing(); resize(); sync(); });
   })();
 
   /* Closing wordmark: fit the ink of "noid" to the page width (from the left edge of the n to
