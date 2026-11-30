@@ -2415,13 +2415,27 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   reduce.addEventListener("change", syncHalo);
   if (document.fonts) document.fonts.ready.then(() => { sizeHalo(); syncHalo(); });
 
-  /* Control bento: its loops run only while it is on screen, and the time-limit clock ticks */
+  /* Control bento: each card plays its story once, the first time the grid is on screen, and
+     stops on the finished state (approved, rule reverted, request refused, trail complete).
+     The CSS keyframes loop back to the start, so each run is cut at the point where that
+     state is showing and held there. The time-limit clock ticks only while on screen. */
   const guardGrid = document.querySelector(".guards");
   const countdown = guardGrid.querySelector("[data-countdown]");
   let remaining = Number(countdown?.dataset.countdown) || 0, countdownTimer = 0;
   const clockText = (sec) => [Math.floor(sec / 3600), Math.floor(sec / 60) % 60, sec % 60].map((n) => String(n).padStart(2, "0")).join(":");
+  const HOLD = { "ui-log-in": 0.7, "ui-blink": null };
+  let guardsPlayed = false;
+  function playGuardsOnce() {
+    if (guardsPlayed) return;
+    guardsPlayed = true;
+    guardGrid.classList.add("is-live");
+    for (const animation of guardGrid.getAnimations({ subtree: true })) {
+      const hold = animation.animationName in HOLD ? HOLD[animation.animationName] : 0.8;
+      if (hold !== null) animation.effect.updateTiming({ iterations: hold, fill: "both" });
+    }
+  }
   function guardsLive(on) {
-    guardGrid.classList.toggle("is-live", on);
+    if (on) playGuardsOnce();
     clearInterval(countdownTimer);
     if (!on || !countdown || reduce.matches) return;
     countdownTimer = setInterval(() => { remaining = Math.max(0, remaining - 1); countdown.firstChild.textContent = clockText(remaining); }, 1000);
