@@ -234,7 +234,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .hero-copy {
     position: absolute;
     z-index: 1;
-    top: 53%;
+    top: 50%;
     left: 50%;
     transform: translate(-50%, -50%);
     width: max-content;
@@ -1442,7 +1442,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const phone = stacked.matches;
     scale = (phone ? width * 0.11 : width < 1000 ? width * 0.08 : Math.min(width * 0.11, height * 0.105)) * 14.5;
     spreadX = phone ? 0.36 : 0.47; spreadY = phone ? 0.3 : 0.43;
-    centerY = height * 0.53;
+    centerY = height * (phone ? 0.53 : 0.5);
     orbitA = width * spreadX * 10 / scale;
     orbitB = height * spreadY * 10 / scale;
     depth = new Float32Array(cols * rows);
