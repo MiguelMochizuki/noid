@@ -2573,13 +2573,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
      (wheel, trackpad, ArrowDown, PageDown, Space) glides to the next stop: the intro, centered
      under the header, then each story step with the window pinned and the caption centered
      under the header (on phones, just under the pinned window). Past step 5 the page scrolls
-     freely again. Scrolling is never locked: a new
-     downward gesture during a glide jumps to the glide's end and moves on (the story cuts the
+     freely again. Downward touch swipes on phones use the same stops. Scrolling is never
+     locked: a new downward gesture during a glide jumps to the glide's end and moves on (the story cuts the
      step's animation to its end state the same way); only the momentum tail of the gesture
      that started a glide is swallowed, so one trackpad flick moves one step, while a new push
      on top of that momentum (or the next notch of a wheel) moves on at once. Scrolling up is
-     always continuous (and stops a glide at once). In-page links glide to their section.
-     Touch scrolling is left alone. */
+     always continuous (and stops a glide at once). In-page links glide to their section. */
   if (stepParam === null) {
     const HEADER_BOTTOM = 74, GAP = 24, GESTURE_GAP = 110;
     const region = () => ({ top: HEADER_BOTTOM, height: innerHeight - HEADER_BOTTOM });
@@ -2633,14 +2632,40 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     }
     // From the top of the page to the last story step, glides down to the next stop: the intro
     // ("Do alerta à contenção…") and then each step. Past step 5 the page scrolls freely.
+    const stopList = () => [named.sobre(), ...stepEls.map((_, i) => stepTarget(i))].map(clampY);
+    const inStops = () => { const stops = stopList(); return scrollY < stops[stops.length - 1] - 4; };
     function stepDown() {
-      const y = scrollY, stops = [named.sobre(), ...stepEls.map((_, i) => stepTarget(i))].map(clampY);
+      const y = scrollY, stops = stopList();
       if (y >= stops[stops.length - 1] - 4) return false;
       const next = stops.find((t) => t > y + 4);
       if (next === undefined) return false;
       glideTo(next);
       return true;
     }
+    // Touch: the same stops for a downward swipe. The first move of a touch decides: a mostly
+    // vertical swipe toward the content below, while still above the last step, is held (the
+    // page does not scroll under the finger) and, if it travels far enough, glides to the next
+    // stop on release. An upward or sideways swipe, or any swipe past step 5, scrolls natively.
+    let touch = null;
+    addEventListener("touchstart", (event) => {
+      touch = event.touches.length === 1 && !document.querySelector("dialog[open]")
+        ? { x: event.touches[0].clientX, y: event.touches[0].clientY, mode: "" } : null;
+    }, { passive: true });
+    addEventListener("touchmove", (event) => {
+      if (!touch) return;
+      const point = event.touches[0], dx = point.clientX - touch.x, dy = touch.y - point.clientY;
+      if (!touch.mode) {
+        if (!dx && !dy) return;
+        touch.mode = dy > 0 && dy >= Math.abs(dx) && inStops() ? "step" : "free";
+        if (touch.mode === "free" && dy < 0) stopGlide();
+      }
+      if (touch.mode === "step" && event.cancelable) event.preventDefault();
+    }, { passive: false });
+    addEventListener("touchend", (event) => {
+      if (touch?.mode === "step" && touch.y - event.changedTouches[0].clientY > 24) { finishGlide(); stepDown(); }
+      touch = null;
+    }, { passive: true });
+    addEventListener("touchcancel", () => { touch = null; }, { passive: true });
     addEventListener("wheel", (event) => {
       if (event.ctrlKey || Math.abs(event.deltaY) < Math.abs(event.deltaX) || !event.deltaY || document.querySelector("dialog[open]")) return;
       // Telling a new push from the momentum of the last one, without waiting for the stream to
