@@ -1,0 +1,1 @@
+[{"at":"2026-11-28T16:07:34.918582","source":"audit","actor":"noid","event":"incident_opened","entity":"incident","entity_id":"3","detail":"Conexão fora do horário previsto"},{"at":"2026-11-28T16:07:34.918733","source":"audit","actor":"noid:auto-remediation","event":"auto_remediation_skipped","entity":"incident","entity_id":"3","detail":"Alerta fora do escopo da política"}]

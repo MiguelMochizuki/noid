@@ -1,0 +1,1 @@
+{"simulated":true,"connector":"sim","containment_paused":false,"notice":"","state":[{"rule_id":"sim-c9e985641618","segment":"iot-cam","ip":"10.20.30.41","action":"contain","applied_at":"2026-11-28T16:07:34.889864","applied_by":"noid:action-1","valid_until":"2026-11-28T16:12:34.887495","note":"incidente 1: Destino sinalizado pelo Noid"}]}

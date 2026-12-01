@@ -9,3 +9,6 @@ noid-demo.db
 .pytest_cache/
 .vercel
 .env*
+
+# Built site bundle (scripts/build-site.sh)
+dist/
