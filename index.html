@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Noid</title>
+<link rel="icon" type="image/svg+xml" href='data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"%3E%3Ccircle cx="12" cy="12" r="7.8" fill="none" stroke="%2352c47a" stroke-width="3.6"/%3E%3C/svg%3E'>
 <meta name="description" content="Noid é um agente autônomo de resposta defensiva para redes corporativas: investiga o alerta, identifica o dispositivo e o contém com aprovação e reversão.">
 <script>document.documentElement.classList.add("js");</script>
 <!-- Embedded Manrope font license:
@@ -151,7 +152,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     gap: 20px;
     min-height: 52px;
     padding: 6px 6px 6px 22px;
-    border: 1px solid #353535;
+    border: 1px solid transparent;
     border-radius: 999px;
     background: transparent;
   }
@@ -186,6 +187,44 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .site-nav { display: flex; align-items: center; gap: 24px; font-size: 13px; font-weight: 500; line-height: 1.4; letter-spacing: -.01em; }
   .nav-link { display: inline-flex; align-items: center; min-height: 40px; color: #bdbdbd; transition: color 150ms; }
   .nav-link:hover { color: #fff; }
+  /* Phones: a round hamburger on the left opens a drawer under the header, in the same glass. */
+  .nav-toggle { display: none; flex: none; place-content: center; gap: 4px; width: 38px; height: 38px; padding: 0; border: 1px solid #353535; border-radius: 50%; background: rgb(255 255 255 / 4%); color: #fff; cursor: pointer; }
+  .nav-toggle span { display: block; width: 15px; height: 1.6px; border-radius: 2px; background: currentColor; transition: transform .3s var(--ease), opacity .2s; }
+  .nav-toggle[aria-expanded="true"] span:nth-child(1) { transform: translateY(5.6px) rotate(45deg); }
+  .nav-toggle[aria-expanded="true"] span:nth-child(2) { opacity: 0; }
+  .nav-toggle[aria-expanded="true"] span:nth-child(3) { transform: translateY(-5.6px) rotate(-45deg); }
+  .nav-toggle:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+  .site-header > .nav-drawer {
+    position: absolute;
+    top: calc(100% + 8px);
+    left: 0;
+    right: 0;
+    z-index: 0;
+    display: none;
+    flex-direction: column;
+    padding: 8px;
+    border-radius: 24px;
+    background: rgb(28 28 28 / 96%);
+    visibility: hidden;
+    opacity: 0;
+    transform: translateY(-10px);
+    clip-path: inset(0 0 100% 0 round 24px);
+    transition: opacity .25s ease, transform .35s var(--ease), clip-path .4s var(--ease), visibility 0s .4s;
+  }
+  @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .site-header > .nav-drawer {
+      background:
+        linear-gradient(115deg, rgb(255 255 255 / 7%), rgb(255 255 255 / 2%) 55%, rgb(255 255 255 / 4%)),
+        rgb(24 24 24 / 62%);
+      -webkit-backdrop-filter: blur(22px) saturate(85%);
+      backdrop-filter: blur(22px) saturate(85%);
+    }
+  }
+  .site-header > .nav-drawer.is-open { visibility: visible; opacity: 1; transform: none; clip-path: inset(0 0 0 0 round 24px); transition: opacity .25s ease, transform .35s var(--ease), clip-path .4s var(--ease), visibility 0s; }
+  .nav-drawer a { display: flex; align-items: center; min-height: 50px; padding: 0 16px; border-radius: 16px; color: #e8e8e8; font-size: 17px; font-weight: 500; letter-spacing: -.015em; transition: background 150ms, color 150ms; }
+  .nav-drawer a:hover, .nav-drawer a:focus-visible { background: rgb(255 255 255 / 6%); color: #fff; }
+  .nav-drawer a + a { border-top: 1px solid rgb(255 255 255 / 6%); }
+  .nav-drawer a:hover + a, .nav-drawer a:focus-visible + a { border-top-color: transparent; }
   .nav-cta {
     display: inline-flex;
     align-items: center;
@@ -234,7 +273,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .hero-copy {
     position: absolute;
     z-index: 1;
-    top: 53%;
+    top: 50%;
     left: 50%;
     transform: translate(-50%, -50%);
     width: max-content;
@@ -260,17 +299,19 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     font-size: 12px;
     color: #fff;
     white-space: nowrap;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
   }
+  /* A very obtuse angle under the cue, pointing down. */
+  .scroll-cue svg { display: block; width: 26px; height: 6px; overflow: visible; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; opacity: .8; }
 
   .content { width: min(100% - 48px, 960px); margin: 0 auto; padding: 100px 0 60px; }
   .profile { display: flex; flex-wrap: wrap; align-items: center; gap: clamp(20px, 4vw, 48px); }
-  .profile-ring {
-    width: clamp(72px, 12vw, 120px);
-    aspect-ratio: 1;
-    flex: none;
-    border-radius: 50%;
-    background: radial-gradient(circle closest-side, transparent 69%, #174629 80%, #67e790 91%, #bcffd1 95%, #295c36 99%, transparent);
-  }
+  /* The Noid ring as a 3D donut of green dots, drawn and animated by the product script; it is
+     as tall as the copy beside it while both sit on one row (phones keep this size). */
+  .profile-ring { display: block; width: clamp(96px, 26vw, 140px); aspect-ratio: 1; flex: none; touch-action: pan-y; }
   .profile-copy { flex: 1 1 280px; }
   .profile h2 { font-size: clamp(36px, 4vw, 52px); font-weight: 500; line-height: 1.1; letter-spacing: -.035em; }
   .profile p { margin-top: 12px; max-width: 48ch; color: #bdbdbd; font-size: 17px; line-height: 1.6; }
@@ -324,21 +365,110 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .btn-primary:hover { border-color: #d7d7d7; background: #d7d7d7; color: #111; }
   .btn-icon { display: grid; place-items: center; width: 26px; height: 26px; flex: none; border: 1.5px solid #111; border-radius: 50%; background: transparent; color: #111; transition: background 150ms, color 150ms; }
 
+  /* Demo request: a medium dialog in the header's matte glass over a dimmed, lightly blurred page. */
+  .demo-dialog {
+    width: min(100% - 32px, 560px);
+    max-height: calc(100dvh - 32px);
+    margin: auto;
+    padding: 0;
+    overflow: auto;
+    border: 1px solid #353535;
+    border-radius: 24px;
+    background: rgb(28 28 28 / 96%);
+    color: var(--fg);
+    overscroll-behavior: contain;
+  }
+  @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .demo-dialog {
+      background:
+        linear-gradient(115deg, rgb(255 255 255 / 7%), rgb(255 255 255 / 2%) 55%, rgb(255 255 255 / 4%)),
+        rgb(24 24 24 / 62%);
+      -webkit-backdrop-filter: blur(22px) saturate(85%);
+      backdrop-filter: blur(22px) saturate(85%);
+    }
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    .demo-dialog { background: #1c1c1c; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  }
+  .demo-dialog:focus { outline: none; }
+  .demo-dialog::backdrop { background: rgb(0 0 0 / 55%); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
+  /* Opens by rising out of a soft blur with a slight overshoot; closes by sinking and fading. */
+  .demo-dialog[open] { animation: demo-in .52s cubic-bezier(.16, 1.12, .3, 1) both; }
+  .demo-dialog[open]::backdrop { animation: demo-fade-in .4s ease both; }
+  .demo-dialog.is-closing { animation: demo-out .22s cubic-bezier(.5, 0, .75, 0) both; }
+  .demo-dialog.is-closing::backdrop { animation: demo-fade-out .26s ease both; }
+  @keyframes demo-in { from { opacity: 0; transform: translateY(28px) scale(.94); filter: blur(8px); } 55% { opacity: 1; filter: blur(0); } to { opacity: 1; transform: none; filter: none; } }
+  @keyframes demo-out { to { opacity: 0; transform: translateY(14px) scale(.97); filter: blur(4px); } }
+  @keyframes demo-fade-in { from { opacity: 0; } }
+  @keyframes demo-fade-out { to { opacity: 0; } }
+  .demo-form > *, .demo-done > * { animation: demo-item .5s cubic-bezier(.16, 1, .3, 1) both; }
+  .demo-form > :nth-child(2) { animation-delay: .05s; }
+  .demo-form > :nth-child(3) { animation-delay: .1s; }
+  @keyframes demo-item { from { opacity: 0; transform: translateY(8px); } }
+  .demo-form { display: grid; gap: 20px; padding: clamp(22px, 4vw, 32px); }
+  .demo-form h2 { font-size: 24px; font-weight: 600; line-height: 1.2; letter-spacing: -.03em; }
+  .demo-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  .demo-field { display: grid; gap: 7px; min-width: 0; }
+  .demo-field.is-wide { grid-column: 1 / -1; }
+  .demo-field span { color: var(--ink-2); font-size: 13px; font-weight: 500; }
+  .demo-field span small { color: var(--quiet); font-size: 12px; font-weight: 400; }
+  .demo-field input, .demo-field textarea {
+    width: 100%;
+    min-height: 44px;
+    padding: 10px 14px;
+    border: 1px solid var(--line-strong);
+    border-radius: 12px;
+    background: rgb(0 0 0 / 35%);
+    color: #fff;
+    font: inherit;
+    font-size: 15px;
+    transition: border-color 150ms;
+  }
+  .demo-field textarea { min-height: 96px; resize: vertical; line-height: 1.5; }
+  .demo-field input::placeholder, .demo-field textarea::placeholder { color: var(--quiet); }
+  .demo-field input:focus-visible, .demo-field textarea:focus-visible { border-color: var(--muted); outline: 2px solid var(--green); outline-offset: 1px; }
+  .demo-field input:user-invalid { border-color: rgb(255 142 55 / 70%); }
+  .demo-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+  .demo-actions .btn { cursor: pointer; font-family: inherit; }
+  .demo-actions .btn:not(.btn-primary) { padding-inline: 16px 20px; background: transparent; }
+  .demo-actions svg { width: 16px; height: 16px; }
+  .demo-done { display: grid; gap: 10px; padding: clamp(22px, 4vw, 32px); }
+  .demo-done[hidden], .demo-form[hidden] { display: none; }
+  .demo-done h2 { font-size: 24px; font-weight: 600; letter-spacing: -.03em; }
+  .demo-done p { color: var(--muted); font-size: 15px; line-height: 1.6; }
+  .demo-done .demo-actions { margin-top: 10px; }
+  @media (max-width: 560px) { .demo-fields { grid-template-columns: minmax(0, 1fr); } }
+  @media (prefers-reduced-motion: reduce) {
+    .demo-dialog[open], .demo-dialog[open]::backdrop, .demo-dialog.is-closing, .demo-dialog.is-closing::backdrop, .demo-form > *, .demo-done > * { animation: none; }
+  }
+
   /* Reveal on scroll. Only hidden when JS runs, so the page reads fine without it. */
   .js .reveal { opacity: 0; transform: translateY(22px); transition: opacity .8s var(--ease), transform .8s var(--ease); transition-delay: calc(var(--d, 0) * 90ms); }
   .js .reveal.is-in { opacity: 1; transform: none; }
 
 
   /* How it works: steps scroll by while the app mockup stays pinned and follows them. */
-  .story-grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(32px, 5vw, 80px); margin-top: 24px; }
+  .story-grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(32px, 5vw, 80px); }
   .story-steps { grid-column: 1; grid-row: 1; padding: 16svh 0 24svh; list-style: none; }
-  .story-step { display: flex; flex-direction: column; justify-content: center; min-height: 64svh; opacity: .3; transition: opacity .5s var(--ease); }
+  /* Each step fills the space under the header, so when one is centered its neighbours are off screen. */
+  .story-step { display: flex; flex-direction: column; justify-content: center; min-height: calc(100svh - 74px); opacity: .3; transition: opacity .5s var(--ease); }
   .story-step.is-active { opacity: 1; }
   .step-index { color: var(--muted); font: 11px/1.4 var(--font-mono); letter-spacing: .08em; }
   .story-step h3 { margin-top: 14px; font-size: clamp(24px, 2.6vw, 34px); font-weight: 500; line-height: 1.15; letter-spacing: -.035em; }
   .story-step p { margin-top: 12px; max-width: 42ch; color: #aaa; font-size: 16px; line-height: 1.65; }
   .step-agents { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 16px; }
-  .story-stage { position: sticky; top: max(96px, calc(50svh - 300px)); grid-column: 2; grid-row: 1; align-self: start; height: min(600px, calc(100svh - 128px)); }
+  /* Pinned window, centered in the space between the fixed header's bottom edge (20px + 54px)
+     and the bottom of the screen, with room on both sides for its 56px ASCII halo. */
+  .story-stage {
+    --header-bottom: 74px;
+    --stage-h: min(600px, calc(100svh - var(--header-bottom) - 144px));
+    position: sticky;
+    top: calc((100svh + var(--header-bottom) - var(--stage-h)) / 2);
+    grid-column: 2;
+    grid-row: 1;
+    align-self: start;
+    height: var(--stage-h);
+  }
 
   .agent-tag {
     display: inline-flex;
@@ -382,13 +512,20 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .mock-bar { display: flex; flex: none; align-items: center; gap: 12px; height: 44px; padding: 0 14px; border-bottom: 1px solid var(--line); }
   .mock-dots { display: flex; gap: 6px; }
   .mock-dots i { width: 10px; height: 10px; border-radius: 50%; background: #2a2a2a; }
-  .mock-title { color: var(--muted); font: 12px/1 var(--font-mono); }
-  .mock-title b { color: #fff; font-weight: 500; }
+  .mock-toggle { display: grid; place-items: center; width: 26px; height: 26px; margin-left: -2px; border-radius: 7px; color: var(--muted); }
+  .mock-toggle svg { width: 16px; height: 16px; }
+  .mock-title { color: var(--muted); font: 500 13px/1 var(--font-sans); letter-spacing: -.01em; }
+  .mock-title b { color: inherit; font-weight: inherit; }
   .mock-body { display: flex; flex: 1; min-height: 0; }
   .mock-rail { display: flex; flex: none; flex-direction: column; align-items: center; gap: 6px; width: 54px; padding: 12px 0; border-right: 1px solid var(--line); }
   .rail-item { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; color: var(--quiet); transition: background .4s, color .4s; }
-  .rail-item svg { width: 17px; height: 17px; }
-  .mock[data-view="chat"] .rail-chat, .mock[data-view="board"] .rail-board { background: var(--surface-3); color: #fff; }
+  /* Same hover as the operator app's nav items (src/noid/app/shell.css). */
+  .rail-item:hover { background: var(--surface-2); color: var(--ink); transition-duration: .16s; }
+  .rail-item svg { width: 18px; height: 18px; }
+  /* Brand tile: the app's green ring on black with a gray outline. */
+  .rail-brand { display: grid; place-items: center; width: 34px; height: 34px; margin-bottom: 8px; border: 1px solid var(--line-strong); border-radius: 11px; background: #000; }
+  .rail-brand svg { width: 22px; height: 22px; }
+  .mock[data-view="chat"] .rail-chat, .mock[data-view="board"] .rail-board { background: var(--green-soft); color: var(--green); }
   .mock-views { position: relative; flex: 1; min-width: 0; }
   .mv { position: absolute; inset: 0; display: flex; flex-direction: column; transition: opacity .5s var(--ease), transform .5s var(--ease), visibility 0s; }
   .mock[data-view="chat"] .mv-board, .mock[data-view="board"] .mv-chat { visibility: hidden; opacity: 0; transform: translateY(10px); transition: opacity .35s, transform .35s, visibility 0s .35s; }
@@ -414,7 +551,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   @keyframes msg-in { from { opacity: 0; transform: translateY(10px); } }
   .msg-user { justify-content: flex-end; }
   .msg-user .bubble { max-width: 80%; padding: 8px 13px; border: 1px solid var(--line-strong); border-radius: 14px 14px 4px 14px; background: var(--surface-3); color: #fff; }
-  .msg-avatar { flex: none; width: 26px; height: 26px; border-radius: 50%; background: radial-gradient(circle closest-side, transparent 58%, #174629 70%, #67e790 84%, #bcffd1 90%, #295c36 98%, transparent); }
+  /* Noid's avatar is the flat ring used by the operator panel and the tab icon. */
+  .msg-avatar { flex: none; width: 26px; height: 26px; background: url('data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"%3E%3Ccircle cx="12" cy="12" r="7.8" fill="none" stroke="%2352c47a" stroke-width="3.6"/%3E%3C/svg%3E') center / contain no-repeat; }
   .msg-inbound .msg-avatar { background: radial-gradient(circle closest-side, var(--orange) 30%, rgb(255 142 55 / 25%) 34%, transparent 70%); }
   .msg-main { flex: 1; min-width: 0; }
   .msg-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-bottom: 5px; color: var(--muted); font-size: 11.5px; font-weight: 600; }
@@ -523,9 +661,14 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .audit li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .audit time { margin-right: 8px; color: var(--quiet); }
   .audit .ok { color: var(--green); }
-  .cursors { position: absolute; inset: 0; z-index: 5; overflow: hidden; pointer-events: none; }
+  /* No z-index on the layer itself, so each cursor stacks against the approval popover (z 4):
+     agents pass under it, the operator's cursor stays on top of everything. */
+  .cursors { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
   .cursor { position: absolute; top: 0; left: 0; display: flex; align-items: flex-start; gap: 2px; opacity: 0; transition: transform 1s var(--ease), opacity .4s; will-change: transform; }
   .cursor.is-on { opacity: 1; }
+  .cursor { z-index: 3; }
+  .cursor[data-agent="voce"] { z-index: 6; }
+  .cursor[data-agent="voce"] svg { width: 18px; height: 18px; }
   .cursor svg { width: 16px; height: 16px; fill: var(--agent); stroke: #000; stroke-width: 1.4; stroke-linejoin: round; filter: drop-shadow(0 2px 3px rgb(0 0 0 / 60%)); }
   .cursor span { margin-top: 11px; padding: 1px 7px; border-radius: 999px; background: var(--agent); color: #000; font-size: 10px; font-weight: 700; white-space: nowrap; box-shadow: 0 4px 10px rgb(0 0 0 / 50%); }
 
@@ -550,9 +693,31 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
      Noid refuses. */
   .split-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 24px 48px; }
   .split-head .btn { flex: none; }
-  .guards { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 1px; margin-top: 48px; overflow: hidden; border: 1px solid var(--line); border-radius: 20px; background: var(--line); }
+  .guards { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 1px; margin-top: 48px; border: 1px solid var(--line); border-radius: 20px; background: var(--line); }
   .guard { --tone: 82 196 122; display: flex; flex-direction: column; gap: 18px; grid-column: span 2; padding: 24px; background: var(--surface); }
   .guard:nth-child(n + 4) { grid-column: span 3; }
+  /* The grid does not clip (the hover glow spills out), so the corner cards carry the radius. */
+  .guard:first-child { border-top-left-radius: 19px; }
+  .guard:nth-child(3) { border-top-right-radius: 19px; }
+  .guard:nth-child(4) { border-bottom-left-radius: 19px; }
+  .guard:last-child { border-bottom-right-radius: 19px; }
+  .guard .ui-panel, .guard > p, .guard h3 { transition: opacity .35s var(--ease); }
+  .guard { position: relative; transition: box-shadow .4s var(--ease); }
+  /* Hovered card: a soft green glow outside the card, over its neighbours and the page. */
+  @media (hover: hover) {
+    .guard:hover {
+      z-index: 2;
+      box-shadow: 0 0 0 1px rgb(82 196 122 / 45%), 0 0 32px rgb(82 196 122 / 14%), 0 0 90px 10px rgb(82 196 122 / 9%);
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .js .guard:not(.is-playing) .ui-reject { max-width: 0; opacity: 0; }
+    .js .guard:not(.is-playing) .ui-route { opacity: 0; }
+  }
+  @media (hover: hover) {
+    .guards:hover .guard:not(:hover) .ui-panel { opacity: .45; }
+    .guards:hover .guard:not(:hover) > p, .guards:hover .guard:not(:hover) h3 { opacity: .6; }
+  }
   .guard[data-tone="threat"] { --tone: 255 142 55; }
   .guard-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
   .guard h3 { max-width: 30ch; color: var(--muted); font-size: 14.5px; font-weight: 400; line-height: 1.5; letter-spacing: -.005em; }
@@ -582,8 +747,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .ui-btn-ghost { margin-left: auto; padding: 3px 10px; border-color: var(--line-strong); background: transparent; color: #fff; font-size: 11px; }
   .ui-note { display: flex; align-items: center; gap: 6px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line-strong); color: var(--muted); font-size: 11.5px; white-space: nowrap; }
   .ui-approve .ui-note { opacity: 0; }
+  .ui-btn:has(> .ui-cursor) { z-index: 3; }
   .ui-cursor { position: absolute; z-index: 2; top: 50%; left: 50%; display: flex; align-items: flex-start; gap: 2px; opacity: 0; pointer-events: none; }
-  .ui-cursor svg { width: 15px; height: 15px; fill: #fff; stroke: #000; stroke-width: 1.4; stroke-linejoin: round; filter: drop-shadow(0 2px 3px rgb(0 0 0 / 60%)); }
+  .ui-cursor svg { width: 17px; height: 17px; fill: #fff; stroke: #000; stroke-width: 1.4; stroke-linejoin: round; filter: drop-shadow(0 2px 3px rgb(0 0 0 / 60%)); }
   .ui-cursor span { margin-top: 10px; padding: 1px 6px; border-radius: 999px; background: #fff; color: #000; font-size: 9.5px; font-weight: 700; }
 
   /* Time limit */
@@ -639,23 +805,23 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .ui-log .ok b, .ui-log .ok span { color: var(--green); }
 
   @media (prefers-reduced-motion: no-preference) {
-    .js .guards.is-live .ui-approve .ui-cursor { animation: ui-cursor-approve 8s ease-in-out infinite; }
-    .js .guards.is-live .ui-btn-ok { animation: ui-btn-approve 8s ease infinite; }
-    .js .guards.is-live .ui-btn-ok .lbl-a { animation: ui-out 8s infinite; }
-    .js .guards.is-live .ui-btn-ok .lbl-b { animation: ui-in 8s infinite; }
-    .js .guards.is-live .ui-approve .ui-note { animation: ui-note-in 8s var(--ease) infinite; }
+    .js .guard.is-playing .ui-approve .ui-cursor { animation: ui-cursor-approve 8s ease-in-out infinite; }
+    .js .guard.is-playing .ui-btn-ok { animation: ui-btn-approve 8s ease infinite; }
+    .js .guard.is-playing .ui-btn-ok .lbl-a { animation: ui-out 8s infinite; }
+    .js .guard.is-playing .ui-btn-ok .lbl-b { animation: ui-in 8s infinite; }
+    .js .guard.is-playing .ui-approve .ui-note { animation: ui-note-in 8s var(--ease) infinite; }
     .js .guards.is-live .ui-bar .now { animation: ui-blink 1s steps(2, jump-none) infinite; }
-    .js .guards.is-live .ui-rules .ui-cursor { animation: ui-cursor-revert 9s ease-in-out infinite; }
-    .js .guards.is-live .ui-revert { animation: ui-press 9s infinite; }
-    .js .guards.is-live .ui-rules .target { animation: ui-row-out 9s var(--ease) infinite; }
-    .js .guards.is-live .ui-rules .target::after { animation: ui-strike 9s var(--ease) infinite; }
-    .js .guards.is-live .ui-flip .a { animation: ui-flip-out 9s infinite; }
-    .js .guards.is-live .ui-flip .b { animation: ui-flip-in 9s infinite; }
-    .js .guards.is-live .ui-request { animation: ui-request 7s var(--ease) infinite; }
-    .js .guards.is-live .ui-reject { animation: ui-reject 7s var(--ease) infinite; }
-    .js .guards.is-live .ui-asset { animation: ui-shake 7s infinite; }
-    .js .guards.is-live .ui-route { animation: ui-route 7s var(--ease) infinite; }
-    .js .guards.is-live .ui-log li { animation: ui-log-in 9s var(--ease) infinite both; animation-delay: calc(var(--i) * .6s); }
+    .js .guard.is-playing .ui-rules .ui-cursor { animation: ui-cursor-revert 9s ease-in-out infinite; }
+    .js .guard.is-playing .ui-revert { animation: ui-press 9s infinite; }
+    .js .guard.is-playing .ui-rules .target { animation: ui-row-out 9s var(--ease) infinite; }
+    .js .guard.is-playing .ui-rules .target::after { animation: ui-strike 9s var(--ease) infinite; }
+    .js .guard.is-playing .ui-flip .a { animation: ui-flip-out 9s infinite; }
+    .js .guard.is-playing .ui-flip .b { animation: ui-flip-in 9s infinite; }
+    .js .guard.is-playing .ui-request { animation: ui-request 7s var(--ease) infinite; }
+    .js .guard.is-playing .ui-reject { animation: ui-reject 7s var(--ease) infinite; }
+    .js .guard.is-playing .ui-asset { animation: ui-shake 7s infinite; }
+    .js .guard.is-playing .ui-route { animation: ui-route 7s var(--ease) infinite; }
+    .js .guard.is-playing .ui-log li { animation: ui-log-in 9s var(--ease) infinite both; animation-delay: calc(var(--i) * .6s); }
   }
   @keyframes ui-cursor-approve {
     0%, 16% { opacity: 0; transform: translate(70px, 54px); }
@@ -731,24 +897,44 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     mask-image: linear-gradient(to bottom, transparent, #000 12%, #000 88%, transparent), linear-gradient(to right, transparent, #000 6%, #000 94%, transparent);
     mask-composite: intersect;
   }
-  .cta-band::after { content: ""; position: absolute; inset: 0; z-index: -1; background: radial-gradient(ellipse 34% 30% at 50% 50%, rgb(0 0 0 / 70%) 25%, transparent 100%); }
   .cta-band h2 { max-width: 17ch; margin-inline: auto; }
   .cta-band p { max-width: 50ch; margin: 18px auto 0; color: #bdbdbd; font-size: 17px; line-height: 1.6; }
   .cta-band .actions { justify-content: center; margin-top: 32px; }
 
-  .site-footer { display: grid; grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr)); gap: 32px; width: var(--wrap); margin: 96px auto 0; padding: 40px 0 32px; border-top: 1px solid var(--line); }
+  .site-footer { display: grid; grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr)); gap: 32px; width: var(--wrap); margin: 96px auto 0; padding: 40px 0 0; border-top: 1px solid var(--line); }
   .footer-tag { max-width: 34ch; margin-top: 12px; color: var(--muted); font-size: 14px; line-height: 1.6; }
   .footer-col h2 { margin-bottom: 12px; color: var(--quiet); font: 500 11px/1.4 var(--font-mono); letter-spacing: .12em; text-transform: uppercase; }
   .footer-col a { display: block; padding: 4px 0; color: var(--ink-2); font-size: 14px; overflow-wrap: anywhere; transition: color 150ms; }
   .footer-col a:hover { color: #fff; }
-  .footer-base { display: flex; flex-wrap: wrap; grid-column: 1 / -1; justify-content: space-between; gap: 12px; padding-top: 24px; border-top: 1px solid var(--line); color: var(--quiet); font: 12px/1.5 var(--font-mono); }
+  /* Closing wordmark: the plain "noid" filling the width at the very bottom, lit with the same
+     settled glow as the hero headline (white core, mint and green halo; see applyGlow). */
+  /* The script sizes it so the letters' ink runs edge to edge of the page and the baseline is
+     the very bottom of the page; these values are the no-script fallback. */
+  /* The top padding holds the glow inside the box (pulled back up by the negative margin), so the
+     box can clip at the letters' bottom without cutting the glow above them. */
+  .footer-mark {
+    box-sizing: border-box;
+    margin: calc(clamp(8px, 2vw, 24px) - 1.2em) 0 0;
+    padding-top: 1.2em;
+    overflow: clip;
+    pointer-events: none;
+    color: #fff;
+    font: 700 31vw/1 var(--font-sans);
+    letter-spacing: -.055em;
+    white-space: nowrap;
+    text-shadow: 0 0 .06em rgb(255 255 255 / 58%), 0 0 .24em rgb(190 255 215 / 44%), 0 0 .6em rgb(82 196 122 / 35%), 0 0 1.1em rgb(82 196 122 / 17%);
+    user-select: none;
+  }
 
   @media (max-width: 1000px) {
     .agents { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .agent:last-child { grid-column: 1 / -1; }
     .guards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .guard, .guard:nth-child(n + 4) { grid-column: auto; }
-    .guard:last-child { grid-column: 1 / -1; }
+    .guard:last-child { grid-column: 1 / -1; border-bottom-left-radius: 19px; }
+    .guard:nth-child(2) { border-top-right-radius: 19px; }
+    .guard:nth-child(3) { border-top-right-radius: 0; }
+    .guard:nth-child(4) { border-bottom-left-radius: 0; }
     .agent { min-height: 0; }
     .agent::after { display: none; }
   }
@@ -765,7 +951,13 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     .faq { grid-template-columns: minmax(0, 1fr); }
   }
   @media (max-width: 640px) {
-    .nav-link + .nav-link { display: none; }
+    .guard:first-child { border-top-right-radius: 19px; }
+    .guard:nth-child(2) { border-top-right-radius: 0; }
+    .nav-link { display: none; }
+    .nav-toggle { display: grid; }
+    .site-header { padding-left: 6px; }
+    .wordmark { margin-right: auto; }
+    .site-header > .nav-drawer { display: flex; }
     .guards { grid-template-columns: minmax(0, 1fr); }
     .guard, .guard:nth-child(n + 4), .guard:last-child { grid-column: auto; }
     .mock-rail { display: none; }
@@ -779,7 +971,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     .site-footer > :first-child { grid-column: 1 / -1; }
   }
   @media (max-width: 600px) {
-    .site-header { top: 14px; width: calc(100% - 32px); min-height: 50px; padding: 6px 6px 6px 18px; gap: 12px; }
+    .site-header { top: 14px; width: calc(100% - 32px); min-height: 50px; padding: 6px; gap: 12px; }
     .wordmark { font-size: 21px; }
     .site-nav { gap: 12px; font-size: 13px; }
     .nav-cta { padding-inline-start: 14px; gap: 10px; }
@@ -808,12 +1000,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   #como-funciona, #agentes, #controle, #perguntas { scroll-margin-top: 80px; }
   @media (prefers-reduced-motion: no-preference) {
     html { scroll-behavior: smooth; }
-    .profile-ring { animation: ring-breathe 4.8s ease-in-out infinite; }
-  }
-  @keyframes ring-breathe {
-    0%, 100% { transform: scale(.97, 1); }
-    42% { transform: translateY(-3px) scale(1.045, 1.025); }
-    72% { transform: translateY(-1px) scale(1.01, .99); }
   }
   @media (prefers-reduced-motion: reduce) {
     a { transition: none !important; }
@@ -831,16 +1017,23 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
 <a class="skip-link" href="#sobre">Pular animação</a>
 <header class="site-header">
+  <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav-drawer" aria-label="Abrir menu"><span></span><span></span><span></span></button>
   <a class="wordmark" href="#inicio" aria-label="Noid — início">noid</a>
   <nav class="site-nav" aria-label="Navegação principal">
     <a class="nav-link" href="#como-funciona">Como funciona</a>
     <a class="nav-link" href="#agentes">Agentes</a>
+    <a class="nav-link" href="/app">Teste o Noid</a>
     <!-- Demo CTAs: every link with data-demo points to this address. Swap it in one search. -->
-    <a class="nav-cta" data-demo href="mailto:contato@noid.com.br?subject=Quero%20agendar%20uma%20demo%20do%20Noid">Agende uma demo <span class="nav-cta-icon" aria-hidden="true">
+    <a class="nav-cta" data-demo href="mailto:bringel@withnoid.com?subject=Quero%20agendar%20uma%20demo%20do%20Noid">Agende uma demo <span class="nav-cta-icon" aria-hidden="true">
       <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
         <path d="M3.5 8h9m-4-4 4 4-4 4" />
       </svg>
     </span></a>
+  </nav>
+  <nav class="nav-drawer" id="nav-drawer" aria-label="Menu">
+    <a href="#como-funciona">Como funciona</a>
+    <a href="#agentes">Agentes</a>
+    <a href="/app">Teste o Noid</a>
   </nav>
 </header>
 
@@ -856,17 +1049,16 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       </h1>
     </div>
     <canvas class="type-ascii" aria-hidden="true"></canvas>
-    <a class="scroll-cue" href="#sobre">conheça o agente</a>
+    <a class="scroll-cue" href="#sobre">conheça o noid<svg viewBox="0 0 26 6" aria-hidden="true"><path d="M1 1 13 5 25 1" /></svg></a>
   </section>
 
   <section class="content" id="sobre" aria-labelledby="about-title">
     <div class="profile">
-      <div class="profile-ring" aria-hidden="true"></div>
+      <canvas class="profile-ring" aria-hidden="true"></canvas>
       <div class="profile-copy">
         <h2 id="about-title">Do alerta à contenção. Com você no controle.</h2>
         <p class="sub"><strong>Agente autônomo de resposta defensiva para redes corporativas.</strong> Um alerta chega, o Noid investiga, identifica o dispositivo e propõe a contenção, com aprovação do operador e reversão.</p>
         <div class="actions">
-          <a class="btn btn-primary" data-demo href="mailto:contato@noid.com.br?subject=Quero%20agendar%20uma%20demo%20do%20Noid">Agende uma demo <span class="btn-icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8h9m-4-4 4 4-4 4" /></svg></span></a>
           <a class="btn" href="#como-funciona">Ver como funciona</a>
         </div>
       </div>
@@ -874,11 +1066,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   </section>
 
   <!-- How it works: a pinned app mockup that follows the steps (chat first, then the kanban). -->
-  <section class="section story" id="como-funciona" aria-labelledby="story-title">
-    <div class="section-head reveal">
-      <h2 id="story-title">Do alerta à contenção, numa conversa.</h2>
-      <p>Você acompanha o Noid pelo chat e pelo quadro de tarefas. Os agentes investigam, explicam e preparam a resposta. A decisão de mexer na rede é sua.</p>
-    </div>
+  <section class="section story" id="como-funciona" aria-label="Como funciona">
     <div class="story-grid">
       <ol class="story-steps">
         <li class="story-step">
@@ -918,14 +1106,16 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         <div class="mock" data-view="chat" aria-hidden="true">
           <div class="mock-bar">
             <span class="mock-dots"><i></i><i></i><i></i></span>
-            <span class="mock-title">noid / <b class="mock-view-name">Home</b></span>
+            <span class="mock-toggle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg></span>
+            <span class="mock-title"><b class="mock-view-name">Home</b></span>
           </div>
           <div class="mock-body">
             <div class="mock-rail">
-              <span class="rail-item rail-chat"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z" /></svg></span>
-              <span class="rail-item rail-board"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><rect x="2" y="2.5" width="3.2" height="11" rx="1" /><rect x="6.4" y="2.5" width="3.2" height="7" rx="1" /><rect x="10.8" y="2.5" width="3.2" height="9" rx="1" /></svg></span>
-              <span class="rail-item"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="6" cy="5.5" r="2.3" /><path d="M2 13c.6-2.3 2.1-3.4 4-3.4s3.4 1.1 4 3.4M10.5 3.4a2.3 2.3 0 0 1 0 4.3M12 9.8c1 .5 1.7 1.6 2 3.2" /></svg></span>
-              <span class="rail-item"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M3 4h10M3 8h10M3 12h6" /></svg></span>
+              <span class="rail-brand"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.8" fill="none" stroke="#52c47a" stroke-width="3.6" /></svg></span>
+              <span class="rail-item rail-chat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/></svg></span>
+              <span class="rail-item rail-board"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M9 4v16M15 4v16"/></svg></span>
+              <span class="rail-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h6l-1 8 11-13h-7l0-7z"/></svg></span>
+              <span class="rail-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H10l2 2h6.5A2.5 2.5 0 0 1 21 9.5v8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/><path d="M3 9h18"/></svg></span>
             </div>
             <div class="mock-views">
               <div class="mv mv-chat">
@@ -940,7 +1130,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
                   <div class="msg" data-at="1" data-agent="correlacao">
                     <span class="msg-avatar"></span>
                     <div class="msg-main">
-                      <div class="msg-meta">Noid <span class="agent-tag" data-agent="correlacao">Correlação</span><time>02:14</time></div>
+                      <div class="msg-meta"><span class="agent-tag" data-agent="correlacao">Correlação</span><time>02:14</time></div>
                       <div class="bubble">Abri o <code>INC-0142</code> e comecei a investigar. Estou cruzando o IP com o inventário da rede.</div>
                     </div>
                   </div>
@@ -948,7 +1138,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
                   <div class="msg" data-at="2" data-agent="correlacao">
                     <span class="msg-avatar"></span>
                     <div class="msg-main">
-                      <div class="msg-meta">Noid <span class="agent-tag" data-agent="correlacao">Correlação</span><time>02:14</time></div>
+                      <div class="msg-meta"><span class="agent-tag" data-agent="correlacao">Correlação</span><time>02:14</time></div>
                       <div class="bubble">É a <strong>câmera da recepção</strong>.
                         <dl class="device-card">
                           <dt>nome</dt><dd>cam-recepcao-02</dd>
@@ -963,7 +1153,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
                   <div class="msg" data-at="3" data-agent="triagem">
                     <span class="msg-avatar"></span>
                     <div class="msg-main">
-                      <div class="msg-meta">Noid <span class="agent-tag" data-agent="investigacao">Investigação</span><span class="agent-tag" data-agent="triagem">Triagem</span><time>02:15</time></div>
+                      <div class="msg-meta"><span class="agent-tag" data-agent="investigacao">Investigação</span><span class="agent-tag" data-agent="triagem">Triagem</span><time>02:15</time></div>
                       <div class="bubble">Três sinais, todos no dossiê:
                         <ul class="evidence">
                           <li>Nenhuma conexão com esse destino nos últimos 30 dias.</li>
@@ -1018,7 +1208,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
                   </ol>
                 </div>
                 <div class="cursors">
-                  <span class="cursor" data-agent="voce"><svg viewBox="0 0 18 18"><path d="M3 2l11 6.5-5 1.2-2.4 4.8z" /></svg><span>Você</span></span>
+                  <span class="cursor" data-agent="voce"><svg viewBox="0 0 18 18"><path d="M3.5 1.5v13l3.2-3.1 2.2 5 2.3-1-2.2-4.9h4.5z" /></svg></span>
                   <span class="cursor" data-agent="correlacao"><svg viewBox="0 0 18 18"><path d="M3 2l11 6.5-5 1.2-2.4 4.8z" /></svg><span>Correlação</span></span>
                   <span class="cursor" data-agent="triagem"><svg viewBox="0 0 18 18"><path d="M3 2l11 6.5-5 1.2-2.4 4.8z" /></svg><span>Triagem</span></span>
                   <span class="cursor" data-agent="contencao"><svg viewBox="0 0 18 18"><path d="M3 2l11 6.5-5 1.2-2.4 4.8z" /></svg><span>Contenção</span></span>
@@ -1089,7 +1279,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
             <div class="ui-chips"><span>vlan-30</span><span>porta 23</span><span>112 tentativas</span></div>
             <div class="ui-foot">
               <div class="ui-seg"><span>1 h</span><span class="is-on">4 h</span><span>24 h</span></div>
-              <span class="ui-btn ui-btn-ok"><span class="lbl-a">Aprovar</span><span class="lbl-b">✓ Aprovado</span><span class="ui-cursor"><svg viewBox="0 0 18 18"><path d="M3 2l11 6.5-5 1.2-2.4 4.8z" /></svg><span>Você</span></span></span>
+              <span class="ui-btn ui-btn-ok"><span class="lbl-a">Aprovar</span><span class="lbl-b">✓ Aprovado</span><span class="ui-cursor"><svg viewBox="0 0 18 18"><path d="M3.5 1.5v13l3.2-3.1 2.2 5 2.3-1-2.2-4.9h4.5z" /></svg></span></span>
             </div>
             <div class="ui-note">Ana aprovou às 02:16 · prazo de 4 h</div>
           </div>
@@ -1119,7 +1309,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         </div>
         <div class="ui-panel" aria-hidden="true">
           <div class="ui-card ui-rules">
-            <div class="ui-head"><b>Firewall</b>regras ativas<span class="ui-btn ui-btn-ghost ui-revert"><span>Reverter</span><span class="ui-cursor"><svg viewBox="0 0 18 18"><path d="M3 2l11 6.5-5 1.2-2.4 4.8z" /></svg><span>Você</span></span></span></div>
+            <div class="ui-head"><b>Firewall</b>regras ativas<span class="ui-btn ui-btn-ghost ui-revert"><span>Reverter</span><span class="ui-cursor"><svg viewBox="0 0 18 18"><path d="M3.5 1.5v13l3.2-3.1 2.2 5 2.3-1-2.2-4.9h4.5z" /></svg></span></span></div>
             <ol>
               <li><span class="n">14</span><span class="act allow">allow</span><code>vlan-30 → dns</code></li>
               <li class="target"><span class="n">15</span><span class="act block">block</span><code>10.0.30.42 → any</code></li>
@@ -1172,7 +1362,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   <section class="section faq" id="perguntas" aria-labelledby="faq-title">
     <div class="section-head reveal">
       <h2 id="faq-title">O que costumam perguntar.</h2>
-      <p>Ficou alguma dúvida? <a data-demo href="mailto:contato@noid.com.br?subject=Quero%20agendar%20uma%20demo%20do%20Noid">Escreva para a gente.</a></p>
+      <p>Ficou alguma dúvida? <a data-demo href="mailto:bringel@withnoid.com?subject=Quero%20agendar%20uma%20demo%20do%20Noid">Escreva para a gente.</a></p>
     </div>
     <div class="faq-list reveal">
       <details>
@@ -1191,19 +1381,14 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         <summary>Os dados da minha rede saem da empresa?</summary>
         <div class="faq-body"><p>A triagem foi feita para rodar com um modelo local, dentro da sua infraestrutura. Sem modelo disponível, o Noid decide só pelas regras.</p></div>
       </details>
-      <details>
-        <summary>Em que estágio o Noid está?</summary>
-        <div class="faq-body"><p>Em piloto de laboratório: rede isolada, firewall OPNsense real e dispositivos sem agente, como câmeras. Estamos buscando empresas para o primeiro piloto em ambiente real.</p></div>
-      </details>
     </div>
   </section>
 
   <section class="cta-band reveal" aria-labelledby="cta-title">
     <canvas class="cta-field" aria-hidden="true"></canvas>
     <h2 id="cta-title">Veja o Noid conter um incidente ao vivo.</h2>
-    <p>Mostramos o caminho completo, do alerta à reversão, e conversamos sobre os dispositivos da sua rede.</p>
     <div class="actions">
-      <a class="btn btn-primary" data-demo href="mailto:contato@noid.com.br?subject=Quero%20agendar%20uma%20demo%20do%20Noid">Agende uma demo <span class="btn-icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8h9m-4-4 4 4-4 4" /></svg></span></a>
+      <a class="btn btn-primary" data-demo href="mailto:bringel@withnoid.com?subject=Quero%20agendar%20uma%20demo%20do%20Noid">Agende uma demo <span class="btn-icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8h9m-4-4 4 4-4 4" /></svg></span></a>
     </div>
   </section>
 </main>
@@ -1211,7 +1396,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 <footer class="site-footer">
   <div>
     <a class="wordmark" href="#inicio" aria-label="Noid — início">noid</a>
-    <p class="footer-tag">Agente autônomo de resposta defensiva para redes corporativas.</p>
+    <p class="footer-tag">Segurança é com agente.</p>
   </div>
   <nav class="footer-col" aria-labelledby="footer-product">
     <h2 id="footer-product">Produto</h2>
@@ -1222,11 +1407,34 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   </nav>
   <div class="footer-col">
     <h2>Contato</h2>
-    <a data-demo href="mailto:contato@noid.com.br?subject=Quero%20agendar%20uma%20demo%20do%20Noid">Agende uma demo</a>
-    <a href="mailto:contato@noid.com.br">contato@noid.com.br</a>
+    <a data-demo href="mailto:bringel@withnoid.com?subject=Quero%20agendar%20uma%20demo%20do%20Noid">Agende uma demo</a>
+    <a href="mailto:bringel@withnoid.com">bringel@withnoid.com</a>
   </div>
-  <div class="footer-base"><span>Noid · 2026</span><span>Segurança é com agente.</span></div>
 </footer>
+<p class="footer-mark" aria-hidden="true">noid</p>
+
+<dialog class="demo-dialog" aria-labelledby="demo-title" tabindex="-1">
+  <form class="demo-form" method="dialog" novalidate>
+    <h2 id="demo-title">Agende uma demo</h2>
+    <div class="demo-fields">
+      <label class="demo-field"><span>Nome</span><input name="nome" autocomplete="name" required></label>
+      <label class="demo-field"><span>Cargo</span><input name="cargo" autocomplete="organization-title" required></label>
+      <label class="demo-field"><span>Empresa</span><input name="empresa" autocomplete="organization" required></label>
+      <label class="demo-field"><span>E-mail</span><input name="email" type="email" autocomplete="email" required></label>
+      <label class="demo-field is-wide"><span>Telefone</span><input name="telefone" type="tel" autocomplete="tel" inputmode="tel" required></label>
+      <label class="demo-field is-wide"><span>Mensagem <small>(opcional)</small></span><textarea name="mensagem" rows="3"></textarea></label>
+    </div>
+    <div class="demo-actions">
+      <button class="btn" type="button" data-demo-close><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 8H3M7 4 3 8l4 4" /></svg>Voltar</button>
+      <button class="btn btn-primary" type="submit">Solicitar demo <span class="btn-icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4" /></svg></span></button>
+    </div>
+  </form>
+  <div class="demo-done" hidden>
+    <h2>Pedido pronto</h2>
+    <p>Abrimos o seu app de e-mail com o pedido preenchido. É só enviar e respondemos para combinar o horário.</p>
+    <div class="demo-actions"><button class="btn" type="button" data-demo-close><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 8H3M7 4 3 8l4 4" /></svg>Voltar ao site</button></div>
+  </div>
+</dialog>
 
 <script>
 (() => {
@@ -1416,7 +1624,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const phone = stacked.matches;
     scale = (phone ? width * 0.11 : width < 1000 ? width * 0.08 : Math.min(width * 0.11, height * 0.105)) * 14.5;
     spreadX = phone ? 0.36 : 0.47; spreadY = phone ? 0.3 : 0.43;
-    centerY = height * 0.53;
+    centerY = height * (phone ? 0.53 : 0.5);
     orbitA = width * spreadX * 10 / scale;
     orbitB = height * spreadY * 10 / scale;
     depth = new Float32Array(cols * rows);
@@ -1982,11 +2190,255 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   const params = new URLSearchParams(location.search);
   const stepParam = params.has("step") ? Math.max(0, Math.min(5, Math.round(Number(params.get("step"))) || 0)) : null;
 
+  /* Intro ring: a 3D donut rendered in ASCII exactly like the hero and closing rings: a depth
+     buffer keeps the nearest surface in each cell, the far side is hidden, and it is lit with
+     the same diffuse and specular light, glyph ramp and green/gray mix. A soft band travels
+     over the surface. Under the mouse the donut leans toward the pointer and the glyphs around
+     it ripple. It is as tall as the copy beside it
+     while both share a row. Static (no pointer effect) under reduced motion. */
+  (() => {
+    const canvas = document.querySelector(".profile-ring"), copy = document.querySelector(".profile-copy");
+    const ctx = canvas && canvas.getContext("2d");
+    if (!ctx || !copy) return;
+    // Surface samples: dense enough that every cell the donut covers gets a lit sample.
+    const MAJOR = 1, MINOR = 0.38, EYE = 5.5, U = 240, V = 64;
+    const dots = [];
+    for (let i = 0; i < U; i++) for (let j = 0; j < V; j++) {
+      const u = i / U * Math.PI * 2, v = j / V * Math.PI * 2;
+      dots.push({ u, v, cu: Math.cos(u), su: Math.sin(u), cv: Math.cos(v), sv: Math.sin(v) });
+    }
+    const RAMP = " .:-=+*#%@", GREEN = [82, 196, 122];
+    let size = 0, on = false, raf = 0, last = 0, cols = 0, rows = 0, cellW = 5, cellH = 9, cellLevel, cellDepth;
+    const pointer = { x: 0, y: 0, tx: 0, ty: 0, hover: 0, target: 0, sx: -1e3, sy: -1e3 };
+    const start = performance.now();
+    function fitRing() {
+      canvas.style.width = "";
+      const r = canvas.getBoundingClientRect(), c = copy.getBoundingClientRect();
+      if (Math.abs(r.top + r.height / 2 - (c.top + c.height / 2)) < c.height / 2) canvas.style.width = `${copy.offsetHeight}px`;
+    }
+    function resize() {
+      const dpr = Math.min(devicePixelRatio || 1, 2);
+      size = canvas.getBoundingClientRect().width;
+      if (!size) return;
+      canvas.width = canvas.height = Math.round(size * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const font = size < 180 ? 6 : 8;
+      ctx.font = `${font}px ${getComputedStyle(document.documentElement).getPropertyValue("--font-mono")}`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      cellW = ctx.measureText("M").width; cellH = font * 1.18;
+      cols = Math.floor(size / cellW); rows = Math.floor(size / cellH);
+      cellLevel = new Float32Array(cols * rows); cellDepth = new Float32Array(cols * rows);
+    }
+    function draw(ms) {
+      if (!size) return;
+      const t = ms / 1000;
+      pointer.x += (pointer.tx - pointer.x) * 0.08; pointer.y += (pointer.ty - pointer.y) * 0.08;
+      pointer.hover += (pointer.target - pointer.hover) * 0.06;
+      // Base tilt shows the hole; the pointer leans it, and it spins slowly on its own axis.
+      const ax = 0.62 + Math.sin(t * 0.4) * 0.06 - pointer.y * 0.3, ay = pointer.x * 0.45 + Math.sin(t * 0.27) * 0.06, az = t * 0.22;
+      const cx = Math.cos(ax), sx = Math.sin(ax), cy = Math.cos(ay), sy = Math.sin(ay), cz = Math.cos(az), sz = Math.sin(az);
+      // M = Ry(ay) * Rx(ax) * Rz(az)
+      const m00 = cy * cz + sy * sx * sz, m01 = -cy * sz + sy * sx * cz, m02 = sy * cx;
+      const m10 = cx * sz, m11 = cx * cz, m12 = -sx;
+      const m20 = -sy * cz + cy * sx * sz, m21 = sy * sz + cy * sx * cz, m22 = cy * cx;
+      const scale = size * 0.42 / (MAJOR + MINOR), half = size / 2;
+      // The band sits on the top of the tube and slides toward the pointer's height on hover.
+      const bandBase = 1.2 + Math.sin(t * 0.3) * 0.25 - pointer.y * 0.9;
+      ctx.clearRect(0, 0, size, size);
+      cellLevel.fill(0); cellDepth.fill(Infinity);
+      const ox = (size - cols * cellW) / 2, oy = (size - rows * cellH) / 2;
+      for (const d of dots) {
+        // A slow swell along the tube and a travelling band, like the reference's wave.
+        const swell = 0.035 * Math.sin(3 * d.u + 2 * d.v - t * 1.4);
+        const r = MINOR + swell, ring = MAJOR + r * d.cv;
+        const px = ring * d.cu, py = ring * d.su, pz = r * d.sv;
+        const nx0 = d.cv * d.cu, ny0 = d.cv * d.su, nz0 = d.sv;
+        const X = m00 * px + m01 * py + m02 * pz, Y = m10 * px + m11 * py + m12 * pz, Z = m20 * px + m21 * py + m22 * pz;
+        const nx = m00 * nx0 + m01 * ny0 + m02 * nz0, ny = m10 * nx0 + m11 * ny0 + m12 * nz0, nz = m20 * nx0 + m21 * ny0 + m22 * nz0;
+        if (nz < -0.2) continue;
+        const dist = EYE - Z, k = scale * EYE / dist;
+        let x = half + X * k, y = half - Y * k;
+        // Ripple around the pointer, pushed along the surface normal on screen.
+        if (pointer.hover > 0.01) {
+          const away = Math.hypot(x - pointer.sx, y - pointer.sy), reach = size * 0.22;
+          if (away < reach * 2.2) {
+            const push = pointer.hover * Math.exp(-(away * away) / (2 * reach * reach)) * Math.cos(away / (size * 0.035) - t * 5) * size * 0.018;
+            x += nx * push; y -= ny * push;
+          }
+        }
+        // The band: a few rows around a centre that snakes along the ring and follows the pointer.
+        const centre = bandBase + 0.55 * Math.sin(2 * d.u + t * 0.8) + pointer.hover * 0.35 * Math.sin(d.u - pointer.x * 2 + t * 1.6);
+        let off = (d.v - centre) % (Math.PI * 2);
+        if (off > Math.PI) off -= Math.PI * 2; else if (off < -Math.PI) off += Math.PI * 2;
+        const band = Math.exp(-(off * off) / (2 * 0.22 * 0.22));
+        // Same light as the hero rings: from the upper left, a diffuse term and a tight highlight.
+        const diffuse = Math.max(0, -nx * 0.35 + ny * 0.55 + nz * 0.76);
+        const specular = Math.pow(Math.max(0, -nx * 0.19 + ny * 0.29 + nz * 0.94), 20);
+        const level = Math.min(1, 0.22 + diffuse * 0.55 + specular * 0.3 + band * 0.16);
+        const col = Math.floor((x - ox) / cellW), row = Math.floor((y - oy) / cellH);
+        if (col < 0 || col >= cols || row < 0 || row >= rows) continue;
+        const index = row * cols + col;
+        if (dist >= cellDepth[index]) continue;
+        cellDepth[index] = dist; cellLevel[index] = level;
+      }
+      // Composite, batched by color: the hero rings' ramp and green/gray mix.
+      const buckets = new Map();
+      for (let index = 0; index < cellLevel.length; index++) {
+        const v = cellLevel[index];
+        if (v < 0.05) continue;
+        const ink = 35 + v * 220, mix = (c) => Math.round((ink * 0.38 + GREEN[c] * v * 0.62) / 6) * 6;
+        const color = `rgb(${mix(0)} ${mix(1)} ${mix(2)})`;
+        let list = buckets.get(color);
+        if (!list) buckets.set(color, list = []);
+        list.push(ox + (index % cols + 0.5) * cellW, oy + (Math.floor(index / cols) + 0.5) * cellH, RAMP[Math.max(1, Math.round(v * (RAMP.length - 1)))]);
+      }
+      for (const [color, list] of buckets) {
+        ctx.fillStyle = color;
+        for (let i = 0; i < list.length; i += 3) ctx.fillText(list[i + 2], list[i], list[i + 1]);
+      }
+    }
+    function loop(now) {
+      raf = requestAnimationFrame(loop);
+      if (now - last < 33) return;
+      last = now;
+      draw(now - start);
+    }
+    function sync() {
+      cancelAnimationFrame(raf);
+      if (reduce.matches || !on || document.hidden) draw(2000);
+      else raf = requestAnimationFrame(loop);
+    }
+    canvas.addEventListener("pointermove", (event) => {
+      if (reduce.matches) return;
+      const r = canvas.getBoundingClientRect();
+      pointer.sx = event.clientX - r.left; pointer.sy = event.clientY - r.top;
+      pointer.tx = pointer.sx / r.width * 2 - 1; pointer.ty = pointer.sy / r.height * 2 - 1;
+      pointer.target = 1;
+    });
+    canvas.addEventListener("pointerleave", () => { pointer.tx = 0; pointer.ty = 0; pointer.target = 0; });
+    fitRing(); resize(); draw(2000);
+    new ResizeObserver(fitRing).observe(copy);
+    new ResizeObserver(() => { resize(); draw(performance.now() - start); }).observe(canvas);
+    if ("IntersectionObserver" in window) new IntersectionObserver(([entry]) => { on = entry.isIntersecting; sync(); }).observe(canvas);
+    document.addEventListener("visibilitychange", sync);
+    reduce.addEventListener("change", sync);
+    if (document.fonts) document.fonts.ready.then(() => { fitRing(); resize(); sync(); });
+  })();
+
+  /* Closing wordmark: fit the ink of "noid" to the page width (from the left edge of the n to
+     the right edge of the d, kerning and letter spacing included) and end the block, which is the
+     last thing on the page, at the letters' baseline. */
+  (() => {
+    const mark = document.querySelector(".footer-mark"), text = mark && mark.firstChild;
+    const measure = document.createElement("canvas").getContext("2d");
+    if (!text || !measure) return;
+    function fitMark() {
+      mark.style.fontSize = "100px"; mark.style.textIndent = "0px"; mark.style.height = "auto"; mark.style.marginTop = "";
+      const style = getComputedStyle(mark);
+      measure.font = `${style.fontWeight} 100px ${style.fontFamily}`;
+      const range = document.createRange(), last = text.length - 1, box = mark.getBoundingClientRect();
+      range.setStart(text, 0); range.setEnd(text, 1);
+      const first = range.getBoundingClientRect();
+      range.setStart(text, last); range.setEnd(text, last + 1);
+      const end = range.getBoundingClientRect();
+      const inkLeft = first.left - measure.measureText(text.data[0]).actualBoundingBoxLeft - box.left;
+      const inkRight = end.left + measure.measureText(text.data[last]).actualBoundingBoxRight - box.left;
+      const k = document.documentElement.clientWidth / (inkRight - inkLeft);
+      mark.style.fontSize = `${(100 * k).toFixed(2)}px`;
+      mark.style.textIndent = `${(-inkLeft * k).toFixed(2)}px`;
+      const probe = document.createElement("span");
+      probe.style.cssText = "display:inline-block;width:0;height:0;vertical-align:baseline";
+      mark.appendChild(probe);
+      const baseline = probe.getBoundingClientRect().bottom, top = mark.getBoundingClientRect().top;
+      probe.remove();
+      // End at the baseline, where the stems of n, i and d stand; the round bowls of o and d dip a
+      // hair below it and are cut by the page edge, as a seated wordmark would be.
+      mark.style.height = `${(baseline - top).toFixed(2)}px`;
+      // Bring the footer close: a fixed gap from its last line to the top of the tallest letter.
+      const rise = Math.max(...[...text.data].map((c) => measure.measureText(c).actualBoundingBoxAscent)) * k;
+      const footer = mark.previousElementSibling, width = document.documentElement.clientWidth;
+      if (footer) {
+        const gap = Math.min(64, Math.max(28, width * 0.04)), current = baseline - rise - footer.getBoundingClientRect().bottom;
+        mark.style.marginTop = `${(parseFloat(getComputedStyle(mark).marginTop) + gap - current).toFixed(2)}px`;
+      }
+    }
+    fitMark();
+    new ResizeObserver(fitMark).observe(document.documentElement);
+    if (document.fonts) document.fonts.ready.then(fitMark);
+  })();
+
+  /* Phone menu: the hamburger opens the drawer under the header; a link, a tap outside,
+     Escape or growing past the phone layout closes it. */
+  const navToggle = document.querySelector(".nav-toggle"), navDrawer = document.getElementById("nav-drawer");
+  if (navToggle && navDrawer) {
+    const setMenu = (open) => {
+      navDrawer.classList.toggle("is-open", open);
+      navToggle.setAttribute("aria-expanded", String(open));
+      navToggle.setAttribute("aria-label", open ? "Fechar menu" : "Abrir menu");
+    };
+    navToggle.addEventListener("click", () => setMenu(navToggle.getAttribute("aria-expanded") !== "true"));
+    navDrawer.addEventListener("click", (event) => { if (event.target.closest("a")) setMenu(false); });
+    document.addEventListener("click", (event) => { if (!event.target.closest(".site-header")) setMenu(false); });
+    addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && navToggle.getAttribute("aria-expanded") === "true") { setMenu(false); navToggle.focus(); }
+    });
+    matchMedia("(max-width: 640px)").addEventListener("change", (event) => { if (!event.matches) setMenu(false); });
+  }
+
   /* Demo links open the mail app; when the page gets focus back, the link would still show its
      focus ring. A mouse click drops focus; keyboard activation (detail 0) keeps it. */
   document.querySelectorAll("[data-demo]").forEach((link) => link.addEventListener("click", (event) => {
     if (event.detail > 0) link.blur();
   }));
+
+  /* Demo request dialog: every demo link opens it ("Agende uma demo" and the FAQ's "Escreva
+     para a gente"), with no field focused. It animates in and out (Escape and a click outside
+     close it the same way). The site is static, so sending composes an e-mail to the demo
+     address with every field filled in, then the dialog says so. */
+  const demo = document.querySelector(".demo-dialog");
+  if (demo && typeof demo.showModal === "function") {
+    const form = demo.querySelector(".demo-form"), done = demo.querySelector(".demo-done");
+    const address = (document.querySelector("[data-demo]")?.getAttribute("href") || "").replace(/^mailto:/, "").split("?")[0];
+    const open = () => {
+      form.hidden = false; done.hidden = true;
+      demo.classList.remove("is-closing");
+      demo.showModal();
+      demo.focus();
+      document.documentElement.style.overflow = "hidden";
+    };
+    const shut = () => {
+      if (!demo.open || demo.classList.contains("is-closing")) return;
+      if (reduce.matches) { demo.close(); return; }
+      demo.classList.add("is-closing");
+      demo.addEventListener("animationend", function end(event) {
+        if (event.target !== demo || event.pseudoElement) return;
+        demo.removeEventListener("animationend", end);
+        demo.classList.remove("is-closing");
+        demo.close();
+      });
+    };
+    demo.addEventListener("close", () => { document.documentElement.style.overflow = ""; });
+    demo.addEventListener("cancel", (event) => { event.preventDefault(); shut(); });
+    demo.addEventListener("click", (event) => { if (event.target === demo) shut(); });
+    demo.querySelectorAll("[data-demo-close]").forEach((button) => button.addEventListener("click", shut));
+    document.querySelectorAll("[data-demo]").forEach((link) => {
+      link.addEventListener("click", (event) => { event.preventDefault(); open(); });
+    });
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      if (!form.reportValidity()) return;
+      const data = new FormData(form), get = (key) => String(data.get(key) || "").trim();
+      const body = [
+        `Nome: ${get("nome")}`, `Cargo: ${get("cargo")}`, `Empresa: ${get("empresa")}`,
+        `E-mail: ${get("email")}`, `Telefone: ${get("telefone")}`,
+        ...(get("mensagem") ? ["", get("mensagem")] : []),
+      ].join("\n");
+      location.href = `mailto:${address}?subject=${encodeURIComponent(`Pedido de demo do Noid: ${get("empresa")}`)}&body=${encodeURIComponent(body)}`;
+      form.hidden = true; done.hidden = false;
+      done.querySelector("button").focus();
+    });
+  }
 
   /* Reveal on scroll */
   const reveals = document.querySelectorAll(".reveal");
@@ -2033,7 +2485,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   const later = (ms, fn) => timers.push(setTimeout(fn, ms));
   const clearTimers = () => { timers.forEach(clearTimeout); timers = []; };
 
-  const setView = (view) => { mock.dataset.view = view; viewName.textContent = view === "board" ? "Tarefas" : "Home"; };
+  const setView = (view) => { mock.dataset.view = view; viewName.textContent = view === "board" ? "Tasks" : "Home"; };
   const setComposer = (text) => { composer.textContent = text || placeholder; composer.classList.toggle("has-text", Boolean(text)); };
   const showMsg = (msg) => { msg.classList.remove("is-static"); msg.classList.add("is-shown"); };
   const updateCounts = () => columns.forEach((col) => { col.querySelector(".col-count").textContent = col.querySelector(".col-cards").children.length; });
@@ -2184,6 +2636,143 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   addEventListener("resize", () => { layoutCursors(true); if (stepParam === null) sync(); });
   if (document.fonts) document.fonts.ready.then(() => layoutCursors(true));
 
+  /* Scrolling: from the hero to the end of the "como funciona" story, each downward gesture
+     (wheel, trackpad, ArrowDown, PageDown, Space) glides to the next stop: the intro, centered
+     under the header, then each story step with the window pinned and the caption centered
+     under the header (on phones, just under the pinned window). Past step 5 the page scrolls
+     freely again. Downward touch swipes on phones use the same stops. Scrolling is never
+     locked: a new downward gesture during a glide jumps to the glide's end and moves on (the story cuts the
+     step's animation to its end state the same way); only the momentum tail of the gesture
+     that started a glide is swallowed, so one trackpad flick moves one step, while a new push
+     on top of that momentum (or the next notch of a wheel) moves on at once. Scrolling up is
+     always continuous (and stops a glide at once). In-page links glide to their section. */
+  if (stepParam === null) {
+    const HEADER_BOTTOM = 74, GAP = 24, GESTURE_GAP = 110;
+    const region = () => ({ top: HEADER_BOTTOM, height: innerHeight - HEADER_BOTTOM });
+    const stepTarget = (i) => {
+      const el = stepEls[i];
+      if (narrow.matches) {
+        const below = 76 + stage.offsetHeight;
+        return scrollY + el.querySelector("h3").getBoundingClientRect().top - (below + (innerHeight - below) * .3);
+      }
+      const r = el.getBoundingClientRect();
+      return scrollY + r.top + r.height / 2 - (HEADER_BOTTOM + innerHeight) / 2;
+    };
+    // A block's stop: centered under the header if it fits, else its top just under the header.
+    const blockTarget = (top, bottom) => {
+      const { height } = region(), h = bottom - top;
+      return h <= height - 2 * GAP ? top - HEADER_BOTTOM - (height - h) / 2 : top - HEADER_BOTTOM - GAP;
+    };
+    // The visible content of a section, without its top padding.
+    const contentTarget = (el) => {
+      const kids = [...el.children].filter((k) => k.offsetHeight);
+      const top = Math.min(...kids.map((k) => k.getBoundingClientRect().top)) + scrollY;
+      const bottom = Math.max(...kids.map((k) => k.getBoundingClientRect().bottom)) + scrollY;
+      return blockTarget(top, bottom);
+    };
+    const maxScroll = () => document.documentElement.scrollHeight - innerHeight;
+    const named = {
+      inicio: () => 0,
+      sobre: () => { const r = document.querySelector(".profile").getBoundingClientRect(); return blockTarget(r.top + scrollY, r.bottom + scrollY); },
+      "como-funciona": () => stepTarget(0),
+      agentes: () => contentTarget(document.getElementById("agentes")),
+      controle: () => contentTarget(document.getElementById("controle")),
+      perguntas: () => contentTarget(document.getElementById("perguntas")),
+    };
+    const clampY = (y) => Math.max(0, Math.min(maxScroll(), Math.round(y)));
+    let glide = 0, glideEnd = 0, lastWheel = 0, lastDelta = 0, pushedAt = 0, heldGesture = false;
+    const stopGlide = () => { if (glide) cancelAnimationFrame(glide); glide = 0; };
+    // A new downward gesture during a glide cuts it short: jump to where it was going.
+    const finishGlide = () => { if (!glide) return; stopGlide(); scrollTo({ top: glideEnd, behavior: "instant" }); };
+    function glideTo(y) {
+      y = clampY(y);
+      stopGlide();
+      glideEnd = y;
+      if (reduce.matches) { scrollTo({ top: y, behavior: "instant" }); return; }
+      const from = scrollY, dist = y - from, t0 = performance.now(), duration = Math.min(950, 480 + Math.abs(dist) * .3);
+      const frame = (now) => {
+        const p = Math.min(1, (now - t0) / duration), eased = 1 - Math.pow(1 - p, 3);
+        scrollTo({ top: from + dist * eased, behavior: "instant" });
+        glide = p < 1 ? requestAnimationFrame(frame) : 0;
+      };
+      glide = requestAnimationFrame(frame);
+    }
+    // From the top of the page to the last story step, glides down to the next stop: the intro
+    // ("Do alerta à contenção…") and then each step. Past step 5 the page scrolls freely.
+    const stopList = () => [named.sobre(), ...stepEls.map((_, i) => stepTarget(i))].map(clampY);
+    const inStops = () => { const stops = stopList(); return scrollY < stops[stops.length - 1] - 4; };
+    function stepDown() {
+      const y = scrollY, stops = stopList();
+      if (y >= stops[stops.length - 1] - 4) return false;
+      const next = stops.find((t) => t > y + 4);
+      if (next === undefined) return false;
+      glideTo(next);
+      return true;
+    }
+    // Touch: the same stops for a downward swipe. The first move of a touch decides: a mostly
+    // vertical swipe toward the content below, while still above the last step, is held (the
+    // page does not scroll under the finger) and, if it travels far enough, glides to the next
+    // stop on release. An upward or sideways swipe, or any swipe past step 5, scrolls natively.
+    let touch = null;
+    addEventListener("touchstart", (event) => {
+      touch = event.touches.length === 1 && !document.querySelector("dialog[open]")
+        ? { x: event.touches[0].clientX, y: event.touches[0].clientY, mode: "" } : null;
+    }, { passive: true });
+    addEventListener("touchmove", (event) => {
+      if (!touch) return;
+      const point = event.touches[0], dx = point.clientX - touch.x, dy = touch.y - point.clientY;
+      if (!touch.mode) {
+        if (!dx && !dy) return;
+        touch.mode = dy > 0 && dy >= Math.abs(dx) && inStops() ? "step" : "free";
+        if (touch.mode === "free" && dy < 0) stopGlide();
+      }
+      if (touch.mode === "step" && event.cancelable) event.preventDefault();
+    }, { passive: false });
+    addEventListener("touchend", (event) => {
+      if (touch?.mode === "step" && touch.y - event.changedTouches[0].clientY > 24) { finishGlide(); stepDown(); }
+      touch = null;
+    }, { passive: true });
+    addEventListener("touchcancel", () => { touch = null; }, { passive: true });
+    addEventListener("wheel", (event) => {
+      if (event.ctrlKey || Math.abs(event.deltaY) < Math.abs(event.deltaX) || !event.deltaY || document.querySelector("dialog[open]")) return;
+      // Telling a new push from the momentum of the last one, without waiting for the stream to
+      // stop (a new push often starts while the momentum is still arriving): momentum only
+      // decays, so a clear rise in the delta is a new push; a pause is one too; and a notched
+      // wheel sends large, evenly spaced events that each count as a push. A push's own speed-up
+      // (its first ~250ms of rising deltas) is not mistaken for the next one.
+      const now = performance.now(), gap = now - lastWheel, size = Math.abs(event.deltaY);
+      const armed = now - pushedAt > 280;
+      const newPush = gap >= GESTURE_GAP || (armed && (size > lastDelta + Math.max(2, lastDelta * .3) || (size >= 40 && gap >= 30)));
+      lastWheel = now; lastDelta = size;
+      if (event.deltaY < 0) { stopGlide(); heldGesture = false; return; }
+      if (heldGesture && !newPush) { event.preventDefault(); return; }
+      finishGlide();
+      heldGesture = stepDown();
+      if (heldGesture) { event.preventDefault(); pushedAt = now; }
+    }, { passive: false });
+    addEventListener("keydown", (event) => {
+      if (event.altKey || event.ctrlKey || event.metaKey || document.querySelector("dialog[open]") || event.target.closest?.("input, textarea, select, [contenteditable], summary, button")) return;
+      const down = ["ArrowDown", "PageDown"].includes(event.key) || (event.key === " " && !event.shiftKey);
+      if (!down) { if (["ArrowUp", "PageUp", "Home", " "].includes(event.key)) stopGlide(); return; }
+      finishGlide();
+      if (stepDown()) event.preventDefault();
+    });
+    for (const link of document.querySelectorAll('a[href^="#"]:not(.skip-link)')) {
+      const id = link.getAttribute("href").slice(1);
+      if (!named[id]) continue;
+      link.addEventListener("click", (event) => {
+        event.preventDefault();
+        history.pushState(null, "", `#${id}`);
+        glideTo(named[id]());
+      });
+    }
+    const landing = named[location.hash.slice(1)];
+    if (landing) {
+      const land = () => scrollTo({ top: clampY(landing()), behavior: "instant" });
+      if (document.fonts) document.fonts.ready.then(() => requestAnimationFrame(land)); else requestAnimationFrame(land);
+    }
+  }
+
   /* FAQ: answers expand and collapse by animating their height */
   for (const item of document.querySelectorAll(".faq details")) {
     const summary = item.querySelector("summary"), body = item.querySelector(".faq-body");
@@ -2215,7 +2804,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   const GREEN = "82 196 122", ORANGE = "255 142 55";
   const HAS_FILTER = Boolean(hctx) && "filter" in hctx;
   const pulses = [];
-  let hw = 0, hh = 0, mockBox = null, haloOn = false, haloRaf = 0, haloLast = 0, lastPulse = 0;
+  let hw = 0, hh = 0, mockBox = null, haloReach = HALO_REACH, haloOn = false, haloRaf = 0, haloLast = 0, lastPulse = 0;
   function sizeHalo() {
     if (!hctx) return;
     const box = halo.getBoundingClientRect(), m = mock.getBoundingClientRect(), dpr = Math.min(devicePixelRatio || 1, 2);
@@ -2223,8 +2812,13 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     halo.width = Math.round(hw * dpr); halo.height = Math.round(hh * dpr);
     hctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     hctx.font = `11px ${getComputedStyle(document.documentElement).getPropertyValue("--font-mono")}`;
-    hctx.textBaseline = "top";
+    hctx.textAlign = "center";
+    hctx.textBaseline = "middle";
     mockBox = { x: m.left - box.left, y: m.top - box.top, w: m.width, h: m.height, r: 20 };
+    // Reach no farther than the narrowest margin around the window, so the halo is the same
+    // thickness on every side even where the canvas is tighter (phones).
+    const margin = Math.min(mockBox.x, mockBox.y, hw - mockBox.x - mockBox.w, hh - mockBox.y - mockBox.h);
+    haloReach = Math.max(16, Math.min(HALO_REACH, margin - 6));
   }
   function drawHalo(t) {
     if (!hctx || !mockBox || !halo.width || !halo.height) return;
@@ -2232,19 +2826,22 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     while (pulses.length && t - pulses[0].t0 > 2800) pulses.shift();
     const cx = mockBox.x + mockBox.w / 2, cy = mockBox.y + mockBox.h / 2;
     const hx = mockBox.w / 2 - mockBox.r, hy = mockBox.h / 2 - mockBox.r;
-    const cols = Math.ceil(hw / HCELL_W), rows = Math.ceil(hh / HCELL_H);
+    // The grid is anchored on the window's center (a cell sits on it), so both sides of the
+    // window land on the same cell phase and the halo is symmetric.
+    const ox = cx - Math.ceil(cx / HCELL_W) * HCELL_W, oy = cy - Math.ceil(cy / HCELL_H) * HCELL_H;
+    const cols = Math.ceil((hw - ox) / HCELL_W) + 1, rows = Math.ceil((hh - oy) / HCELL_H) + 1;
     const buckets = new Map();
     for (let row = 0; row < rows; row++) {
       for (let col = 0; col < cols; col++) {
-        const px = col * HCELL_W + HCELL_W / 2, py = row * HCELL_H + HCELL_H / 2;
+        const px = ox + col * HCELL_W, py = oy + row * HCELL_H;
         // Signed distance to the window's rounded rectangle; only the outside ring is drawn.
         const qx = Math.abs(px - cx) - hx, qy = Math.abs(py - cy) - hy;
         const d = Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - mockBox.r;
-        if (d < 3 || d > HALO_REACH) continue;
+        if (d < 3 || d > haloReach) continue;
         const angle = Math.atan2(py - cy, px - cx);
         const wave = 0.5 + 0.5 * Math.sin(angle * 3 - t * 0.0011) * Math.sin(angle * 2 + t * 0.0007 + d * 0.06);
         const twinkle = 0.85 + 0.15 * Math.sin(t * 0.004 + ((col * 73856093) ^ (row * 19349663)) % 628 / 100);
-        let level = Math.exp(-d / 20) * (0.35 + 0.65 * wave) * twinkle * 1.25, pulse = 0, color = GREEN;
+        let level = Math.exp(-d / (haloReach / 2.5)) * (0.35 + 0.65 * wave) * twinkle * 1.25, pulse = 0, color = GREEN;
         for (const p of pulses) {
           const age = (t - p.t0) / 1000;
           const k = Math.exp(-((d - age * 42) ** 2) / 110) * Math.exp(-age * 1.1) * p.strength;
@@ -2256,7 +2853,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         const key = `rgb(${color} / ${(Math.round((0.14 + level * 0.82) * 20) / 20).toFixed(2)})`;
         let list = buckets.get(key);
         if (!list) buckets.set(key, list = []);
-        list.push(col * HCELL_W, row * HCELL_H, glyph);
+        list.push(px, py, glyph);
       }
     }
     for (const [fill, list] of buckets) {
@@ -2302,13 +2899,35 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   reduce.addEventListener("change", syncHalo);
   if (document.fonts) document.fonts.ready.then(() => { sizeHalo(); syncHalo(); });
 
-  /* Control bento: its loops run only while it is on screen, and the time-limit clock ticks */
+  /* Control bento: each card tells its story when the mouse is over it, like a demo on demand:
+     it plays from the start and stops on the finished state (approved, rule reverted, request
+     refused, trail complete). Without a mouse, each card plays once when the grid shows up.
+     The CSS keyframes loop back to the start, so each run is cut where that state is showing
+     and held there. The time-limit clock ticks only while the grid is on screen. */
   const guardGrid = document.querySelector(".guards");
   const countdown = guardGrid.querySelector("[data-countdown]");
   let remaining = Number(countdown?.dataset.countdown) || 0, countdownTimer = 0;
   const clockText = (sec) => [Math.floor(sec / 3600), Math.floor(sec / 60) % 60, sec % 60].map((n) => String(n).padStart(2, "0")).join(":");
+  const HOLD = { "ui-log-in": 0.7 };
+  const canHover = matchMedia("(hover: hover) and (pointer: fine)");
+  function playGuard(card) {
+    card.classList.remove("is-playing");
+    void card.offsetWidth;
+    card.classList.add("is-playing");
+    for (const animation of card.getAnimations({ subtree: true })) {
+      if (!animation.animationName || animation.animationName === "ui-blink") continue;
+      animation.effect.updateTiming({ iterations: HOLD[animation.animationName] ?? 0.8, fill: "both" });
+    }
+  }
+  const guardCards = [...guardGrid.querySelectorAll(".guard")];
+  for (const card of guardCards) {
+    card.addEventListener("pointerenter", (event) => { if (event.pointerType === "mouse" && canHover.matches) playGuard(card); });
+  }
+  let guardsShown = false;
   function guardsLive(on) {
     guardGrid.classList.toggle("is-live", on);
+    if (on && !guardsShown && !canHover.matches) guardCards.forEach(playGuard);
+    if (on) guardsShown = true;
     clearInterval(countdownTimer);
     if (!on || !countdown || reduce.matches) return;
     countdownTimer = setInterval(() => { remaining = Math.max(0, remaining - 1); countdown.firstChild.textContent = clockText(remaining); }, 1000);
@@ -2398,15 +3017,21 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       tilt = Math.acos(Math.min(0.8, Math.max(0.35, fh * 0.4 / (span * scaleK))));
     }
     cx = fw / 2; cy = fh / 2;
-    // Quiet zone around the copy, like the hero's headline falloff.
-    // The buttons, not the full-width .actions row, bound the quiet zone.
-    // Hidden elements (the paragraph on phones) report an empty box and are left out.
-    const rects = [...band.querySelectorAll("h2, p, .actions > *")].map((el) => el.getBoundingClientRect()).filter((r) => r.width && r.height);
-    const l = Math.min(...rects.map((r) => r.left)) - box.left - 12, r = Math.max(...rects.map((r) => r.right)) - box.left + 12;
-    const t = Math.min(...rects.map((r) => r.top)) - box.top - 10, bt = Math.max(...rects.map((r) => r.bottom)) - box.top + 10;
+    // Quiet zone that hugs the copy: each text line and each button gets its own soft falloff,
+    // so the ring's center stays lit instead of being cut by one box around the whole block.
+    // Hidden elements (the paragraph on phones) report no boxes and are left out.
+    const lineRects = (el) => { const range = document.createRange(); range.selectNodeContents(el); return [...range.getClientRects()]; };
+    const rects = [
+      ...[...band.querySelectorAll("h2, p")].flatMap(lineRects),
+      ...[...band.querySelectorAll(".actions > *")].map((el) => el.getBoundingClientRect()),
+    ].filter((r) => r.width && r.height).map((r) => ({
+      l: r.left - box.left - 8, r: r.right - box.left + 8, t: r.top - box.top - 4, b: r.bottom - box.top + 4,
+    }));
     for (let row = 0; row < rows; row++) for (let col = 0; col < cols; col++) {
       const px = (col + 0.5) * cellW, py = (row + 0.5) * cellH;
-      quietFade[row * cols + col] = smoothstep(Math.hypot(Math.max(l - px, 0, px - r), Math.max(t - py, 0, py - bt)) / 70);
+      let d = Infinity;
+      for (const q of rects) d = Math.min(d, Math.hypot(Math.max(q.l - px, 0, px - q.r), Math.max(q.t - py, 0, py - q.b)));
+      quietFade[row * cols + col] = smoothstep(d / 40);
     }
   }
   // Spin around the ring's own axis, a slow sway and a slight nod over the base tilt.

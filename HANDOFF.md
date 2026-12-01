@@ -8,7 +8,11 @@
   - `docs/noid-guia-hack-ia-brasil.md`: hackathon answers, demo script and scope.
   - `docs/validacao-mercado-seguranca-redes-iot.md`: market validation.
 - **Audience: enterprise / corporate networks** (decided by the user). The docs mention hospital networks as a first segment, but the site targets enterprise.
-- **Deploy is on hold.** The repo is private, and the site is built and viewed locally only. A `.vercelignore` that ships only `index.html` is already committed for when deploy resumes.
+- **Production:** https://withnoid.com (Vercel project `noid`, team `guilopeszw's projects`, not connected to Git; deployed by hand with the Vercel CLI). The landing from branch `style/landing-cursor-and-cleanup` went live on 2026-11-30 (latest deployment `noid-n9buhqfiw`, promoted from preview after the files were checked). On 2026-12-01 that branch and the ones it stacked on (`fix/landing-demo-email`, `style/cta-quiet-zone-text`), plus `style/chat-avatar-ring`, were consolidated into branch `feat/landing-live-sync` and merged into `main` as one PR (#66, https://github.com/MiguelMochizuki/noid/pull/66) at the user's request, so the live landing code is now in the repo. `main` is one change ahead of production (the chat avatar: flat ring, no `Noid` name) until the next deploy. The static bundle's read-only app variants, demo data and `vercel.json` (below) are still not in the repo.
+  - Since PR #65 it adds: demo request dialog (name, role, company, e-mail, phone, optional message; sending opens the visitor's mail app with the request filled in, since the site is static), a 3D ASCII donut in the intro that reacts to the mouse, step-by-step scrolling inside the "como funciona" story only (downward; upward stays continuous), control cards that play on hover with a soft external green glow, a full-width glowing `noid` wordmark seated on the page bottom, the header link "Teste o Noid" to `/app`, a phone hamburger menu with a glass drawer, step-by-step touch swipes on phones, the panel's ring as the tab icon, and assorted copy and layout trims.
+  - The production deployment is a static bundle built outside this repo: `public/index.html` (landing), `public/app/` (operator app), `public/demo-data/*.json` (read-only demo data) and a `vercel.json`. Its `app/index.html`, `api.js`, `incident.js`, `logs.js` and `tasks.js` are read-only variants that read `/demo-data/<endpoint>.json`; the other app files match `src/noid/app/`.
+  - **Do not run `vercel deploy` from the repo root.** `.vercelignore` ships only `index.html`, so it would replace the bundle and take down `/app`.
+  - To publish a new landing: download the 40 live files under `public/` from https://withnoid.com (same paths), copy the repo's `index.html` to `public/index.html`, add `vercel.json` with `{"framework": null, "installCommand": "", "buildCommand": "", "outputDirectory": "public"}` and `.vercel/project.json`, run `vercel deploy`, check the preview with `vercel curl`, then `vercel promote <preview-url>`. The original `vercel.json` was not recovered; this one reproduces the same routes (`/`, `/app`, `/app/`, assets and demo data).
 - Branch `feat/landing-page` has the landing page: `index.html`.
 
 ## What was done
@@ -31,13 +35,13 @@
 
 ## Next steps
 
-1. **Demo e-mail:** every "Agende uma demo" link uses the placeholder `contato@noid.com.br`. Replace it in every `data-demo` link and in the footer contact link (search for `contato@noid.com.br`). Later this may become a scheduling page or form.
-2. Get user review of the new sections in the browser before any deploy.
+1. **Demo e-mail inbox (urgent):** every "Agende uma demo" link and the footer contact use `bringel@withnoid.com`, and this is live. As of 2026-11-30, `withnoid.com` has **no MX record**, so demo requests bounce until a mail provider is set up for the domain (MX, SPF). Send a test message once it is.
+2. Decide whether the operator app should show the simulated-connector notice again. `11759af` removed it from the banner and the Home overview, while the `src/noid/api.py` docstring still calls it a permanent UI notice.
 3. Optional: a client logo or pilot results strip once there is a real pilot (the references use one; we have none yet, so nothing was invented).
 
 ## Open questions
 
-- Which e-mail address (or scheduling link) should the demo CTA use?
+- Which mail provider will host `bringel@withnoid.com`? Should the CTA later become a scheduling link or form?
 - Hackathon rule: the guide reserves coding for event day. Confirm the landing page is acceptable as pitch material.
 - Rename the README and repo to Noid?
 
@@ -247,3 +251,8 @@ uv venv .venv && uv pip install -e ".[dev]"
 - Phones (≤600px) hide the CTA paragraph so the ring has room.
 - Edges still fade into the page (shorter masks: 12% top/bottom, 6% sides). Reduced motion draws one still frame. It renders at ~30fps only while on screen.
 - **Checks (Chrome):** 1384px desktop; draw cost median 5.2ms, p90 5.6ms per frame (measured with temporary timing, then removed; the automation window caps rAF at 30fps, so frame gaps can't show this). 390 × 780 and 320 × 640 iframes: arcs above and below the copy, no horizontal overflow.
+
+## Chat avatar in the story mockup
+
+- User request (2026-12-01): in the chat animation, remove the `Noid` name and use the simpler ring as the icon. Branch `style/chat-avatar-ring`, stacked on `style/landing-cursor-and-cleanup` (local, not pushed, not deployed).
+- The three assistant messages now show only the agent tags and the time. `.msg-avatar` is the flat ring used by the operator panel and the tab icon (`src/noid/app/noid-ring.svg`, inlined as a data URI) instead of the glowing gradient ring. The orange avatar of the inbound alert is unchanged. Checked in Chrome with `?step=3#como-funciona`.
