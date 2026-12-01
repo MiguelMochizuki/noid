@@ -448,11 +448,20 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
 
   /* How it works: steps scroll by while the app mockup stays pinned and follows them. */
-  .story-grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(32px, 5vw, 80px); }
-  .story-steps { grid-column: 1; grid-row: 1; padding: 16svh 0 24svh; list-style: none; }
+  .story-grid {
+    --header-bottom: 74px;
+    --stage-h: min(600px, calc(100svh - var(--header-bottom) - 144px));
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    gap: clamp(32px, 5vw, 80px);
+  }
+  .story-steps { grid-column: 1; grid-row: 1; padding: 16svh 0 0; list-style: none; }
   /* Each step fills the space under the header, so when one is centered its neighbours are off screen. */
   .story-step { display: flex; flex-direction: column; justify-content: center; min-height: calc(100svh - 74px); opacity: .3; transition: opacity .5s var(--ease); }
   .story-step.is-active { opacity: 1; }
+  /* The last step is as tall as the pinned window and ends the grid: once it is centered, the
+     window is released and the two scroll away together, the caption centered on the window. */
+  .story-step:last-child { min-height: var(--stage-h); }
   .step-index { color: var(--muted); font: 11px/1.4 var(--font-mono); letter-spacing: .08em; }
   .story-step h3 { margin-top: 14px; font-size: clamp(24px, 2.6vw, 34px); font-weight: 500; line-height: 1.15; letter-spacing: -.035em; }
   .story-step p { margin-top: 12px; max-width: 42ch; color: #aaa; font-size: 16px; line-height: 1.65; }
@@ -460,8 +469,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   /* Pinned window, centered in the space between the fixed header's bottom edge (20px + 54px)
      and the bottom of the screen, with room on both sides for its 56px ASCII halo. */
   .story-stage {
-    --header-bottom: 74px;
-    --stage-h: min(600px, calc(100svh - var(--header-bottom) - 144px));
     position: sticky;
     top: calc((100svh + var(--header-bottom) - var(--stage-h)) / 2);
     grid-column: 2;
@@ -945,9 +952,11 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     .story-stage::after { content: ""; position: absolute; top: 100%; right: 0; left: 0; height: 40px; background: linear-gradient(var(--bg), transparent); pointer-events: none; }
     /* Covers the strip above the pinned mockup so passing steps don't show behind the header. */
     .story-stage::before { content: ""; position: absolute; right: -20px; bottom: 100%; left: -20px; height: 80px; background: var(--bg); pointer-events: none; }
-    .story-steps { grid-column: 1; grid-row: 2; padding: 6svh 0 22svh; }
+    .story-steps { grid-column: 1; grid-row: 2; padding: 6svh 0 0; }
     .mock-halo { left: -20px; width: calc(100% + 40px); height: calc(100% + 84px); }
     .story-step { justify-content: flex-start; min-height: 46svh; padding-top: 3svh; }
+    /* Phones: the caption sits under the window, so the last step only takes its own height. */
+    .story-step:last-child { min-height: 0; }
     .faq { grid-template-columns: minmax(0, 1fr); }
   }
   @media (max-width: 640px) {
