@@ -251,3 +251,8 @@ uv venv .venv && uv pip install -e ".[dev]"
 - Phones (≤600px) hide the CTA paragraph so the ring has room.
 - Edges still fade into the page (shorter masks: 12% top/bottom, 6% sides). Reduced motion draws one still frame. It renders at ~30fps only while on screen.
 - **Checks (Chrome):** 1384px desktop; draw cost median 5.2ms, p90 5.6ms per frame (measured with temporary timing, then removed; the automation window caps rAF at 30fps, so frame gaps can't show this). 390 × 780 and 320 × 640 iframes: arcs above and below the copy, no horizontal overflow.
+
+## Chat avatar in the story mockup
+
+- User request (2026-12-01): in the chat animation, remove the `Noid` name and use the simpler ring as the icon. Branch `style/chat-avatar-ring`, stacked on `style/landing-cursor-and-cleanup` (local, not pushed, not deployed).
+- The three assistant messages now show only the agent tags and the time. `.msg-avatar` is the flat ring used by the operator panel and the tab icon (`src/noid/app/noid-ring.svg`, inlined as a data URI) instead of the glowing gradient ring. The orange avatar of the inbound alert is unchanged. Checked in Chrome with `?step=3#como-funciona`.
